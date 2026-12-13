@@ -1,0 +1,252 @@
+/* ============================================================ */
+/* OEFCI — styles.css                                            */
+/* Só o layout da página: cores, tipos e componentes vêm de     */
+/* ../../css/system.css (sistema visual único do portfólio)     */
+/* ============================================================ */
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: BASE DA PÁGINA                                   */
+/* ============================================================ */
+
+html { scroll-behavior: smooth; scroll-padding-top: 64px; overflow-x: clip; }
+body { overflow-x: clip; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+p { color: var(--label-2); }
+h1, h2, h3, strong { color: var(--label); }
+
+.skip-link {
+  position: absolute; left: var(--s-4); top: -60px; z-index: 100;
+  padding: var(--s-2) var(--s-4); border-radius: var(--r-sm);
+  background: var(--steel); color: var(--ink-900); font-weight: 600; text-decoration: none;
+}
+.skip-link:focus { top: var(--s-2); }
+
+/* Progresso de leitura: fio de 2 px, cor da marca */
+.scroll-progress { position: fixed; inset: 0 0 auto; height: 2px; z-index: 60; pointer-events: none; }
+.scroll-progress span { display: block; height: 100%; background: var(--steel); transform: scaleX(0); transform-origin: left; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: BARRA LOCAL (menu de seções)                     */
+/* ============================================================ */
+
+.menu-toggle {
+  display: none; appearance: none; border: 0; background: none; cursor: pointer;
+  width: 44px; height: 44px; margin-right: -12px; position: relative;
+}
+.menu-toggle span {
+  position: absolute; left: 13px; width: 18px; height: 1.5px; border-radius: 1px; background: var(--label);
+  transition: transform var(--t-med) var(--ease);
+}
+.menu-toggle span:first-child { top: 18px; }
+.menu-toggle span:last-child  { top: 25px; }
+.menu-toggle[aria-expanded="true"] span:first-child { transform: translateY(3.5px) rotate(45deg); }
+.menu-toggle[aria-expanded="true"] span:last-child  { transform: translateY(-3.5px) rotate(-45deg); }
+
+@media (max-width: 900px) {
+  /* No estreito, os links somem da barra e só título e ação ficam */
+  .ds-localnav-menu {
+    position: absolute; inset: 52px 0 auto; margin: 0; padding: var(--s-2) var(--s-6) var(--s-4);
+    flex-direction: column; gap: 0;
+    background: rgba(15, 26, 36, 0.94);
+    backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid var(--sep);
+    opacity: 0; visibility: hidden; transform: translateY(-8px);
+    transition: opacity var(--t-fast) ease, transform var(--t-fast) var(--ease), visibility var(--t-fast);
+  }
+  .ds-localnav-menu.is-open { opacity: 1; visibility: visible; transform: none; }
+  .ds-localnav-menu a { font-size: 17px; padding: 12px 0; border-bottom: 1px solid var(--sep); }
+  .ds-localnav-menu a:last-child { border-bottom: 0; }
+  .ds-localnav-cta { margin-left: auto; }
+  .menu-toggle { display: block; }
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: HERO                                             */
+/* ============================================================ */
+
+.hero { padding: var(--s-16) 0 var(--s-12); }
+.hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: var(--s-10); align-items: center; }
+.hero-copy h1 { margin-top: var(--s-3); max-width: 13ch; }
+.hero-lead { margin-top: var(--s-4); max-width: 52ch; font-size: 19px; line-height: 1.45; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-6); }
+
+.hero-meta { margin-top: var(--s-6); padding: var(--s-1) var(--s-4); }
+.hero-meta div { display: grid; grid-template-columns: 96px 1fr; gap: var(--s-3); padding: 10px 0; border-top: 1px solid var(--sep); font-size: 15px; line-height: 20px; }
+.hero-meta div:first-child { border-top: 0; }
+.hero-meta dt { color: var(--label-3); }
+.hero-meta dd { color: var(--label); }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+
+.hero-card { padding: var(--s-6); display: grid; gap: var(--s-3); border-radius: var(--r-xl); }
+.hero-answer { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; color: var(--label); font-size: 15px; font-weight: 600; }
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-2); margin-top: var(--s-2); }
+
+.quote { margin-top: var(--s-12); text-align: center; }
+.quote blockquote { margin: 0 auto; max-width: 30ch; font-size: 22px; line-height: 1.35; font-weight: 500; color: var(--label); text-wrap: balance; }
+.quote figcaption { margin-top: var(--s-2); font-size: 13px; color: var(--label-3); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: GRADES E CARTÕES                                 */
+/* ============================================================ */
+
+.card {
+  padding: var(--s-6);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);   /* sólido: vidro só sobre conteúdo com cor */
+  border: 1px solid var(--sep);
+  display: flex; flex-direction: column; gap: var(--s-2);
+}
+.card p { font-size: 15px; line-height: 1.55; }
+
+.grid-3     { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-4); }
+.split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-4); margin-top: var(--s-4); }
+.split-grid.tight { gap: var(--s-3); }
+.space-top  { margin-top: var(--s-4); }
+
+.rank-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3); }
+.rank { display: flex; flex-direction: column; gap: var(--s-1); }
+.rank .ds-stat-value { font-size: 34px; }
+.rank--alert { background: rgba(255, 69, 58, 0.1); border-color: rgba(255, 69, 58, 0.3); }
+.rank--alert .ds-stat-value { color: #ff8079; }
+
+.numbered .index, .chapters .index {
+  font-size: 13px; font-weight: 600; color: var(--steel-2); font-variant-numeric: tabular-nums;
+}
+
+/* Lista com dado à direita: nunca bloco de texto corrido */
+.list { display: flex; flex-direction: column; margin-top: var(--s-2); }
+.list li {
+  display: flex; justify-content: space-between; gap: var(--s-4);
+  padding: 10px 0; border-top: 1px solid var(--sep); font-size: 15px; line-height: 20px; color: var(--label);
+}
+.list li:first-child { border-top: 0; }
+.list li span:last-child { color: var(--label-2); text-align: right; }
+
+/* Linha do tempo: ponto + fio */
+.timeline { display: flex; flex-direction: column; margin-top: var(--s-2); }
+.timeline li { position: relative; padding: 0 0 var(--s-5) var(--s-6); }
+.timeline li::before {
+  content: ""; position: absolute; left: 0; top: 6px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--steel); box-shadow: 0 0 0 4px rgba(131, 168, 186, 0.18);
+}
+.timeline li::after { content: ""; position: absolute; left: 4px; top: 20px; bottom: 2px; width: 1px; background: var(--sep); }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:last-child::after { display: none; }
+.timeline strong { font-size: 15px; }
+.timeline p { margin-top: 2px; font-size: 15px; }
+
+/* Capítulos: lista agrupada numerada */
+.chapters { display: grid; grid-template-columns: 1fr 1fr; padding: 0 var(--s-5); }
+.chapters li { display: flex; gap: var(--s-4); padding: var(--s-4) 0; border-top: 1px solid var(--sep); }
+.chapters li:nth-child(-n+2) { border-top: 0; }
+.chapters li:nth-child(odd) { padding-right: var(--s-6); }
+.chapters p { margin-top: 2px; font-size: 15px; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: RESULTADOS                                       */
+/* ============================================================ */
+
+.results { gap: var(--s-5); }
+.results .ds-segmented { align-self: flex-start; }
+.tab-panel { display: flex; flex-direction: column; gap: var(--s-4); }
+.tab-panel[hidden] { display: none; }
+.panel-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.avg { font-size: 15px; }
+.avg strong { margin-left: var(--s-1); font-size: 20px; }
+.cell { padding: var(--s-4); display: grid; gap: var(--s-1); }
+.cell p { font-size: 15px; }
+
+.metrics { display: flex; flex-direction: column; gap: var(--s-4); }
+.metric-copy { display: flex; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-2); font-size: 15px; color: var(--label); }
+.metric-copy em { font-style: normal; font-size: 12px; color: #ff8079; margin-left: var(--s-1); }
+.metric-copy strong { font-variant-numeric: tabular-nums; }
+.metric-bar { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.metric-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--steel); transition: width 0.9s var(--ease-out); }
+.metric-bar.danger span { background: var(--red); }
+.legend { display: flex; align-items: center; gap: var(--s-2); }
+.legend .key { width: 10px; height: 10px; border-radius: 3px; background: var(--steel); }
+.legend .key--danger { background: var(--red); margin-left: var(--s-2); }
+
+/* Fluxograma (quando o arquivo existir) */
+.fluxo-link { display: grid; gap: var(--s-3); text-decoration: none; }
+.fluxo-mini { max-height: 420px; overflow: hidden; border-radius: var(--r-md); background: #fff; color: #1d1d1f; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: MATERIAIS (tiles)                                */
+/* ============================================================ */
+
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-4); }
+.tile-media {
+  aspect-ratio: 16 / 9; display: grid; place-items: center;
+  font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: rgba(255, 255, 255, 0.92);
+}
+/* Mesma família de cor (azul-aço → ardósia), matizes diferentes */
+.tile-media--a { background: radial-gradient(120% 120% at 20% 0%, #a9c6d4, #5f8597 50%, #16242f 100%); }
+.tile-media--b { background: radial-gradient(120% 120% at 80% 0%, #83a8ba, #3d5a6b 55%, #0f1a24 100%); }
+.tile-media--c { background: radial-gradient(120% 120% at 20% 100%, #a9c6d4, #4b6e80 55%, #0f1a24 100%); }
+.tile-media--d { background: radial-gradient(120% 120% at 80% 100%, #83a8ba, #2b4352 60%, #0b131b 100%); }
+.tile-body { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-4) var(--s-5); }
+.tile-body .ds-more { margin-top: var(--s-2); }
+.ds-tile.is-unavailable { cursor: default; opacity: 0.55; }
+.ds-tile.is-unavailable .ds-more { color: var(--label-3); }
+.ds-tile.is-unavailable .ds-more::after { display: none; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 07: CONTATO E RODAPÉ                                 */
+/* ============================================================ */
+
+.contact { border-radius: var(--r-xl); display: flex; justify-content: space-between; align-items: center; gap: var(--s-6); padding: var(--s-8); flex-wrap: wrap; }
+.contact h2 { margin-top: var(--s-2); }
+.contact p { margin-top: var(--s-2); }
+.footer-in { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); }
+.footer-in p { color: var(--label-2); font-size: 12px; }
+.footer-in .ds-icon-btn { text-decoration: none; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 08: ENTRADA AO ROLAR                                 */
+/* ============================================================ */
+
+.js .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .metric-bar span { transition: none; }
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 09: RESPONSIVIDADE                                   */
+/* ============================================================ */
+
+@media (max-width: 1000px) {
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  .rank-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 860px) {
+  .hero { padding-top: var(--s-10); }
+  .hero-grid, .split-grid, .grid-3, .chapters { grid-template-columns: 1fr; }
+  .chapters li:nth-child(2) { border-top: 1px solid var(--sep); }
+  .chapters li:nth-child(odd) { padding-right: 0; }
+  .ds-section { padding: var(--s-12) 0; }
+}
+
+@media (max-width: 734px) {
+  .ds-wrap, .ds-localnav-in { padding: 0 var(--s-4); }
+  .tiles { grid-template-columns: 1fr; }
+  .hero-meta div { grid-template-columns: 1fr; gap: 2px; }
+  .contact { padding: var(--s-6); }
+  .contact .ds-btn { width: 100%; }
+}

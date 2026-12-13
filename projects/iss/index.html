@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ISS Orbital Command | Rastreamento da Estação Espacial Internacional</title>
+    <meta name="description" content="Rastreamento ao vivo da ISS em 3D: telemetria, mecânica orbital, previsão de passagens e simulação de tempo.">
+    <meta name="theme-color" content="#0f1a24">
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
+    <link rel="stylesheet" href="../../css/system.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="ds-body">
+    <!-- LOADING SCREEN -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-inner">
+            <div class="loading-logo">⊗</div>
+            <h2>ISS Orbital</h2>
+            <p class="loading-sub">Carregando a Terra 3D</p>
+            <div class="loading-bar-wrap">
+                <div class="loading-bar">
+                    <div class="loading-progress" id="loadingProgress"></div>
+                </div>
+                <span id="loadingPct">0%</span>
+            </div>
+            <div class="loading-log" id="loadingLog">
+                <div>Motor 3D</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div class="app-container" id="appContainer">
+
+        <!-- VIEWPORT 3D -->
+        <div class="viewport-3d" id="viewport3d">
+            <canvas id="canvas"></canvas>
+
+            <!-- HUD TOPO ESQUERDO -->
+            <div class="hud hud-tl">
+                <div class="hud-title">ISS Orbital Command</div>
+                <div class="hud-row">Sistema <span class="val-green">Operacional</span></div>
+                <div class="hud-row">Modo <span id="simMode" class="val-cyan">Preditivo ao vivo</span></div>
+                <div class="hud-row">FPS <span id="fpsCounter" class="val-yellow">60</span></div>
+                <div class="hud-row">Motor <span class="val-cyan">Three.js r128</span></div>
+            </div>
+
+            <!-- HUD TOPO DIREITO -->
+            <div class="hud hud-tr">
+                <div class="hud-time" id="timeUTC">00:00:00 UTC</div>
+                <div class="hud-row">Data <span id="dateDisplay" class="val-cyan">--/--/----</span></div>
+                <div class="hud-row">API <span id="apiStatus" class="val-error">Conectando…</span></div>
+                <div class="hud-row">Satélites <span id="activeSats" class="val-yellow">5</span></div>
+            </div>
+
+            <!-- HUD INFERIOR ESQUERDO - TELEMETRIA RÁPIDA -->
+            <div class="hud hud-bl">
+                <div class="hud-section-title">Telemetria ao vivo</div>
+                <div class="hud-row">Lat <span id="hudLat" class="val-green">00,0000°</span></div>
+                <div class="hud-row">Lon <span id="hudLon" class="val-green">00,0000°</span></div>
+                <div class="hud-row">Alt <span id="hudAlt" class="val-cyan">420 km</span></div>
+                <div class="hud-row">Vel <span id="hudVel" class="val-yellow">27.600 km/h</span></div>
+                <div class="hud-row">Órbitas/dia <span class="val-purple">16</span></div>
+            </div>
+
+            <!-- HUD INFERIOR DIREITO - STATUS -->
+            <div class="hud hud-br">
+                <div class="hud-section-title">Estado orbital</div>
+                <div class="hud-row">Período <span id="hudPeriod" class="val-cyan">92,68 min</span></div>
+                <div class="hud-row">Inclinação <span class="val-cyan">51,6°</span></div>
+                <div class="hud-row">Região <span id="hudRegion" class="val-white">Calculando...</span></div>
+                <div class="hud-row">Próxima passagem <span id="hudNextPass" class="val-orange">--</span></div>
+            </div>
+
+            <!-- CROSSHAIR -->
+            <div class="crosshair" id="crosshair">
+                <div class="ch-h"></div>
+                <div class="ch-v"></div>
+                <div class="ch-center"></div>
+                <div class="ch-ring"></div>
+            </div>
+
+            <!-- TRACKING BADGE -->
+            <div class="tracking-badge" id="trackingBadge">
+                <div class="tb-dot"></div>
+                <span>Rastreando a ISS</span>
+            </div>
+
+            <!-- LIVE VIDEO TOGGLE -->
+            <div class="live-btn-wrap">
+                <button class="live-btn" id="liveBtn" onclick="toggleLiveVideo()">
+                    <span class="live-dot"></span> Ao vivo · NASA
+                </button>
+            </div>
+
+            <!-- LIVE VIDEO EMBED (oculto por padrão) -->
+            <div class="live-panel" id="livePanel">
+                <div class="live-panel-header">
+                    <span>Transmissão ao vivo da ISS</span>
+                    <button onclick="toggleLiveVideo()" class="live-close" aria-label="Fechar transmissão">✕</button>
+                </div>
+                <div class="live-video-wrap">
+                    <iframe id="liveIframe" 
+                        src="" 
+                        width="100%" height="100%" 
+                        frameborder="0" 
+                        allow="autoplay; encrypted-media" 
+                        allowfullscreen>
+                    </iframe>
+                </div>
+                <div class="live-footer">NASA · ao vivo</div>
+            </div>
+
+            <!-- MODEL SELECTOR -->
+            <div class="model-selector" id="modelSelector">
+                <span class="ms-label">Modelo</span>
+                <button class="ms-btn active" id="btnModelSimple" onclick="switchISSModel('simple')">Simples</button>
+                <button class="ms-btn" id="btnModelNASA" onclick="switchISSModel('detailed')">Detalhado</button>
+            </div>
+
+            <!-- SCAN LINE EFFECT -->
+            
+        </div>
+
+        <!-- PAINEL DE CONTROLE -->
+        <div class="control-panel" id="controlPanel">
+
+            <!-- HEADER -->
+            <div class="cp-header">
+                <div class="cp-logo">⊗</div>
+                <div class="cp-title-block">
+                    <h1>ISS Orbital</h1>
+                    <div class="cp-status">
+                        <span class="status-dot"></span>
+                        <span>Online</span>
+                        <span id="timeDisplay" class="cp-time">00:00:00 UTC</span>
+                    </div>
+                </div>
+                <!-- Voltar ao portfólio -->
+                <a class="back-home" href="../../" title="Voltar ao portfólio">Portfólio</a>
+            </div>
+
+            <!-- ABAS -->
+            <div class="tabs">
+                <button class="tab active" data-tab="telemetry">ISS</button>
+                <button class="tab" data-tab="simulation">Tempo</button>
+                <button class="tab" data-tab="camera">Câmera</button>
+                <button class="tab" data-tab="passes">Passagens</button>
+                <button class="tab" data-tab="facts">Sobre</button>
+                <button class="tab" data-tab="data">Dados</button>
+            </div>
+
+            <!-- ===== TAB: TELEMETRIA ===== -->
+            <div class="tab-content active" id="tab-telemetry">
+                <div class="section">
+                    <div class="section-title">Ao vivo</div>
+                    <div class="tele-grid">
+                        <div class="tele-item">
+                            <div class="tele-label">Latitude</div>
+                            <div class="tele-value" id="issLat">00,0000°</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Longitude</div>
+                            <div class="tele-value" id="issLon">00,0000°</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Altitude</div>
+                            <div class="tele-value cyan" id="issAlt">420 km</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Velocidade</div>
+                            <div class="tele-value yellow" id="issVel">27.600 km/h</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Período</div>
+                            <div class="tele-value" id="issPeriod">92,68 min</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Inclinação</div>
+                            <div class="tele-value" id="issInc">51,6°</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Órbitas/dia</div>
+                            <div class="tele-value purple">15,54</div>
+                        </div>
+                        <div class="tele-item">
+                            <div class="tele-label">Raio orbital</div>
+                            <div class="tele-value">6.791 km</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Posição</div>
+                    <div class="geo-box">
+                        <div class="geo-row">
+                            <span class="geo-label">Sobre</span>
+                            <span class="geo-val" id="issLocation">Calculando...</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">País</span>
+                            <span class="geo-val" id="issCountry">--</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">Luz</span>
+                            <span class="geo-val" id="issDayNight">--</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">Visível</span>
+                            <span class="geo-val" id="issVisibility">--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Altitude</div>
+                    <canvas id="altChart" class="alt-chart"></canvas>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Tripulação · Exp. 71 (2024)</div>
+                    <div class="crew-list" id="crewList">
+                        <div class="crew-item"><span class="crew-dot"></span>Oleg Kononenko (Rússia)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Nikolai Chub (Rússia)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Tracy Dyson (EUA)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Matthew Dominick (EUA)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Michael Barratt (EUA)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Jeanette Epps (EUA)</div>
+                        <div class="crew-item"><span class="crew-dot"></span>Alexander Grebenkin (Rússia)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TAB: SIMULAÇÃO ===== -->
+            <div class="tab-content" id="tab-simulation">
+                <div class="section">
+                    <div class="section-title">Tempo</div>
+                    <div class="sim-row">
+                        <label>Data e hora</label>
+                        <input type="datetime-local" id="simDateTime" class="sim-input">
+                    </div>
+                    <div class="btn-row">
+                        <button onclick="setSimDateTime()">Aplicar data</button>
+                        <button onclick="resetToNow()">Voltar para agora</button>
+                    </div>
+                    <div class="sim-row">
+                        <label>Velocidade</label>
+                        <div class="speed-wrap">
+                            <input type="range" id="simSpeed" min="0.1" max="100" value="1" step="0.1" class="slider" oninput="updateSimSpeed(this.value)">
+                            <span id="simSpeedVal" class="val-cyan">1x</span>
+                        </div>
+                    </div>
+                    <div class="btn-row">
+                        <button id="btnPause" onclick="togglePause()">Pausar</button>
+                        <button onclick="stepForward()">+90 min</button>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Rotação da Terra</div>
+                    <div class="sim-row">
+                        <label>Multiplicador</label>
+                        <div class="speed-wrap">
+                            <input type="range" id="earthSpeedSlider" min="0" max="500" value="1" step="0.5" class="slider" oninput="updateEarthSpeed(this.value)">
+                            <span id="earthSpeedVal" class="val-cyan">1x</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Meu local</div>
+                    <div class="sim-row">
+                        <label>Latitude</label>
+                        <input type="number" id="userLat" placeholder="-23.5505" class="sim-input" value="-1.455" step="0.0001">
+                    </div>
+                    <div class="sim-row">
+                        <label>Longitude</label>
+                        <input type="number" id="userLon" placeholder="-46.6333" class="sim-input" value="-48.5044" step="0.0001">
+                    </div>
+                    <div class="btn-row">
+                        <button onclick="getMyLocation()">Usar minha localização</button>
+                        <button onclick="applyLocation()">Aplicar</button>
+                    </div>
+                    <div class="section-title">Atalhos</div>
+                    <div class="quick-locations" id="quickLocations">
+                        <button onclick="setLocation('Belém','Brazil',-1.455,-48.5044)">Belém-PA</button>
+                        <button onclick="setLocation('São Paulo','Brazil',-23.5505,-46.6333)">São Paulo</button>
+                        <button onclick="setLocation('Rio de Janeiro','Brazil',-22.9068,-43.1729)">Rio de Janeiro</button>
+                        <button onclick="setLocation('New York','USA',40.7128,-74.0060)">New York</button>
+                        <button onclick="setLocation('London','UK',51.5074,-0.1278)">London</button>
+                        <button onclick="setLocation('Tokyo','Japan',35.6762,139.6503)">Tokyo</button>
+                        <button onclick="setLocation('Sydney','Australia',-33.8688,151.2093)">Sydney</button>
+                        <button onclick="setLocation('Kennedy Space Center','USA',28.5921,-80.6039)">NASA KSC</button>
+                        <button onclick="setLocation('Kourou','French Guiana',5.2387,-52.8000)">ESA Kourou</button>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Do meu local</div>
+                    <div class="geo-box">
+                        <div class="geo-row">
+                            <span class="geo-label">Local</span>
+                            <span class="geo-val" id="observerName">Belém, Brasil</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">Distância</span>
+                            <span class="geo-val" id="observerDist">-- km</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">Elevação</span>
+                            <span class="geo-val" id="observerElev">-- °</span>
+                        </div>
+                        <div class="geo-row">
+                            <span class="geo-label">Visível agora</span>
+                            <span class="geo-val" id="observerVisible">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TAB: CÂMERA ===== -->
+            <div class="tab-content" id="tab-camera">
+                <div class="section">
+                    <div class="section-title">Modo</div>
+                    <div class="btn-row">
+                        <button id="camFollow" onclick="window.orbitSim.setCameraMode('follow')" class="btn-active">Seguir a ISS</button>
+                        <button id="camFree" onclick="window.orbitSim.setCameraMode('free')">Livre</button>
+                    </div>
+                    <div class="btn-row">
+                        <button id="camEarth" onclick="window.orbitSim.setCameraMode('earth')">Terra</button>
+                        <button id="camISS" onclick="window.orbitSim.setCameraMode('iss')">Câmera da ISS</button>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Vistas</div>
+                    <div class="btn-row">
+                        <button onclick="window.orbitSim.cameraPreset('north')">Polo Norte</button>
+                        <button onclick="window.orbitSim.cameraPreset('south')">Polo Sul</button>
+                    </div>
+                    <div class="btn-row">
+                        <button onclick="window.orbitSim.cameraPreset('equator')">Equador</button>
+                        <button onclick="window.orbitSim.cameraPreset('space')">Espaço</button>
+                    </div>
+                    <div class="btn-row">
+                        <button onclick="window.orbitSim.cameraPreset('brazil')">Brasil</button>
+                        <button onclick="window.orbitSim.cameraPreset('nasa')">NASA KSC</button>
+                    </div>
+                    <div class="info-note">
+                        Arrastar: girar · Roda: zoom
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Camadas</div>
+                    <div class="toggles">
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showOrbit" checked onchange="window.orbitSim.toggleOrbit()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Órbita</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showStars" checked onchange="window.orbitSim.toggleStars()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Estrelas</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showAtmosphere" checked onchange="window.orbitSim.toggleAtmosphere()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Atmosfera</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showTrajectory" onchange="window.orbitSim.toggleTrajectory()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Trajetória futura</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showClouds" checked onchange="window.orbitSim.toggleClouds()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Nuvens</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showNight" checked onchange="window.orbitSim.toggleNightLights()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Luzes noturnas</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showGrid" onchange="window.orbitSim.toggleGrid()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Grade</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showTerminator" checked onchange="window.orbitSim.toggleTerminator()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Dia e noite</span>
+                        </label>
+                        <label class="toggle-item">
+                            <input type="checkbox" id="showHUD" checked onchange="toggleHUD()">
+                            <span class="toggle-track"><span class="toggle-knob"></span></span>
+                            <span>Painéis na cena</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Qualidade</div>
+                    <div class="sim-row">
+                        <label>Textura</label>
+                        <select id="textureQuality" class="sim-input" onchange="changeTextureQuality(this.value)">
+                            <option value="low">Baixa</option>
+                            <option value="medium" selected>Média</option>
+                            <option value="high">Alta</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TAB: PASSAGENS ===== -->
+            <div class="tab-content" id="tab-passes">
+                <div class="section">
+                    <div class="section-title">Local</div>
+                    <div class="sim-row">
+                        <label>Local</label>
+                        <span class="val-cyan" id="passLocationName">Belém, Brasil</span>
+                    </div>
+                    <div class="sim-row">
+                        <label>Lat / Lon</label>
+                        <span class="val-cyan" id="passLocationCoords">−1,455 / −48,504</span>
+                    </div>
+                    <button class="btn-primary" onclick="calculatePasses()">Calcular</button>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Próximas passagens</div>
+                    <div id="passResults" class="pass-list">
+                        <div class="pass-empty">Toque em Calcular.</div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Quando olhar</div>
+                    <div class="info-note">Melhor: 1–2 h após o pôr do sol ou antes do nascer. Ponto branco, sem piscar.</div>
+                </div>
+            </div>
+
+            <!-- ===== TAB: SOBRE ===== -->
+            <div class="tab-content" id="tab-facts">
+                <div class="section">
+                    <div class="section-title">A estação</div>
+                    <div class="const-table">
+                        <div class="const-row"><span>Altitude</span><span>~420 km</span></div>
+                        <div class="const-row"><span>Velocidade</span><span>27.600 km/h</span></div>
+                        <div class="const-row"><span>Volta na Terra</span><span>~92 min</span></div>
+                        <div class="const-row"><span>Nasceres do Sol/dia</span><span>16</span></div>
+                        <div class="const-row"><span>Inclinação</span><span>51,6°</span></div>
+                        <div class="const-row"><span>Tamanho</span><span>109 × 73 m</span></div>
+                        <div class="const-row"><span>Massa</span><span>~420 t</span></div>
+                        <div class="const-row"><span>Volume habitável</span><span>~915 m³</span></div>
+                        <div class="const-row"><span>Energia solar</span><span>120 kW</span></div>
+                        <div class="const-row"><span>Habitada desde</span><span>nov. 2000</span></div>
+                        <div class="const-row"><span>Experimentos</span><span>3.000+</span></div>
+                        <div class="const-row"><span>Brilho máximo</span><span>−6 mag</span></div>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">Agências</div>
+                    <div class="chip-row">
+                        <span class="chip">NASA</span><span class="chip">Roscosmos</span><span class="chip">ESA</span><span class="chip">JAXA</span><span class="chip">CSA</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TAB: DADOS ===== -->
+            <div class="tab-content" id="tab-data">
+                <div class="section">
+                    <div class="section-title">Sincronização</div>
+                    <div class="tele-item">
+                        <div class="tele-label">API</div>
+                        <div class="tele-value" id="syncStatus">Sincronizado</div>
+                    </div>
+                    <div class="tele-item">
+                        <div class="tele-label">Última</div>
+                        <div class="tele-value" id="lastSync">--:--:--</div>
+                    </div>
+                    <div class="tele-item">
+                        <div class="tele-label">Próxima</div>
+                        <div class="tele-value" id="nextSync">em 1h</div>
+                    </div>
+                    <button class="btn-wide" onclick="window.orbitSim.syncWithAPI()">Sincronizar agora</button>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Satélites</div>
+                    <div class="sat-list" id="satList">
+                        <div class="sat-item selected" onclick="selectSat('ISS')">
+                            <div class="sat-dot" style="background:#00d4ff"></div>
+                            <div><div class="sat-name">ISS (ZARYA)</div><div class="sat-meta">Estação Espacial · 51,6° · LEO</div></div>
+                        </div>
+                        <div class="sat-item" onclick="selectSat('HUBBLE')">
+                            <div class="sat-dot" style="background:#ff9500"></div>
+                            <div><div class="sat-name">HUBBLE TELESCOPE</div><div class="sat-meta">Observatório · 28,5° · LEO</div></div>
+                        </div>
+                        <div class="sat-item" onclick="selectSat('STARLINK')">
+                            <div class="sat-dot" style="background:#ff6b35"></div>
+                            <div><div class="sat-name">STARLINK-1130</div><div class="sat-meta">Constelação · 53,0° · LEO</div></div>
+                        </div>
+                        <div class="sat-item" onclick="selectSat('NOAA')">
+                            <div class="sat-dot" style="background:#00ff88"></div>
+                            <div><div class="sat-name">NOAA-18</div><div class="sat-meta">Meteorológico · 99,0° · LEO</div></div>
+                        </div>
+                        <div class="sat-item" onclick="selectSat('GPS')">
+                            <div class="sat-dot" style="background:#ffd700"></div>
+                            <div><div class="sat-name">GPS-IIF SV 01</div><div class="sat-meta">Navegação · 55,0° · MEO</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Fontes</div>
+                    <div class="info-note">
+                        <div>• <a href="https://isslivenow.com" target="_blank" rel="noopener noreferrer" class="link">ISSLiveNow.com</a></div>
+                        <div>• <a href="https://api.wheretheiss.at" target="_blank" rel="noopener noreferrer" class="link">Where The ISS At API</a></div>
+                        <div>• <a href="https://www.nasa.gov/international-space-station/" target="_blank" rel="noopener noreferrer" class="link">NASA ISS</a></div>
+                        <div>• <a href="https://www.heavens-above.com" target="_blank" rel="noopener noreferrer" class="link">Heavens Above</a></div>
+                        <div>• <a href="https://www.astroviewer.net/iss/pt/" target="_blank" rel="noopener noreferrer" class="link">AstroViewer</a></div>
+                        <div>• <a href="https://solarsystem.nasa.gov" target="_blank" rel="noopener noreferrer" class="link">NASA Solar System (3D)</a></div>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /control-panel -->
+
+    </div><!-- /app-container -->
+
+    <!-- SCRIPTS -->
+    <!-- Depois do three.min.js -->
+    <!-- SCRIPTS - ORDEM IMPORTANTE -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/GLTFLoader.js"></script>
+    
+    <script src="js/config.js"></script>
+    <script src="js/orbital-calc.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,1131 @@
+/* ============================================================ */
+/* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
+/* styles.css — CSS unificado: LinkTree + Portfolio              */
+/* Prefixos: lt- (linktree) | pf- (portfolio) | entity- (cubo)  */
+/* v3 — corrige overflow modo 1, cubo mágico, transição element */
+/* ============================================================ */
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: RESET GLOBAL                                     */
+/* ============================================================ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: var(--font);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: BODY E ESTRUTURA BASE                            */
+/* ============================================================ */
+
+/* --- 02.1 Configuração base do documento --- */
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;      /* FIX corrige scrollbar do modo 1 */
+  color: #ffffff;
+  background: #0f1a24;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: CAMADAS DE FUNDO GLOBAL                          */
+/* ============================================================ */
+
+/* --- 03.1 Imagem de fundo (GIF / Imagem estática) --- */
+.bg-gif {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.bg-gif::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/bkgg.jpg") center / cover no-repeat;
+  z-index: 0;
+}
+
+.bg-gif::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 70% 30%, rgba(131, 168, 186, 0.7), transparent 60%),
+    radial-gradient(circle at 30% 70%, rgba(131, 168, 186, 0.6), transparent 65%);
+  z-index: 1;
+}
+
+/* --- 03.2 Efeito de Blur Global --- */
+.bg-blur {
+  position: fixed;
+  inset: 0;
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  background: rgba(20, 30, 40, 0.25);
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* --- 03.3 Overlay de escurecimento --- */
+.bg-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(6px);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: CONTROLE DE MODOS (LinkTree ↔ Portfolio)        */
+/* ============================================================ */
+
+/* --- 04.1 Wrapper geral dos modos --- */
+.mode-wrapper {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+}
+
+/* --- 04.2 Estado: Modo Ativo (visível) --- */
+.mode-active {
+  opacity: 1;
+  pointer-events: all;
+  display: block;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* --- 04.3 Estado: Modo Oculto --- */
+.mode-hidden {
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+}
+
+/* --- 04.4 Estado durante transição --- */
+.mode-transitioning {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: MODO 1 — LINKTREE                                */
+/* ============================================================ */
+
+/* --- 05.1 Container principal do LinkTree --- */
+#mode-linktree {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 16px;
+  min-height: 100%;
+}
+
+/* --- 05.2 Card principal (efeito vidro) --- */
+.lt-container {
+  position: relative;
+  width: 100%;
+  max-width: 450px;
+  padding: 28px;
+  margin: 0 auto;
+  border-radius: 34px;
+  background: rgba(252, 252, 251, 0.05);
+  backdrop-filter: blur(42px) saturate(120%);
+  -webkit-backdrop-filter: blur(42px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 20px 30px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  text-align: center;
+  animation: lt-introAnim 4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.lt-container:hover {
+  transform: translateY(-4px) scale(1.01);
+  transition: transform 0.4s ease;
+}
+
+/* Camada de luz interna */
+.lt-container::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 34px;
+  background: linear-gradient(
+    120deg,
+    rgba(255, 255, 255, 0.18),
+    rgba(255, 255, 255, 0.03) 45%,
+    transparent 65%
+  );
+  pointer-events: none;
+}
+
+/* Animação de entrada do card */
+@keyframes lt-introAnim {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(40deg) rotateY(-30deg) scale(0.5) translateY(200px);
+    filter: blur(30px);
+  }
+  20% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(-10deg) rotateY(10deg) scale(1.1) translateY(-20px);
+  }
+  40% {
+    transform: perspective(1200px) rotateX(5deg) rotateY(-5deg) scale(0.97) translateY(10px);
+  }
+  60% {
+    transform: perspective(1200px) rotateX(2deg) rotateY(2deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0) rotateY(0) scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+/* Animação em cascata dos elementos filhos */
+.lt-container > * {
+  animation: lt-cascade 0.5s ease both;
+}
+.lt-container > *:nth-child(1) { animation-delay: 1.0s; }
+.lt-container > *:nth-child(2) { animation-delay: 1.15s; }
+.lt-container > *:nth-child(3) { animation-delay: 1.3s; }
+.lt-container > *:nth-child(4) { animation-delay: 1.45s; }
+.lt-container > *:nth-child(5) { animation-delay: 1.6s; }
+
+@keyframes lt-cascade {
+  from { opacity: 0; transform: translateY(40px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+
+/* ============================================================ */
+/* SESSÃO 05.3: PERFIL — LINKTREE                                */
+/* ============================================================ */
+
+.lt-profile h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.lt-profile p {
+  font-size: 14px;
+  opacity: 0.75;
+  margin-top: 6px;
+}
+
+.lt-profile-img {
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 0 auto 22px;
+  border: 4px solid rgba(255, 255, 255, 0.445);
+  box-shadow:
+    0 10px 10px rgba(130, 150, 160, 0.37),
+    inset 0 -8px 15px rgba(255, 255, 255, 0.25),
+    inset 0 8px 15px rgba(0, 0, 0, 0.08);
+  transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  opacity: 0.9;
+}
+
+.lt-profile-img:hover {
+  transform: scale(1.08) rotate(4deg);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.lt-profile-img:active {
+  transform: scale(0.95);
+}
+
+.lt-divider {
+  width: 100%;
+  height: 3px;
+  margin: 20px 0;
+  background: linear-gradient(
+    to right, transparent, rgba(255, 255, 255, 0.671), transparent
+  );
+  opacity: 0.6;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 05.4: ÍCONES SOCIAIS — LINKTREE                        */
+/* ============================================================ */
+
+.lt-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  justify-items: center;
+}
+
+.lt-links a {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.05));
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lt-links a::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(131,168,186,0.911), rgba(131,168,186,0.2));
+  z-index: 0;
+  transition: all 0.4s ease;
+}
+
+.lt-links a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.705), transparent 70%);
+  transform: translateY(-100%) rotate(20deg);
+  transition: all 0.6s ease;
+}
+
+.lt-links img {
+  width: 28px;
+  z-index: 1;
+  filter: brightness(0) invert(1) opacity(0.7);
+  transition: all 0.3s ease;
+}
+
+.lt-links a:hover {
+  transform: translateY(-6px) scale(1.08);
+  box-shadow: 0 10px 20px rgba(131,168,186,0.705), 0 0 20px rgba(131,168,186,0.705);
+}
+
+.lt-links a:hover::after {
+  transform: translateY(100%) rotate(20deg);
+}
+
+.lt-links a:hover::before {
+  background: linear-gradient(135deg, rgba(255,255,255,0.425), rgb(131,168,186));
+}
+
+.lt-links a:hover img {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+
+/* ============================================================ */
+/* SESSÃO 05.5: FORMULÁRIO DE CONTATO — LINKTREE                 */
+/* ============================================================ */
+
+.lt-contact h2 {
+  margin-top: 40px;
+  margin-bottom: 15px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.lt-contact input:not([type="checkbox"]),
+.lt-contact textarea {
+  width: 90%;
+  padding: 1rem;
+  margin: 6px 0;
+  border: none;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.034);
+  box-shadow: 6px 6px 15px rgba(0,0,0,0.151), -6px -6px 15px rgba(255,255,255,0.05);
+  color: #ffffff;
+  transition: 0.3s;
+}
+
+.lt-contact input:not([type="checkbox"]):focus,
+.lt-contact textarea:focus {
+  outline: none;
+  box-shadow: inset 6px 6px 15px rgba(0,0,0,0.055), inset -6px -6px 15px rgba(255,255,255,0.068);
+  background: rgba(255, 255, 255, 0.041);
+}
+
+.lt-contact input::placeholder,
+.lt-contact textarea::placeholder {
+  color: #ffffff;
+  opacity: 0.7;
+}
+
+.lt-terms-and-button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 25px 0 20px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.lt-terms {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/* Toggle Switch */
+.lt-switch {
+  font-size: 16px;
+  position: relative;
+  display: inline-block;
+  width: 3.2em;
+  height: 1.8em;
+}
+
+.lt-switch input { opacity: 0; width: 0; height: 0; }
+
+.lt-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  box-shadow: inset 2px 5px 10px rgba(0,0,0,0.25), 0 0 5px rgba(131,168,186,0.2);
+  transition: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lt-slider::before {
+  content: "";
+  position: absolute;
+  height: 1.2em;
+  width: 1.2em;
+  left: 0.3em;
+  bottom: 0.3em;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #ffffff, #dfe9ef);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3), inset 0 2px 4px rgba(255,255,255,0.6);
+  transition: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lt-switch input:checked + .lt-slider {
+  background: linear-gradient(135deg, #83a8ba, rgba(131,168,186,0.6));
+  box-shadow: inset 2px 5px 12px rgba(0,0,0,0.4), 0 0 10px rgba(131,168,186,0.6);
+}
+
+.lt-switch input:checked + .lt-slider::before {
+  transform: translateX(1.4em);
+}
+
+/* Botão Submit */
+.lt-button {
+  all: unset;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  border-radius: 1rem;
+  white-space: nowrap;
+}
+
+.lt-button-inner {
+  border-radius: 1rem;
+  padding: 10px 18px;
+  background: linear-gradient(145deg, rgba(255,255,255,0.25), rgba(255,255,255,0.05));
+  box-shadow:
+    6px 6px 15px rgba(0,0,0,0.15), -6px -6px 15px rgba(255,255,255,0.08),
+    inset 2px 2px 6px rgba(255,255,255,0.4), inset -2px -2px 6px rgba(0,0,0,0.1);
+  transition: 0.3s;
+}
+
+.lt-button-inner span {
+  font-size: 0.95rem;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.lt-button:hover .lt-button-inner {
+  box-shadow:
+    8px 8px 18px rgba(0,0,0,0.2), -8px -8px 18px rgba(255,255,255,0.1),
+    inset 4px 4px 10px rgba(255,255,255,0.5), inset -4px -4px 10px rgba(0,0,0,0.15);
+}
+
+.lt-button:active .lt-button-inner {
+  transform: scale(0.97);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: MODO 2 — PORTFOLIO                               */
+/* ============================================================ */
+
+#mode-portfolio {
+  overflow: hidden;
+}
+
+.pf-hero {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #fff;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.pf-hero > * {
+  position: relative;
+  z-index: 5;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 06.2: NAVEGAÇÃO — PORTFOLIO                            */
+/* ============================================================ */
+
+.pf-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 35px 80px;
+  z-index: 10;
+}
+
+.pf-logo {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 6px;
+}
+
+.pf-user {
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+.pf-menu-container {
+  padding: 15px 30px;
+  border-radius: 40px;
+  background: rgba(252, 252, 251, 0.05);
+  backdrop-filter: blur(42px) saturate(120%);
+  -webkit-backdrop-filter: blur(42px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 20px 30px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+  transition: all 0.4s ease;
+  position: relative;
+}
+
+.pf-menu-container:hover {
+  transform: translateY(-4px) scale(1.01);
+}
+
+.pf-menu-container::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 40px;
+  background: linear-gradient(120deg, rgba(255,255,255,0.18), rgba(255,255,255,0.03) 45%, transparent 65%);
+  pointer-events: none;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 06.3: ÍCONES SOCIAIS — PORTFOLIO                       */
+/* ============================================================ */
+
+.pf-links {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.pf-links a {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.05));
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.pf-links a::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(131,168,186,0.9), rgba(131,168,186,0.2));
+}
+
+.pf-links a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.7), transparent 70%);
+  transform: translateY(-100%) rotate(20deg);
+  transition: 0.6s;
+}
+
+.pf-links img {
+  width: 26px;
+  z-index: 1;
+  filter: brightness(0) invert(1) opacity(0.8);
+}
+
+.pf-links a:hover {
+  transform: translateY(-6px) scale(1.08);
+  box-shadow: 0 10px 20px rgba(131,168,186,0.7), 0 0 20px rgba(131,168,186,0.7);
+}
+
+.pf-links a:hover::after {
+  transform: translateY(100%) rotate(20deg);
+}
+
+
+/* ============================================================ */
+/* SESSÃO 06.4: CONTEÚDO PRINCIPAL (HERO) — PORTFOLIO            */
+/* ============================================================ */
+
+.pf-content {
+  max-width: 900px;
+  padding-left: 120px;
+  transform: translateY(-40px);
+  z-index: 5;
+}
+
+.pf-subtitle {
+  font-size: 20px;
+  letter-spacing: 6px;
+  opacity: 0.6;
+  margin-bottom: 25px;
+}
+
+.pf-title {
+  font-size: 60px;
+  font-weight: 500;
+  letter-spacing: 14px;
+  color: #ffffff;
+  text-shadow: 0 0 20px rgba(131, 168, 186, 0.4);
+}
+
+.pf-description {
+  margin-top: 25px;
+  max-width: 600px;
+  font-size: 22px;
+  opacity: 0.75;
+  line-height: 1.6;
+}
+
+.pf-button {
+  margin-top: 40px;
+  padding: 18px 32px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(255,255,255,0.25), rgba(255,255,255,0.05));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 16px;
+  letter-spacing: 2px;
+  cursor: pointer;
+  box-shadow:
+    6px 6px 15px rgba(0,0,0,0.2), -6px -6px 15px rgba(255,255,255,0.05),
+    inset 2px 2px 6px rgba(255,255,255,0.3), inset -2px -2px 6px rgba(0,0,0,0.1);
+  transition: 0.3s;
+  display: block;
+}
+
+.pf-button:hover {
+  transform: translateY(-4px);
+  box-shadow: 10px 10px 25px rgba(131,168,186,0.3), inset 3px 3px 8px rgba(255,255,255,0.4);
+}
+
+.pf-button:active { transform: scale(0.97); }
+
+.pf-mini {
+  margin-top: 20px;
+  font-size: 14px;
+  letter-spacing: 3px;
+  opacity: 0.5;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 06.5: RODAPÉ COM CARDS DE PROJETOS — PORTFOLIO         */
+/* ============================================================ */
+
+.pf-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 30px;
+  gap: 18px;
+}
+
+.pf-cards {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 40px;
+  flex-wrap: wrap;
+}
+
+.pf-card {
+  width: 300px;
+  height: 200px;
+  border-radius: 30px;
+  background: rgba(252, 252, 251, 0.05);
+  backdrop-filter: blur(42px) saturate(120%);
+  -webkit-backdrop-filter: blur(42px) saturate(120%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 20px 30px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+  /* só o que o hover muda: a opacidade fica com a transição entre modos (transition.js) */
+  transition: transform 0.4s ease, box-shadow 0.4s ease, border-color 0.4s ease;
+  cursor: pointer;
+  position: relative;
+}
+
+.pf-card--small { width: 220px; height: 160px; }
+
+.pf-card strong { font-size: 22px; letter-spacing: 4px; }
+.pf-card span   { margin-top: 10px; font-size: 14px; line-height: 1.35; opacity: 0.75; }
+
+/* --- 06.5.1 Card como link para o projeto --- */
+a.pf-card { color: inherit; text-decoration: none; }
+
+.pf-card-tag {
+  margin-top: 12px;
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.5;
+}
+
+/* --- 06.5.2 Card selecionado pelo slider (setas ‹ ›) --- */
+.pf-card.is-current {
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 25px 40px rgba(0,0,0,0.3), 0 0 22px rgba(131, 168, 186, 0.55);
+}
+
+/* --- 06.5.3 Projeto ainda em desenvolvimento --- */
+.pf-card--soon { cursor: default; opacity: 0.6; }
+.pf-card--soon:hover { transform: none; }
+
+.pf-card:hover {
+  transform: translateY(-8px) scale(1.03);
+  box-shadow: 0 25px 40px rgba(0,0,0,0.3);
+}
+
+.pf-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  background: linear-gradient(120deg, rgba(255,255,255,0.18), rgba(255,255,255,0.03) 45%, transparent 65%);
+  pointer-events: none;
+}
+
+.pf-slider-ctrl {
+  /* no fluxo, abaixo dos cards: nunca cobre o último card */
+  align-self: flex-end;
+  margin-right: 80px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 18px;
+  opacity: 0.7;
+  z-index: 15;
+}
+
+.pf-circle {
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.pf-circle:hover {
+  transform: scale(1.1);
+  box-shadow: 0 0 15px rgba(131, 168, 186, 0.5);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 07: ENTIDADE FLUTUANTE (Cubo 3D + Balão)             */
+/* ============================================================ */
+
+#floating-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  transition: opacity 0.6s ease;
+}
+
+#floating-layer.entity-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#floating-entity {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 60px;
+  height: 60px;
+  z-index: 999;
+  pointer-events: none;
+  will-change: transform;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 07.3: CUBO MÁGICO 3D                                   */
+/* ============================================================ */
+
+.cube-scene {
+  width: 54px;
+  height: 54px;
+  perspective: 180px;
+  position: relative;
+  flex-shrink: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 8px;
+  /* mais translúcido e fosco: acompanha o vidro sem roubar a cena.
+     Opacidade no pai da cena 3D (não no preserve-3d) para não achatar o cubo */
+  opacity: 0.72;
+  filter: saturate(0.8);
+  transition: opacity 0.3s ease, filter 0.3s ease;
+}
+.cube-scene:hover, .cube-scene:focus-visible { opacity: 0.95; filter: none; }
+
+.cube-scene:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 6px; }
+
+.cube-body {
+  width: 54px;
+  height: 54px;
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.cube-body > .cubie {
+  /* centro da peça no centro do cubo; o JS posiciona com translate3d */
+  position: absolute;
+  left: 18px;
+  top: 18px;
+  width: 18px;
+  height: 18px;
+  transform-style: preserve-3d;
+}
+
+.cubie-face {
+  position: absolute;
+  inset: 0;
+  background: #14161c;             /* faces internas: plástico escuro */
+  border: 1.5px solid rgba(10, 12, 16, 0.9);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+  backface-visibility: hidden;
+}
+
+
+/* ============================================================ */
+/* SESSÃO 07.4: BALÃO DE FALA                                    */
+/* ============================================================ */
+
+.speech {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%) scale(0);
+  background: rgba(0, 0, 0, 0.75);
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 12px;
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transition: all 0.3s ease;
+  pointer-events: none;
+}
+
+.speech.show {
+  transform: translateX(-50%) scale(1);
+  opacity: 1;
+  pointer-events: all;
+}
+
+.speech-btn {
+  all: unset;
+  cursor: pointer;
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(131,168,186,0.8), rgba(131,168,186,0.4));
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-weight: 600;
+  transition: 0.2s ease;
+  pointer-events: all;
+}
+
+.speech-btn:hover {
+  background: rgba(131, 168, 186, 0.9);
+  transform: scale(1.05);
+}
+
+
+/* ============================================================ */
+/* SESSÃO 07.5: SOMBRA E RASTRO DA ENTIDADE                      */
+/* ============================================================ */
+
+.entity-shadow {
+  position: fixed;
+  width: 80px;
+  height: 80px;
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.25), transparent 70%);
+  filter: blur(20px);
+  pointer-events: none;
+  z-index: 998;
+  transform: translate(-50%, -50%);
+}
+
+.entity-trail {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(131, 168, 186, 0.6);
+  pointer-events: none;
+  opacity: 0.6;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.6s ease, transform 0.6s ease;
+  z-index: 997;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 09: RESPONSIVIDADE                                   */
+/* ============================================================ */
+
+@media (max-width: 900px) {
+  .pf-title   { font-size: 48px; letter-spacing: 10px; }
+  .pf-slider-ctrl { align-self: center; margin-right: 0; }
+  .pf-content { padding-left: 40px; }
+  .pf-card    { width: 220px; height: 160px; }
+}
+
+@media (max-width: 600px) {
+  #mode-linktree { padding: 20px 12px; }
+
+  .lt-container { max-width: 100%; padding: 22px 18px; }
+  .lt-links a   { width: 55px; height: 55px; }
+  .lt-profile-img { width: 110px; height: 110px; }
+
+  .pf-nav   { padding: 20px 20px; flex-wrap: wrap; gap: 12px; }
+  .pf-title { font-size: 52px; letter-spacing: 8px; }
+  .pf-content { padding-left: 20px; }
+  /* cards em faixa horizontal com rolagem e encaixe */
+  .pf-cards {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: 100%;
+    padding: 10px 20px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 16px;
+  }
+  .pf-card  { flex: 0 0 75%; max-width: 300px; scroll-snap-align: center; }
+  .pf-links { gap: 10px; }
+  .pf-links a { width: 44px; height: 44px; }
+
+  /* Portfolio no celular: a página rola, e a navegação vira duas linhas */
+  .pf-hero { height: auto; min-height: 100vh; overflow: visible; gap: 28px; }
+  .pf-user { order: 2; font-size: 13px; }
+  .pf-menu-container { order: 3; width: 100%; padding: 12px 16px; }
+  .pf-links { justify-content: space-between; }
+  .pf-content { transform: none; padding-right: 20px; }
+  .pf-button  { max-width: 100%; }
+
+  /* Entidade no celular: fica parada no canto superior direito (entity.js),
+     menor, com o balão abrindo para baixo */
+  .cube-scene { zoom: 0.7; }
+  .speech {
+    top: 58px;
+    bottom: auto;
+    left: auto;
+    right: 18px;   /* balão inteiro dentro da tela (390 px) */
+    transform: scale(0);
+    transform-origin: top right;
+  }
+  .speech.show { transform: scale(1); }
+}
+
+/* ============================================================ */
+/* CAPÍTULO 10: ESTADOS DA TRANSIÇÃO (transition.js)             */
+/* ============================================================ */
+
+/* --- 10.1 Depois da abertura, o CSS deixa a animação com o JS --- */
+#mode-linktree.lt-ready .lt-container,
+#mode-linktree.lt-ready .lt-container > * {
+  animation: none;
+}
+
+/* --- 10.2 Vidro do cartão e do menu se dissolvendo --- */
+.lt-container,
+.pf-menu-container {
+  transition:
+    background 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease,
+    backdrop-filter 0.45s ease, -webkit-backdrop-filter 0.45s ease, transform 0.4s ease;
+}
+
+.lt-container::before,
+.lt-container::after,
+.pf-menu-container::before {
+  transition: opacity 0.45s ease;
+}
+
+.lt-container.lt-dissolve,
+.pf-menu-container.pf-dissolve {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.lt-container.lt-dissolve::before,
+.lt-container.lt-dissolve::after,
+.pf-menu-container.pf-dissolve::before {
+  opacity: 0;
+}
+
+/* --- 10.3 Menos movimento: sem cascata nem flutuação --- */
+@media (prefers-reduced-motion: reduce) {
+  .lt-container,
+  .lt-container > * { animation: none !important; }
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 11: ALINHAMENTO COM O SISTEMA (css/system.css)       */
+/* Campos 44 pt raio 10 com anel de 3 pt; um só botão preenchido */
+/* por tela; foco visível em tudo que é clicável                 */
+/* ============================================================ */
+
+.lt-contact input:not([type="checkbox"]),
+.lt-contact textarea {
+  min-height: 44px;
+  padding: 11px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  font-size: 15px;
+}
+.lt-contact input:not([type="checkbox"]):focus,
+.lt-contact textarea:focus {
+  border-color: var(--steel);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.35);
+}
+.lt-contact input::placeholder,
+.lt-contact textarea::placeholder { color: rgba(255, 255, 255, 0.6); opacity: 1; }
+
+.lt-button-inner {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px;
+  border-radius: var(--r-pill); background: var(--steel); box-shadow: none;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.lt-button-inner span { color: var(--ink-900); font-size: 15px; font-weight: 600; }
+.lt-button:hover .lt-button-inner { background: var(--steel-2); box-shadow: none; }
+.lt-button:active .lt-button-inner { transform: scale(0.97); }
+
+.lt-switch input:checked + .lt-slider { background: var(--green); box-shadow: none; }
+
+.pf-button { border-radius: var(--r-lg); }
+
+:where(a, button, [role="button"], input, textarea, .lt-switch):focus-visible {
+  outline: 3px solid rgba(131, 168, 186, 0.75);
+  outline-offset: 3px;
+}
+.lt-switch:has(input:focus-visible) .lt-slider { outline: 3px solid rgba(131, 168, 186, 0.75); outline-offset: 3px; }
+
+/* --- 11.1 Ícones de links: crescem e ganham cor no destaque (sem luz) --- */
+.lt-links a, .pf-links a {
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.45s ease, border-color 0.3s ease;
+}
+.lt-links a::before, .pf-links a::before { transition: background 0.35s ease; }
+.lt-links a::after, .pf-links a::after { display: none; }      /* sem faixa de luz */
+.lt-links img, .pf-links img { transition: transform 0.35s var(--ease); }
+
+.lt-links a:hover, .lt-links a:focus-visible,
+.pf-links a:hover, .pf-links a:focus-visible {
+  transform: translateY(-8px) scale(1.18);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 10px 22px rgba(11, 19, 27, 0.35);
+}
+.lt-links a:hover::before, .lt-links a:focus-visible::before,
+.pf-links a:hover::before, .pf-links a:focus-visible::before {
+  background: linear-gradient(135deg, #a9c6d4, #83a8ba 45%, #4b6e80);
+}
+.lt-links a:hover img, .lt-links a:focus-visible img,
+.pf-links a:hover img, .pf-links a:focus-visible img { transform: scale(1.1); }
+.lt-links a:active, .pf-links a:active { transform: translateY(-4px) scale(1.08); }
+
+/* --- 11.2 Logo animado (canvas desenhado por js/logo.js) --- */
+canvas.lt-profile-img {
+  background: #eef4f7;
+  border: 3px solid rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(131, 168, 186, 0.35),
+    0 14px 30px rgba(11, 19, 27, 0.35),
+    0 0 28px rgba(169, 198, 212, 0.35);
+  opacity: 1;
+}
+
+/* --- 11.3 Transições só do que muda no hover/foco ---
+   A opacidade e o transform da troca de modos são do transition.js; "transition: all"
+   nesses elementos fazia a opacidade limpa no fim da troca ficar presa em 0 */
+.lt-profile-img { transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.4s ease, box-shadow 0.4s ease; }
+.pf-button      { transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease; }
+.pf-circle      { transition: transform 0.3s ease, background 0.3s ease, border-color 0.3s ease; }

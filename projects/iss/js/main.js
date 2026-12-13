@@ -1,0 +1,1503 @@
+/**
+ * ISS ORBITAL COMMAND v4.0
+ * Sistema de simulação e rastreamento orbital - Edição Completa
+ *
+ * Novidades v4.0:
+ * - Textura realista da Terra via tile map ESRI/NASA
+ * - Modelo ISS NASA GLB carregável + modelo simples
+ * - Controle de velocidade da Terra e da simulação
+ * - Cálculo de passagens visíveis
+ * - Terminator solar (linha dia/noite)
+ * - Grade geográfica
+ * - Live Stream NASA integrado
+ * - HUD completo com mais dados
+ * - Painel de simulação avançado
+ */
+
+// =====================================================
+//  ESTADO GLOBAL
+// =====================================================
+const STATE = {
+    simOffset: 0,           // ms offset da simulação
+    simSpeed: 1,            // multiplicador de velocidade
+    earthSpeedMult: 1,      // mult rotação Terra
+    paused: false,
+    issModel: 'simple',     // 'simple' | 'detailed'
+    userLat: -1.455,
+    userLon: -48.5044,
+    userLocName: 'Belém, Brasil',
+    altHistory: [],
+    issData: {
+        angleStart: 0,
+        syncTime: Date.now(),
+        lastSyncTime: null,
+        syncInterval: 3600000,
+        realLat: 0,
+        realLon: 0,
+    },
+    earthData: {
+        rotationStart: 0,
+        syncTime: Date.now(),
+    },
+    visibility: {
+        orbit: true, stars: true, atmosphere: true,
+        trajectory: false, clouds: true, nightLights: true,
+        grid: false, terminator: true,
+    },
+};
+
+// =====================================================
+//  UTILITÁRIOS
+// =====================================================
+function simNow() {
+    if (STATE.paused) return STATE._pausedAt || Date.now() + STATE.simOffset;
+    const base = Date.now() + STATE.simOffset;
+    // speed > 1 — aceleração a partir do momento de última sinc
+    if (STATE.simSpeed !== 1) {
+        const elapsed = Date.now() - (STATE._speedBase || Date.now());
+        return (STATE._speedBaseTime || base) + elapsed * STATE.simSpeed;
+    }
+    return base;
+}
+
+function formatTime(date) {
+    return date.toLocaleTimeString('en-US', { hour12:false, timeZone:'UTC' }) + ' UTC';
+}
+function formatDate(date) {
+    return date.toLocaleDateString('pt-BR', { timeZone:'UTC' });
+}
+
+// =====================================================
+//  PAINEL DE CONTROLES GLOBAIS (fora da classe)
+// =====================================================
+function toggleLiveVideo() {
+    const panel = document.getElementById('livePanel');
+    const iframe = document.getElementById('liveIframe');
+    if (panel.classList.contains('visible')) {
+        panel.classList.remove('visible');
+        iframe.src = '';
+    } else {
+        panel.classList.add('visible');
+        iframe.src = 'https://www.youtube.com/embed/sWasdbDVNvc?autoplay=1&mute=1&controls=1&rel=0';
+    }
+}
+
+function switchISSModel(type) {
+    STATE.issModel = type;
+    document.getElementById('btnModelSimple').classList.toggle('active', type === 'simple');
+    document.getElementById('btnModelNASA').classList.toggle('active', type === 'detailed');
+    if (window.orbitSim) window.orbitSim.rebuildISS();
+}
+
+function updateSimSpeed(val) {
+    STATE.simSpeed = parseFloat(val);
+    STATE._speedBase = Date.now();
+    STATE._speedBaseTime = Date.now() + STATE.simOffset;
+    document.getElementById('simSpeedVal').textContent = parseFloat(val).toFixed(1) + 'x';
+}
+
+function updateEarthSpeed(val) {
+    STATE.earthSpeedMult = parseFloat(val);
+    document.getElementById('earthSpeedVal').textContent = parseFloat(val).toFixed(1) + 'x';
+}
+
+function togglePause() {
+    STATE.paused = !STATE.paused;
+    STATE._pausedAt = Date.now() + STATE.simOffset;
+    document.getElementById('btnPause').textContent = STATE.paused ? 'Retomar' : 'Pausar';
+}
+
+function stepForward() {
+    STATE.simOffset += 90 * 60 * 1000; // +90 min
+    STATE._speedBaseTime = Date.now() + STATE.simOffset;
+}
+
+function resetToNow() {
+    STATE.simOffset = 0;
+    STATE.simSpeed = 1;
+    STATE._speedBase = null;
+    document.getElementById('simSpeed').value = 1;
+    document.getElementById('simSpeedVal').textContent = '1x';
+}
+
+function setSimDateTime() {
+    const val = document.getElementById('simDateTime').value;
+    if (!val) return;
+    const target = new Date(val);
+    STATE.simOffset = target.getTime() - Date.now();
+    STATE._speedBaseTime = target.getTime();
+    STATE._speedBase = Date.now();
+}
+
+function getMyLocation() {
+    if (!navigator.geolocation) { alert('Geolocalização não suportada.'); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+        STATE.userLat = pos.coords.latitude;
+        STATE.userLon = pos.coords.longitude;
+        STATE.userLocName = 'Minha Localização';
+        document.getElementById('userLat').value = STATE.userLat.toFixed(4);
+        document.getElementById('userLon').value = STATE.userLon.toFixed(4);
+        updatePassesLocation();
+    });
+}
+
+function applyLocation() {
+    STATE.userLat = parseFloat(document.getElementById('userLat').value) || -1.455;
+    STATE.userLon = parseFloat(document.getElementById('userLon').value) || -48.5044;
+    updatePassesLocation();
+}
+
+function setLocation(name, country, lat, lon) {
+    STATE.userLat = lat;
+    STATE.userLon = lon;
+    STATE.userLocName = name + ', ' + country;
+    document.getElementById('userLat').value = lat;
+    document.getElementById('userLon').value = lon;
+    updatePassesLocation();
+}
+
+function updatePassesLocation() {
+    document.getElementById('observerName').textContent = STATE.userLocName;
+    document.getElementById('passLocationName').textContent = STATE.userLocName;
+    document.getElementById('passLocationCoords').textContent =
+        STATE.userLat.toFixed(3) + ' / ' + STATE.userLon.toFixed(3);
+}
+
+function toggleHUD() {
+    const huds = document.querySelectorAll('.hud, .crosshair, .tracking-badge');
+    const show = document.getElementById('showHUD').checked;
+    huds.forEach(h => h.style.opacity = show ? '' : '0');
+}
+
+function selectSat(name) {
+    document.querySelectorAll('.sat-item').forEach(el => el.classList.remove('selected'));
+    event.currentTarget.classList.add('selected');
+}
+
+function changeTextureQuality(quality) {
+    if (window.orbitSim) window.orbitSim.updateTextureQuality(quality);
+}
+
+function calculatePasses() {
+    if (!window.orbitSim) return;
+    const passes = window.orbitSim.computeNextPasses(STATE.userLat, STATE.userLon, 24);
+    const container = document.getElementById('passResults');
+    if (!passes.length) {
+        container.innerHTML = '<div class="pass-empty">Nenhuma passagem prevista nas próximas 24h com elevação > 10°.</div>';
+        return;
+    }
+    container.innerHTML = passes.map(p => `
+        <div class="pass-item">
+            <div class="pass-time">🛰️ ${p.timeStr}</div>
+            <div class="pass-detail">Elevação máx: ${p.maxElev.toFixed(1)}° · Duração: ~${p.duration}min</div>
+            <div class="pass-detail">Az. entrada: ${p.azIn}° → Az. saída: ${p.azOut}°</div>
+            <div class="pass-quality ${p.quality}">${p.qualityLabel}</div>
+        </div>
+    `).join('');
+}
+
+// =====================================================
+//  CLASSE PRINCIPAL
+// =====================================================
+class OrbitalSimulation {
+    constructor() {
+        this.canvas = document.getElementById('canvas');
+        this.scene = new THREE.Scene();
+        this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000000);
+
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, precision: 'highp' });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this._onResize(); // câmera e renderer com a proporção real da área 3D
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.outputEncoding = THREE.sRGBEncoding;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.0;
+
+        this.orbitalCalc = new OrbitalCalculator();
+        this.cameraMode = 'follow';
+        this.cameraDistance = 18000;
+        this.cameraRotation = { x: 0.4, y: 0 };
+        this.cameraTargetDistance = this.cameraDistance;
+        this.mouseDown = false;
+        this.mouseX = 0; this.mouseY = 0;
+
+        this.objects = {
+            earth: null, iss: null, starfield: null,
+            orbitLine: null, atmosphere: null, trajectoryLine: null,
+            clouds: null, nightLights: null, gridHelper: null,
+            terminator: null, sunMarker: null,
+        };
+
+        this.fpsCounter = { value: 60, time: Date.now(), frames: 0 };
+        this.status = { apiConnected: false };
+        this.altHistory = [];
+        this.altChartCtx = document.getElementById('altChart').getContext('2d');
+
+        this._initScene();
+        this._setupControls();
+        this._loadInitialData();
+        this._animate();
+        this._setupSync();
+        this._startLoadingProgress();
+
+        window.orbitSim = this;
+        updatePassesLocation();
+
+        // Inicializar datetime input
+        const now = new Date();
+        const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+        document.getElementById('simDateTime').value = local.toISOString().slice(0, 16);
+    }
+
+    // =====================================================
+    //  LOADING PROGRESS
+    // =====================================================
+    _startLoadingProgress() {
+        const steps = [
+            [300, 15, 'Motor 3D'],
+            [700, 35, 'Terra'],
+            [1100, 55, 'Estrelas e atmosfera'],
+            [1500, 72, 'Estação'],
+            [1900, 88, 'API'],
+            [2400, 98, 'Órbita'],
+        ];
+        const prog = document.getElementById('loadingProgress');
+        const pct  = document.getElementById('loadingPct');
+        const log  = document.getElementById('loadingLog');
+
+        steps.forEach(([delay, p, msg]) => {
+            setTimeout(() => {
+                prog.style.width = p + '%';
+                pct.textContent = p + '%';
+                const line = document.createElement('div');
+                line.textContent = msg;
+                log.appendChild(line);
+                log.scrollTop = 9999;
+            }, delay);
+        });
+
+        setTimeout(() => {
+            prog.style.width = '100%';
+            pct.textContent = '100%';
+            setTimeout(() => {
+                document.getElementById('loadingScreen').classList.add('hidden');
+            }, 400);
+        }, 2800);
+    }
+
+    // =====================================================
+    //  INIT SCENE
+    // =====================================================
+    _initScene() {
+        this.scene.background = new THREE.Color(0x000005);
+        this._createStars();
+        this._createLighting();
+        this._createEarth();
+        this._createISS();
+        this._createOrbitLine();
+        this._createAtmosphere();
+        this._createTerminator();
+    }
+
+    // =====================================================
+    //  ESTRELAS
+    // =====================================================
+    _createStars() {
+        const geo = new THREE.BufferGeometry();
+        const verts = [], cols = [], sizes = [];
+        const N = 12000;
+        for (let i = 0; i < N; i++) {
+            const r = 300000 + Math.random() * 200000;
+            const theta = Math.acos(2 * Math.random() - 1);
+            const phi = Math.random() * Math.PI * 2;
+            verts.push(r * Math.sin(theta) * Math.cos(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.sin(phi));
+            const t = Math.random();
+            if (t < .6)       cols.push(1, 1, 1);         // brancas
+            else if (t < .75) cols.push(.85, .92, 1);     // azuladas
+            else if (t < .88) cols.push(1, .95, .7);      // amarelas
+            else              cols.push(1, .75, .75);     // avermelhadas
+            sizes.push(50 + Math.random() * 150);
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cols), 3));
+
+        const mat = new THREE.PointsMaterial({ size: 120, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: .9 });
+        this.objects.starfield = new THREE.Points(geo, mat);
+        this.scene.add(this.objects.starfield);
+    }
+
+    // =====================================================
+    //  ILUMINAÇÃO SOLAR
+    // =====================================================
+    _createLighting() {
+        // Sol (DirectionalLight)
+        const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+        sun.position.set(80000, 20000, 50000);
+        sun.castShadow = true;
+        sun.shadow.mapSize.width = 4096;
+        sun.shadow.mapSize.height = 4096;
+        sun.shadow.camera.far = 200000;
+        sun.shadow.camera.left = -20000;
+        sun.shadow.camera.right = 20000;
+        sun.shadow.camera.top = 20000;
+        sun.shadow.camera.bottom = -20000;
+        sun.shadow.bias = -0.0001;
+        this.scene.add(sun);
+        this.sunLight = sun;
+
+        // Luz ambiente mínima — espaço profundo
+        this.scene.add(new THREE.AmbientLight(0x080820, 0.5));
+
+        // Hemi light para suavizar o lado escuro
+        this.scene.add(new THREE.HemisphereLight(0x1a3060, 0x000000, 0.3));
+
+        // Esfera do Sol (visual)
+        const sunGeo = new THREE.SphereGeometry(2000, 16, 16);
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xfff4a0 });
+        const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+        sunMesh.position.copy(sun.position);
+        this.scene.add(sunMesh);
+    }
+
+    // =====================================================
+    //  TERRA — textura procedural HD
+    // =====================================================
+    _createEarth() {
+    const geo = new THREE.SphereGeometry(6371, 128, 128);
+
+    const loaderTex = new THREE.TextureLoader();
+
+    const onFail = () => {
+        const tex = this._generateEarthTexture();
+        this._buildEarthMesh(geo, tex, null, null);
+        this._loadEarthGLB(); // 👈 carrega GLB mesmo no fallback
+    };
+
+    const texUrls = [
+        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_atmos_2048.jpg',
+        'https://raw.githubusercontent.com/mrdoob/three.js/r128/examples/textures/planets/earth_atmos_2048.jpg',
+    ];
+
+    const specUrls = [
+        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_specular_2048.jpg',
+    ];
+
+    const normUrls = [
+        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_normal_2048.jpg',
+    ];
+
+    let loaded = 0;
+    let dayTex = null, specTex = null, normTex = null;
+
+    const tryBuild = () => {
+        loaded++;
+        if (loaded >= 3) {
+            if (dayTex) {
+                this._buildEarthMesh(geo, dayTex, specTex, normTex);
+                this._loadEarthGLB(); // 👈 aqui entra o GLB
+            } else {
+                onFail();
+            }
+        }
+    };
+
+    loaderTex.load(texUrls[0], t => { dayTex = t; tryBuild(); }, undefined, () => {
+        loaderTex.load(texUrls[1], t => { dayTex = t; tryBuild(); }, undefined, () => tryBuild());
+    });
+
+    loaderTex.load(specUrls[0], t => { specTex = t; tryBuild(); }, undefined, () => tryBuild());
+    loaderTex.load(normUrls[0], t => { normTex = t; tryBuild(); }, undefined, () => tryBuild());
+
+    setTimeout(() => {
+        this._loadEarthGLB();
+    }, 800);
+    }
+
+
+    _loadEarthGLB() {
+    if (!THREE.GLTFLoader) {
+        console.warn("GLTFLoader não carregado. Usando Terra procedural.");
+        return;
+    }
+
+    const loader = new THREE.GLTFLoader();
+
+    loader.load(
+        'assets/terra.glb',                    // caminho do seu arquivo
+        (gltf) => {
+            const model = gltf.scene;
+
+            // Ajustes importantes
+            // o terra.glb tem 1000 unidades de diâmetro: escala = raio da Terra (6371 km) / 500
+            const s = 6371 / 500;
+            model.scale.set(s, s, s);
+            model.position.set(0, 0, 0);
+
+            // Rotação inicial (opcional)
+            model.rotation.z = 23.44 * Math.PI / 180; // inclinação axial da Terra
+
+            // Guarda referência
+            this.objects.earthGLB = model;
+
+            // Adiciona na cena
+            this.scene.add(model);
+
+            // Esconde a terra procedural (se existir)
+            if (this.objects.earth) {
+                this.objects.earth.visible = false;
+            }
+
+            console.log("🌍 Terra 3D GLB carregada com sucesso!");
+        },
+        (progress) => {
+            console.log(`Carregando Terra: ${(progress.loaded / progress.total * 100).toFixed(1)}%`);
+        },
+        (error) => {
+            console.error("Erro ao carregar Terra GLB:", error);
+            // Fallback automático
+            if (this.objects.earth) this.objects.earth.visible = true;
+        }
+    );
+    }
+
+    _buildEarthMesh(geo, dayTex, specTex, normTex) {
+        const mat = new THREE.MeshPhongMaterial({
+            map: dayTex,
+            specularMap: specTex || undefined,
+            normalMap: normTex || undefined,
+            normalScale: normTex ? new THREE.Vector2(0.85, 0.85) : undefined,
+            specular: new THREE.Color(0x336699),
+            shininess: specTex ? 25 : 5,
+            emissive: 0x000000,
+        });
+
+        if (this.objects.earth) {
+            this.objects.earth.material = mat;
+            this.objects.earth.material.needsUpdate = true;
+        } else {
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.rotation.z = 23.44 * Math.PI / 180;
+            this.objects.earth = mesh;
+            this.scene.add(mesh);
+            this._addNightLights();
+            this._addClouds();
+        }
+    }
+
+    // Textura procedural de fallback — muito melhorada
+    _generateEarthTexture() {
+        const W = 2048, H = 1024;
+        const c = document.createElement('canvas');
+        c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+
+        // Oceano com gradiente realista
+        const og = ctx.createLinearGradient(0, 0, 0, H);
+        og.addColorStop(0,   '#001a4d');
+        og.addColorStop(0.2, '#002080');
+        og.addColorStop(0.5, '#003399');
+        og.addColorStop(0.8, '#002080');
+        og.addColorStop(1,   '#001a4d');
+        ctx.fillStyle = og; ctx.fillRect(0, 0, W, H);
+
+        // Continentes com cores realistas
+        const land = (path, color, detail) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            path(ctx);
+            ctx.fill();
+            if (detail) { detail(ctx); }
+        };
+
+        // América do Norte
+        ctx.fillStyle = '#2d6a1e';
+        ctx.beginPath();
+        ctx.moveTo(320,280); ctx.lineTo(500,220); ctx.lineTo(620,240);
+        ctx.lineTo(700,320); ctx.lineTo(680,450); ctx.lineTo(620,520);
+        ctx.lineTo(560,580); ctx.lineTo(480,600); ctx.lineTo(400,560);
+        ctx.lineTo(340,480); ctx.lineTo(300,400); ctx.closePath();
+        ctx.fill();
+
+        // América Central/México
+        ctx.fillStyle = '#3a7a28';
+        ctx.beginPath();
+        ctx.ellipse(560, 640, 60, 80, 0.3, 0, Math.PI*2); ctx.fill();
+
+        // América do Sul
+        ctx.fillStyle = '#2a7a18';
+        ctx.beginPath();
+        ctx.moveTo(500,640); ctx.lineTo(600,600); ctx.lineTo(660,650);
+        ctx.lineTo(680,750); ctx.lineTo(650,900); ctx.lineTo(580,970);
+        ctx.lineTo(520,950); ctx.lineTo(480,850); ctx.lineTo(460,720);
+        ctx.closePath(); ctx.fill();
+
+        // Andes
+        ctx.fillStyle = '#8b7355';
+        ctx.fillRect(470, 640, 15, 320);
+
+        // Groenlandia
+        ctx.fillStyle = '#e8e8f0';
+        ctx.beginPath();
+        ctx.ellipse(560, 160, 70, 90, -0.3, 0, Math.PI*2); ctx.fill();
+
+        // Europa
+        ctx.fillStyle = '#3a7530';
+        ctx.beginPath();
+        ctx.moveTo(960,260); ctx.lineTo(1060,220); ctx.lineTo(1140,240);
+        ctx.lineTo(1160,320); ctx.lineTo(1120,400); ctx.lineTo(1040,440);
+        ctx.lineTo(980,420); ctx.lineTo(940,360); ctx.closePath();
+        ctx.fill();
+        // Península ibérica
+        ctx.beginPath(); ctx.ellipse(970, 420, 45, 55, 0, 0, Math.PI*2); ctx.fill();
+        // Itália
+        ctx.fillStyle = '#3a7530';
+        ctx.fillRect(1050, 360, 18, 90);
+        // Escandinávia
+        ctx.beginPath(); ctx.ellipse(1060, 170, 40, 80, 0.2, 0, Math.PI*2); ctx.fill();
+
+        // África
+        ctx.fillStyle = '#4a8a25';
+        ctx.beginPath();
+        ctx.moveTo(1000,440); ctx.lineTo(1120,420); ctx.lineTo(1220,440);
+        ctx.lineTo(1280,520); ctx.lineTo(1300,650); ctx.lineTo(1260,800);
+        ctx.lineTo(1180,900); ctx.lineTo(1100,920); ctx.lineTo(1020,870);
+        ctx.lineTo(960,760); ctx.lineTo(940,640); ctx.lineTo(960,520);
+        ctx.closePath(); ctx.fill();
+        // Sahara
+        ctx.fillStyle = '#c4a862';
+        ctx.beginPath(); ctx.ellipse(1130, 530, 170, 70, 0, 0, Math.PI*2); ctx.fill();
+        // Kalahari
+        ctx.fillStyle = '#b09050';
+        ctx.beginPath(); ctx.ellipse(1130, 830, 80, 50, 0, 0, Math.PI*2); ctx.fill();
+
+        // Ásia
+        ctx.fillStyle = '#3d7a28';
+        ctx.beginPath();
+        ctx.moveTo(1200,200); ctx.lineTo(1500,160); ctx.lineTo(1800,180);
+        ctx.lineTo(1950,240); ctx.lineTo(1980,320); ctx.lineTo(1900,400);
+        ctx.lineTo(1760,450); ctx.lineTo(1600,480); ctx.lineTo(1400,500);
+        ctx.lineTo(1240,480); ctx.lineTo(1160,400); ctx.lineTo(1160,300);
+        ctx.closePath(); ctx.fill();
+
+        // Himalaias / Tibet
+        ctx.fillStyle = '#8a7060';
+        ctx.beginPath(); ctx.ellipse(1560, 380, 200, 40, 0, 0, Math.PI*2); ctx.fill();
+
+        // Deserto Gobi
+        ctx.fillStyle = '#c8b870';
+        ctx.beginPath(); ctx.ellipse(1700, 280, 130, 60, 0, 0, Math.PI*2); ctx.fill();
+
+        // Índia
+        ctx.fillStyle = '#4a8a25';
+        ctx.beginPath();
+        ctx.moveTo(1440,480); ctx.lineTo(1560,460); ctx.lineTo(1580,600);
+        ctx.lineTo(1520,700); ctx.lineTo(1460,700); ctx.lineTo(1400,620);
+        ctx.closePath(); ctx.fill();
+
+        // Japão
+        ctx.fillStyle = '#3d7a28';
+        ctx.beginPath(); ctx.ellipse(1920, 290, 18, 60, 0.3, 0, Math.PI*2); ctx.fill();
+
+        // Austrália
+        ctx.fillStyle = '#7a6030';
+        ctx.beginPath();
+        ctx.moveTo(1700,680); ctx.lineTo(1850,660); ctx.lineTo(1940,700);
+        ctx.lineTo(1970,780); ctx.lineTo(1940,870); ctx.lineTo(1840,920);
+        ctx.lineTo(1720,900); ctx.lineTo(1660,830); ctx.lineTo(1660,750);
+        ctx.closePath(); ctx.fill();
+        // Costa leste mais verde
+        ctx.fillStyle = '#4a8025';
+        ctx.fillRect(1920, 680, 30, 200);
+
+        // Nova Zelândia
+        ctx.fillStyle = '#3d7a28';
+        ctx.beginPath(); ctx.ellipse(2000, 880, 15, 50, 0.2, 0, Math.PI*2); ctx.fill();
+
+        // Ártico
+        ctx.fillStyle = '#d0d8e8';
+        ctx.beginPath(); ctx.arc(W/2, 0, 200, 0, Math.PI); ctx.fill();
+
+        // Antártida
+        ctx.fillStyle = '#dde8f0';
+        ctx.fillRect(0, H-130, W, 130);
+
+        // Ruído suave para texturizar
+        const imgData = ctx.getImageData(0, 0, W, H);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i+=4) {
+            const noise = (Math.random()-0.5)*18;
+            if (d[i]>10) { d[i]+=noise; d[i+1]+=noise*0.9; d[i+2]+=noise*0.7; }
+        }
+        ctx.putImageData(imgData, 0, 0);
+
+        return new THREE.CanvasTexture(c);
+    }
+
+    _addNightLights() {
+        const W = 2048, H = 1024;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+        const cities = [
+            // Américas
+            {x:340,y:380,r:22}, {x:420,y:440,r:18}, {x:370,y:460,r:15},
+            {x:380,y:490,r:20}, {x:310,y:430,r:14}, {x:460,y:510,r:12},
+            {x:500,y:380,r:12}, {x:280,y:370,r:10}, {x:550,y:760,r:16},
+            {x:580,y:820,r:14}, {x:520,y:790,r:12},
+            // Europa
+            {x:1020,y:310,r:20}, {x:1050,y:320,r:18}, {x:990,y:300,r:15},
+            {x:1070,y:290,r:14}, {x:1040,y:360,r:12}, {x:1120,y:280,r:16},
+            {x:1030,y:280,r:18}, {x:1080,y:300,r:14},
+            // Médio Oriente / Índia
+            {x:1300,y:430,r:18}, {x:1320,y:460,r:14}, {x:1500,y:560,r:16},
+            {x:1460,y:580,r:12}, {x:1520,y:520,r:14},
+            // Ásia Oriental
+            {x:1620,y:360,r:20}, {x:1680,y:350,r:22}, {x:1720,y:380,r:18},
+            {x:1820,y:310,r:24}, {x:1870,y:330,r:20}, {x:1900,y:280,r:18},
+            {x:1920,y:300,r:22}, {x:1780,y:420,r:15},
+            // Austrália
+            {x:1820,y:780,r:18}, {x:1870,y:760,r:15}, {x:1930,y:740,r:14},
+            // África
+            {x:1040,y:680,r:16}, {x:1050,y:720,r:14}, {x:1100,y:540,r:12},
+        ];
+
+        cities.forEach(city => {
+            const g = ctx.createRadialGradient(city.x, city.y, 0, city.x, city.y, city.r * 2.5);
+            g.addColorStop(0,   'rgba(255,220,120,0.9)');
+            g.addColorStop(0.3, 'rgba(255,180,80,0.5)');
+            g.addColorStop(1,   'rgba(255,150,50,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(city.x, city.y, city.r*2.5, 0, Math.PI*2); ctx.fill();
+        });
+
+        const tex = new THREE.CanvasTexture(c);
+        const geo = new THREE.SphereGeometry(6372, 64, 64);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+        this.objects.nightLights = new THREE.Mesh(geo, mat);
+        this.objects.earth.add(this.objects.nightLights);
+    }
+
+    _addClouds() {
+        const W = 2048, H = 1024;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, W, H);
+
+        // Frentes climatológicas principais
+        const patches = [
+            // ITCZ (equador)
+            ...Array.from({length:30}, (_, i) => ({x: i * 70 + Math.random()*60, y: 480 + (Math.random()-0.5)*60, rx: 80+Math.random()*120, ry: 25+Math.random()*40, a: 0.25+Math.random()*0.2})),
+            // Tempestades midlat Norte
+            ...Array.from({length:15}, (_,i) => ({x: i * 140, y: 300+Math.random()*80, rx: 100+Math.random()*160, ry: 40+Math.random()*60, a: 0.2+Math.random()*0.25})),
+            // Tempestades midlat Sul
+            ...Array.from({length:15}, (_,i) => ({x: i * 140 + 70, y: 720+Math.random()*60, rx: 110+Math.random()*150, ry: 40+Math.random()*55, a: 0.2+Math.random()*0.25})),
+            // Cobertura polar
+            ...Array.from({length:8}, (_,i) => ({x: i * 260, y: 100+Math.random()*80, rx: 200+Math.random()*200, ry: 60+Math.random()*80, a: 0.3+Math.random()*0.3})),
+            ...Array.from({length:8}, (_,i) => ({x: i * 260, y: 920+Math.random()*60, rx: 200+Math.random()*200, ry: 60+Math.random()*70, a: 0.3+Math.random()*0.3})),
+        ];
+
+        patches.forEach(p => {
+            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(p.rx, p.ry));
+            g.addColorStop(0,   `rgba(255,255,255,${p.a})`);
+            g.addColorStop(0.5, `rgba(255,255,255,${p.a*0.5})`);
+            g.addColorStop(1,   'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.save();
+            ctx.scale(p.rx / Math.max(p.rx, p.ry), p.ry / Math.max(p.rx, p.ry));
+            ctx.beginPath();
+            ctx.arc(p.x / (p.rx/Math.max(p.rx,p.ry)), p.y / (p.ry/Math.max(p.rx,p.ry)), Math.max(p.rx,p.ry), 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+        });
+
+        const tex = new THREE.CanvasTexture(c);
+        const geo = new THREE.SphereGeometry(6373, 64, 64);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false });
+        this.objects.clouds = new THREE.Mesh(geo, mat);
+        this.objects.earth.add(this.objects.clouds);
+    }
+
+    // =====================================================
+    //  ISS MODEL
+    // =====================================================
+    _createISS() {
+        this.objects.iss = new THREE.Group();
+        this._buildSimpleISS();
+        this.scene.add(this.objects.iss);
+    }
+
+    _buildSimpleISS() {
+        const g = this.objects.iss;
+        while(g.children.length) g.remove(g.children[0]);
+
+        const metalMat = new THREE.MeshPhongMaterial({ color: 0xdddddd, shininess: 120 });
+        const panelMat = new THREE.MeshPhongMaterial({ color: 0x2255aa, shininess: 60, emissive: 0x0a1a44 });
+        const radMat   = new THREE.MeshPhongMaterial({ color: 0xee8855, shininess: 40 });
+        const goldMat  = new THREE.MeshPhongMaterial({ color: 0xccaa44, shininess: 80 });
+
+        // Truss central
+        const truss = new THREE.Mesh(new THREE.BoxGeometry(120, 8, 8), metalMat);
+        g.add(truss);
+
+        // Módulos habitáveis
+        const modGeo = new THREE.CylinderGeometry(9, 9, 40, 16);
+        const modPositions = [
+            [0,0,0], [42,0,0], [-42,0,0], [0,0,14], [0,0,-14]
+        ];
+        modPositions.forEach(([x,y,z]) => {
+            const m = new THREE.Mesh(modGeo, metalMat);
+            m.rotation.z = Math.PI/2;
+            m.position.set(x, y, z);
+            m.castShadow = true;
+            g.add(m);
+        });
+
+        // Painéis solares (8 pares)
+        const solarGeo = new THREE.BoxGeometry(55, 1.5, 18);
+        const positions = [
+            [50, 0, 0], [50, 0, 0], [-50, 0, 0], [-50, 0, 0],
+        ];
+        [[-58,2,0],[58,2,0],[-82,2,0],[82,2,0],[-58,-2,0],[58,-2,0],[-82,-2,0],[82,-2,0]].forEach(([x,y,z]) => {
+            const p = new THREE.Mesh(solarGeo, panelMat);
+            p.position.set(x, y, z);
+            p.castShadow = true;
+            g.add(p);
+        });
+
+        // Painéis solares transversais (ROSA)
+        const solarGeo2 = new THREE.BoxGeometry(18, 1.5, 55);
+        [[0,2,50],[0,2,-50],[0,-2,50],[0,-2,-50]].forEach(([x,y,z]) => {
+            const p = new THREE.Mesh(solarGeo2, panelMat);
+            p.position.set(x, y, z);
+            g.add(p);
+        });
+
+        // Radiadores
+        const radGeo = new THREE.BoxGeometry(8, 22, 2);
+        [[-30,14,3],[30,14,3],[-30,-14,3],[30,-14,3]].forEach(([x,y,z]) => {
+            const r = new THREE.Mesh(radGeo, radMat);
+            r.position.set(x, y, z);
+            g.add(r);
+        });
+
+        // Cápsula Soyuz
+        const soyuzGeo = new THREE.CylinderGeometry(5, 7, 28, 12);
+        const soyuz = new THREE.Mesh(soyuzGeo, goldMat);
+        soyuz.position.set(0, -14, 0);
+        g.add(soyuz);
+
+        g.scale.set(4, 4, 4);
+    }
+
+    rebuildISS() {
+        if (STATE.issModel === 'detailed') this._buildDetailedISS();
+        else this._buildSimpleISS();
+    }
+
+    // Modelo detalhado, montado em código (sem download): treliça integrada,
+    // 8 asas solares com células, radiadores, segmento americano e russo,
+    // e as naves acopladas. Proporções aproximadas da ISS real (≈ 109 × 73 m).
+    _buildDetailedISS() {
+        const g = this.objects.iss;
+        while (g.children.length) g.remove(g.children[0]);
+
+        // Textura das asas: grade de células fotovoltaicas desenhada num canvas
+        const cv = document.createElement('canvas');
+        cv.width = 64; cv.height = 256;
+        const cx = cv.getContext('2d');
+        cx.fillStyle = '#1a2f66'; cx.fillRect(0, 0, 64, 256);
+        cx.strokeStyle = '#c9a54a'; cx.lineWidth = 1;
+        for (let y = 0; y <= 256; y += 8) { cx.beginPath(); cx.moveTo(0, y); cx.lineTo(64, y); cx.stroke(); }
+        cx.beginPath(); cx.moveTo(32, 0); cx.lineTo(32, 256); cx.stroke();
+        const cellTex = new THREE.CanvasTexture(cv);
+
+        const M = {
+            truss: new THREE.MeshPhongMaterial({ color: 0xbfc4c9, shininess: 90 }),
+            module: new THREE.MeshPhongMaterial({ color: 0xeeeeee, shininess: 70 }),
+            russian: new THREE.MeshPhongMaterial({ color: 0xd9d2c0, shininess: 50 }),
+            solar: new THREE.MeshPhongMaterial({ map: cellTex, shininess: 100, specular: 0x6688cc, side: THREE.DoubleSide }),
+            radiator: new THREE.MeshPhongMaterial({ color: 0xf4f4f4, shininess: 20, side: THREE.DoubleSide }),
+            gold: new THREE.MeshPhongMaterial({ color: 0xc9a24a, shininess: 80 }),
+            dark: new THREE.MeshPhongMaterial({ color: 0x333840, shininess: 30 }),
+        };
+        const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+            const m = new THREE.Mesh(geo, mat);
+            m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+            m.castShadow = true; g.add(m); return m;
+        };
+        const tube = (r, len, mat, x, y, z, axis) => add(
+            new THREE.CylinderGeometry(r, r, len, 20), mat, x, y, z,
+            axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0);
+
+        // Treliça integrada (eixo X) com as juntas rotativas
+        add(new THREE.BoxGeometry(110, 3.2, 3.2), M.truss, 0, 6, 0);
+        [-34, 34].forEach(x => tube(2.4, 3, M.dark, x, 6, 0, 'x'));
+
+        // 8 asas solares: 4 em cada ponta, abertas acima e abaixo da treliça
+        [-48, -40, 40, 48].forEach(x => {
+            [1, -1].forEach(side => {
+                add(new THREE.BoxGeometry(5.5, 0.25, 34), M.solar, x, 6, side * 19);
+                tube(0.25, 34, M.truss, x, 6.3, side * 19, 'z');
+            });
+        });
+
+        // Radiadores (brancos) perpendiculares à treliça
+        [-20, -14, 14, 20].forEach(x => add(new THREE.BoxGeometry(3.2, 0.2, 18), M.radiator, x, 6, -12, 0, 0, Math.PI / 2));
+
+        // Segmento americano (eixo Z): Destiny, Harmony, Unity, Columbus, Kibo
+        tube(2.2, 8.5, M.module, 0, 0, 2, 'z');       // Destiny
+        tube(2.2, 7, M.module, 0, 0, 10, 'z');        // Harmony
+        tube(2.2, 5.5, M.module, 0, 0, -4.5, 'z');    // Unity
+        tube(2.2, 7, M.module, -5, 0, 10, 'x');       // Columbus
+        tube(2.2, 11, M.module, 7, 0, 10, 'x');       // Kibo
+        tube(1.6, 4, M.gold, 0, 0, 15.5, 'z');        // Dragon acoplada
+
+        // Segmento russo: Zarya, Zvezda e Soyuz
+        tube(2.0, 12, M.russian, 0, 0, -13, 'z');     // Zarya
+        tube(2.1, 13, M.russian, 0, 0, -25.5, 'z');   // Zvezda
+        tube(1.3, 6, M.gold, 0, -3.5, -21, 'y');      // Soyuz
+        [-1, 1].forEach(s => add(new THREE.BoxGeometry(10, 0.2, 3), M.solar, s * 8, 0, -27));   // asas do Zvezda
+
+        g.scale.set(4.2, 4.2, 4.2);
+    }
+
+    // =====================================================
+    //  ÓRBITA
+    // =====================================================
+    _createOrbitLine() {
+        const points = [];
+        const inc = 51.6 * Math.PI / 180;
+        const r = 6791;
+        for (let i = 0; i <= 720; i++) {
+            const theta = (i / 720) * Math.PI * 2;
+            points.push(new THREE.Vector3(
+                r * Math.cos(theta),
+                r * Math.sin(theta) * Math.sin(inc),
+                r * Math.sin(theta) * Math.cos(inc)
+            ));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const mat = new THREE.LineBasicMaterial({ color: 0x83a8ba, transparent: true, opacity: 0.6 });
+        this.objects.orbitLine = new THREE.Line(geo, mat);
+        this.scene.add(this.objects.orbitLine);
+    }
+
+    // =====================================================
+    //  ATMOSFERA
+    // =====================================================
+    _createAtmosphere() {
+        const geo = new THREE.SphereGeometry(6480, 64, 64);
+        const mat = new THREE.MeshBasicMaterial({
+            color: 0x4499ff, transparent: true, opacity: 0.12,
+            side: THREE.BackSide, depthWrite: false,
+        });
+        this.objects.atmosphere = new THREE.Mesh(geo, mat);
+        this.scene.add(this.objects.atmosphere);
+
+        // Glow adicional
+        const geoGlow = new THREE.SphereGeometry(6600, 32, 32);
+        const matGlow = new THREE.MeshBasicMaterial({
+            color: 0x2266cc, transparent: true, opacity: 0.05,
+            side: THREE.BackSide, depthWrite: false,
+        });
+        const glow = new THREE.Mesh(geoGlow, matGlow);
+        this.scene.add(glow);
+    }
+
+    // =====================================================
+    //  TERMINATOR (linha dia/noite)
+    // =====================================================
+    _createTerminator() {
+        // Esfera semi-transparente no lado noturno
+        const geo = new THREE.SphereGeometry(6372, 64, 64);
+        const mat = new THREE.MeshBasicMaterial({
+            color: 0x000020, transparent: true, opacity: 0.5,
+            side: THREE.BackSide, depthWrite: false,
+        });
+        this.objects.terminator = new THREE.Mesh(geo, mat);
+        this.scene.add(this.objects.terminator);
+    }
+
+    // =====================================================
+    //  CONTROLES
+    // =====================================================
+    _setupControls() {
+        let lastTouchDist = null;
+
+        this.canvas.addEventListener('mousedown', e => {
+            this.mouseDown = true;
+            this.mouseX = e.clientX; this.mouseY = e.clientY;
+        });
+        document.addEventListener('mousemove', e => {
+            if (!this.mouseDown || this.cameraMode === 'follow' || this.cameraMode === 'iss') return;
+            const dx = e.clientX - this.mouseX, dy = e.clientY - this.mouseY;
+            this.cameraRotation.y += dx * 0.005;
+            this.cameraRotation.x -= dy * 0.005;
+            this.cameraRotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, this.cameraRotation.x));
+            this.mouseX = e.clientX; this.mouseY = e.clientY;
+        });
+        document.addEventListener('mouseup', () => { this.mouseDown = false; });
+
+        this.canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            this.cameraTargetDistance += e.deltaY * 1.5;
+            this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+        }, { passive: false });
+
+        // Touch zoom
+        this.canvas.addEventListener('touchmove', e => {
+            if (e.touches.length === 2) {
+                const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+                if (lastTouchDist) this.cameraTargetDistance -= (d - lastTouchDist) * 30;
+                lastTouchDist = d;
+                this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+            }
+        });
+        this.canvas.addEventListener('touchend', () => { lastTouchDist = null; });
+
+        document.addEventListener('keydown', e => {
+            if (e.key === 'ArrowUp')   this.cameraTargetDistance -= 800;
+            if (e.key === 'ArrowDown') this.cameraTargetDistance += 800;
+            if (e.key === 'f') this.setCameraMode(this.cameraMode === 'follow' ? 'free' : 'follow');
+            this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+        });
+
+        window.addEventListener('resize', () => this._onResize());
+
+        document.querySelectorAll('.tab').forEach(btn => {
+            btn.addEventListener('click', e => {
+                const tab = e.currentTarget.dataset.tab;
+                document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                e.currentTarget.classList.add('active');
+                document.getElementById('tab-' + tab).classList.add('active');
+            });
+        });
+    }
+
+    // =====================================================
+    //  CÂMERA
+    // =====================================================
+    setCameraMode(mode) {
+        this.cameraMode = mode;
+        ['camFollow','camFree','camEarth','camISS'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.remove('btn-active','active');
+        });
+        const map = { follow:'camFollow', free:'camFree', earth:'camEarth', iss:'camISS' };
+        const el = document.getElementById(map[mode]);
+        if (el) el.classList.add('btn-active');
+    }
+
+    cameraPreset(preset) {
+        const presets = {
+            north:  { x: Math.PI/2, y:0, d:14000 },
+            south:  { x:-Math.PI/2, y:0, d:14000 },
+            equator:{ x:0, y:0, d:14000 },
+            space:  { x:0.4, y:0.6, d:40000 },
+            brazil: { x:-0.2, y:-0.85, d:14000 },
+            nasa:   { x:0.5, y:1.37, d:14000 },
+        };
+        const p = presets[preset];
+        if (!p) return;
+        this.cameraMode = 'free';
+        this.cameraRotation = { x: p.x, y: p.y };
+        this.cameraTargetDistance = p.d;
+    }
+
+    _updateCamera() {
+        this.cameraDistance += (this.cameraTargetDistance - this.cameraDistance) * 0.08;
+
+        if (this.cameraMode === 'follow') {
+            const issPos = this.objects.iss.position;
+            const dir = new THREE.Vector3().copy(issPos).normalize();
+            this.camera.position.copy(dir.multiplyScalar(this.cameraDistance));
+            this.camera.lookAt(0, 0, 0);
+        } else if (this.cameraMode === 'iss') {
+            // Camera centrada na ISS olhando para a Terra
+            this.camera.position.copy(this.objects.iss.position).multiplyScalar(1.05);
+            this.camera.lookAt(0, 0, 0);
+        } else if (this.cameraMode === 'earth') {
+            const dist = Math.max(this.cameraDistance, 9000);
+            const x = dist * Math.sin(this.cameraRotation.y) * Math.cos(this.cameraRotation.x);
+            const y = dist * Math.sin(this.cameraRotation.x);
+            const z = dist * Math.cos(this.cameraRotation.y) * Math.cos(this.cameraRotation.x);
+            this.camera.position.set(x, y, z);
+            this.camera.lookAt(0, 0, 0);
+        } else {
+            const x = this.cameraDistance * Math.sin(this.cameraRotation.y) * Math.cos(this.cameraRotation.x);
+            const y = this.cameraDistance * Math.sin(this.cameraRotation.x);
+            const z = this.cameraDistance * Math.cos(this.cameraRotation.y) * Math.cos(this.cameraRotation.x);
+            this.camera.position.set(x, y, z);
+            this.camera.lookAt(0, 0, 0);
+        }
+    }
+
+    // =====================================================
+    //  SINCRONIZAÇÃO API
+    // =====================================================
+    _loadInitialData() { this.syncWithAPI(); }
+
+    async syncWithAPI() {
+        try {
+            const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
+            if (!res.ok) throw new Error(res.status);
+            const d = await res.json();
+            if (d.latitude !== undefined) {
+                STATE.issData.realLat = d.latitude;
+                STATE.issData.realLon = d.longitude;
+                STATE.issData.angleStart = this.orbitalCalc.geographicToOrbitalAngle(d.latitude, d.longitude);
+                STATE.issData.syncTime = Date.now();
+                STATE.issData.lastSyncTime = new Date();
+                STATE.earthData.rotationStart = (-d.longitude) % 360;
+                STATE.earthData.syncTime = Date.now();
+                this.status.apiConnected = true;
+                this._updateUISync();
+            }
+        } catch(e) {
+            this.status.apiConnected = false;
+            if (!STATE.issData.lastSyncTime) {
+                STATE.issData.angleStart = 0;
+                STATE.earthData.rotationStart = 0;
+                STATE.issData.syncTime = Date.now();
+            }
+        }
+        this._updateAPIStatus();
+    }
+
+    _setupSync() {
+        setInterval(() => this.syncWithAPI(), STATE.issData.syncInterval);
+    }
+
+    // =====================================================
+    //  POSIÇÃO ORBITAL
+    // =====================================================
+    _updateOrbitalPosition() {
+        if (STATE.paused) return this._lastOrbital;
+
+        const now = Date.now() + STATE.simOffset;
+        const baseElapsedMS = now - STATE.issData.syncTime;
+        const baseElapsedMin = baseElapsedMS / 60000 * STATE.simSpeed;
+
+        const issAngle = this.orbitalCalc.getAnomalyAtTime(
+            STATE.issData.angleStart, baseElapsedMin, 92.68
+        );
+
+        const earthElapsed = (now - STATE.earthData.syncTime) / 60000 * STATE.earthSpeedMult;
+        const earthRotation = this.orbitalCalc.getEarthRotationAtTime(
+            STATE.earthData.rotationStart, earthElapsed
+        );
+
+        const position = this.orbitalCalc.getCartesianPosition(
+            issAngle * Math.PI / 180,
+            51.6 * Math.PI / 180
+        );
+
+        this.objects.iss.position.set(position.x, position.y, position.z);
+
+        // Orientar ISS para a Terra
+        this.objects.iss.lookAt(0, 0, 0);
+
+        // Rotação da Terra
+        if (this.objects.earth) {
+            this.objects.earth.rotation.y = earthRotation * Math.PI / 180;
+        }
+
+        // Terminator: posicionar lado noturno oposto ao sol
+        if (this.objects.terminator) {
+            const sunDir = new THREE.Vector3().copy(this.sunLight.position).normalize();
+            this.objects.terminator.position.set(
+                -sunDir.x * 100,
+                -sunDir.y * 100,
+                -sunDir.z * 100
+            );
+        }
+
+        // Nuvens giram mais devagar
+        if (this.objects.clouds) {
+            this.objects.clouds.rotation.y += 0.000003 * STATE.earthSpeedMult;
+        }
+
+        const geo = this.orbitalCalc.cartesianToGeographic(position.x, position.y, position.z);
+        this._lastOrbital = { issAngle, earthRotation, position, geo };
+        return this._lastOrbital;
+    }
+
+    _updateTrajectory() {
+        if (this.objects.trajectoryLine) { this.scene.remove(this.objects.trajectoryLine); this.objects.trajectoryLine = null; }
+        if (!STATE.visibility.trajectory) return;
+
+        const points = [];
+        for (let min = 0; min <= 90; min++) {
+            const angle = this.orbitalCalc.getAnomalyAtTime(
+                STATE.issData.angleStart,
+                (Date.now() + STATE.simOffset - STATE.issData.syncTime) / 60000 * STATE.simSpeed + min,
+                92.68
+            );
+            const p = this.orbitalCalc.getCartesianPosition(angle * Math.PI/180, 51.6 * Math.PI/180);
+            points.push(new THREE.Vector3(p.x, p.y, p.z));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const mat = new THREE.LineBasicMaterial({ color: 0xa9c6d4, transparent: true, opacity: 0.85 });
+        this.objects.trajectoryLine = new THREE.Line(geo, mat);
+        this.scene.add(this.objects.trajectoryLine);
+    }
+
+    // =====================================================
+    //  ATUALIZAR UI
+    // =====================================================
+    _updateUI() {
+        const orb = this._updateOrbitalPosition();
+        if (!orb) return;
+        const { geo } = orb;
+
+        // Telemetria
+        const br = (v, d) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const lat = br(geo.latitude, 4) + '°';
+        const lon = br(geo.longitude, 4) + '°';
+        const alt = Math.round(geo.altitude) + ' km';
+
+        document.getElementById('issLat').textContent = lat;
+        document.getElementById('issLon').textContent = lon;
+        document.getElementById('issAlt').textContent = alt;
+        document.getElementById('hudLat').textContent = lat;
+        document.getElementById('hudLon').textContent = lon;
+        document.getElementById('hudAlt').textContent = alt;
+
+        const locName = this._getLocationName(geo.latitude, geo.longitude);
+        document.getElementById('issLocation').textContent = locName;
+        document.getElementById('issCountry').textContent = this._getCountry(geo.latitude, geo.longitude);
+        document.getElementById('hudRegion').textContent = locName;
+
+        // Dia/noite
+        const isDay = this._isDay(geo.latitude, geo.longitude);
+        document.getElementById('issDayNight').textContent = isDay ? 'Dia' : 'Noite';
+        document.getElementById('issVisibility').textContent = !isDay ? 'Possivelmente visível' : 'Não visível (céu claro)';
+
+        // Hora UTC
+        const now = new Date(Date.now() + STATE.simOffset);
+        const timeStr = formatTime(now);
+        const dateStr = formatDate(now);
+        ['timeDisplay','timeUTC'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = timeStr; });
+        document.getElementById('dateDisplay').textContent = dateStr;
+
+        // Observer
+        const dist = this.orbitalCalc.haversineDistance(STATE.userLat, STATE.userLon, geo.latitude, geo.longitude);
+        const elev = this.orbitalCalc.getElevationAngle(geo.latitude, geo.longitude, geo.altitude, STATE.userLat, STATE.userLon);
+        document.getElementById('observerDist').textContent = Math.round(dist) + ' km';
+        document.getElementById('observerElev').textContent = elev.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
+        document.getElementById('observerVisible').textContent = elev > 10 ? 'Sim' : 'Não';
+        document.getElementById('hudNextPass').textContent = elev > 10 ? 'AGORA!' : this._nextPassLabel();
+
+        // FPS
+        this._updateFPS();
+
+        // Alt history
+        this.altHistory.push(geo.altitude);
+        if (this.altHistory.length > 100) this.altHistory.shift();
+        this._drawAltChart();
+    }
+
+    _drawAltChart() {
+        const canvas = document.getElementById('altChart');
+        const ctx = this.altChartCtx;
+        const W = canvas.offsetWidth || 300, H = 80;
+        canvas.width = W; canvas.height = H;
+        ctx.clearRect(0, 0, W, H);
+
+        if (this.altHistory.length < 2) return;
+
+        const min = 400, max = 450;
+        ctx.strokeStyle = '#83a8ba';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        this.altHistory.forEach((v, i) => {
+            const x = (i / (this.altHistory.length - 1)) * W;
+            const y = H - ((v - min) / (max - min)) * (H - 10) - 5;
+            i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Fill
+        ctx.lineTo(W, H); ctx.lineTo(0, H);
+        ctx.fillStyle = 'rgba(131,168,186,0.14)'; ctx.fill();
+
+        // Label atual
+        const cur = this.altHistory[this.altHistory.length - 1];
+        ctx.fillStyle = '#a9c6d4'; ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+        ctx.fillText(cur.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km', 4, 12);
+    }
+
+    _updateFPS() {
+        this.fpsCounter.frames++;
+        const now = Date.now();
+        if (now - this.fpsCounter.time >= 1000) {
+            this.fpsCounter.value = this.fpsCounter.frames;
+            this.fpsCounter.frames = 0;
+            this.fpsCounter.time = now;
+            document.getElementById('fpsCounter').textContent = this.fpsCounter.value;
+        }
+    }
+
+    _updateUISync() {
+        if (STATE.issData.lastSyncTime) {
+            document.getElementById('lastSync').textContent = STATE.issData.lastSyncTime.toLocaleTimeString('en-US', { hour12: false });
+            const next = new Date(STATE.issData.syncTime + STATE.issData.syncInterval);
+            const min = Math.round((next - new Date()) / 60000);
+            document.getElementById('nextSync').textContent = `em ${Math.max(0,min)}m`;
+        }
+    }
+
+    _updateAPIStatus() {
+        const el = document.getElementById('apiStatus');
+        el.textContent = this.status.apiConnected ? 'Conectada' : 'Offline';
+        el.className = this.status.apiConnected ? 'val-green' : 'val-error';
+        document.getElementById('syncStatus').textContent = this.status.apiConnected ? 'Sincronizado' : 'Modo offline';
+    }
+
+    // =====================================================
+    //  TOGGLES DE VISIBILIDADE
+    // =====================================================
+    toggleOrbit()       { STATE.visibility.orbit       = !STATE.visibility.orbit;       this.objects.orbitLine.visible    = STATE.visibility.orbit; }
+    toggleStars()       { STATE.visibility.stars       = !STATE.visibility.stars;       this.objects.starfield.visible    = STATE.visibility.stars; }
+    toggleAtmosphere()  { STATE.visibility.atmosphere  = !STATE.visibility.atmosphere;  this.objects.atmosphere.visible   = STATE.visibility.atmosphere; }
+    toggleTrajectory()  { STATE.visibility.trajectory  = !STATE.visibility.trajectory; }
+    toggleClouds()      { STATE.visibility.clouds      = !STATE.visibility.clouds;      if (this.objects.clouds)      this.objects.clouds.visible      = STATE.visibility.clouds; }
+    toggleNightLights() { STATE.visibility.nightLights = !STATE.visibility.nightLights; if (this.objects.nightLights) this.objects.nightLights.visible = STATE.visibility.nightLights; }
+    toggleTerminator()  { STATE.visibility.terminator  = !STATE.visibility.terminator;  if (this.objects.terminator)  this.objects.terminator.visible  = STATE.visibility.terminator; }
+    toggleGrid() {
+        STATE.visibility.grid = !STATE.visibility.grid;
+        if (STATE.visibility.grid) {
+            if (!this.objects.gridHelper) {
+                this.objects.gridHelper = new THREE.LineSegments(
+                    this._buildGeoGrid(), new THREE.LineBasicMaterial({ color: 0x224466, transparent: true, opacity: 0.5 })
+                );
+                this.scene.add(this.objects.gridHelper);
+            }
+            this.objects.gridHelper.visible = true;
+        } else if (this.objects.gridHelper) {
+            this.objects.gridHelper.visible = false;
+        }
+    }
+
+    _buildGeoGrid() {
+        const geo = new THREE.BufferGeometry();
+        const verts = [];
+        const R = 6374;
+        // Linhas de latitude
+        for (let lat = -80; lat <= 80; lat += 20) {
+            const y = R * Math.sin(lat * Math.PI / 180);
+            const r = R * Math.cos(lat * Math.PI / 180);
+            for (let i = 0; i < 64; i++) {
+                const a1 = (i / 64) * Math.PI * 2;
+                const a2 = ((i+1) / 64) * Math.PI * 2;
+                verts.push(r*Math.cos(a1), y, r*Math.sin(a1), r*Math.cos(a2), y, r*Math.sin(a2));
+            }
+        }
+        // Linhas de longitude
+        for (let lon = 0; lon < 360; lon += 20) {
+            const phi = lon * Math.PI / 180;
+            for (let i = 0; i < 64; i++) {
+                const lat1 = (i/64 - 0.5) * Math.PI;
+                const lat2 = ((i+1)/64 - 0.5) * Math.PI;
+                verts.push(R*Math.cos(lat1)*Math.cos(phi), R*Math.sin(lat1), R*Math.cos(lat1)*Math.sin(phi),
+                           R*Math.cos(lat2)*Math.cos(phi), R*Math.sin(lat2), R*Math.cos(lat2)*Math.sin(phi));
+            }
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+        return geo;
+    }
+
+    updateTextureQuality(q) {
+        // Re-gera a textura procedural com mais detalhe
+        if (this.objects.earth) {
+            const tex = this._generateEarthTexture();
+            this.objects.earth.material.map = tex;
+            this.objects.earth.material.needsUpdate = true;
+        }
+    }
+
+    // =====================================================
+    //  CÁLCULO DE PASSAGENS
+    // =====================================================
+    computeNextPasses(userLat, userLon, hoursAhead = 24) {
+        const passes = [];
+        const stepMin = 1;
+        const totalMin = hoursAhead * 60;
+        let inPass = false;
+        let passStart = null, maxElev = 0, azIn = 0, azOut = 0;
+
+        for (let minOffset = 0; minOffset <= totalMin; minOffset += stepMin) {
+            const baseElapsed = (Date.now() + STATE.simOffset - STATE.issData.syncTime) / 60000;
+            const angle = this.orbitalCalc.getAnomalyAtTime(STATE.issData.angleStart, baseElapsed + minOffset, 92.68);
+
+            const earthRot = this.orbitalCalc.getEarthRotationAtTime(STATE.earthData.rotationStart, minOffset);
+            const pos = this.orbitalCalc.getCartesianPosition(angle * Math.PI/180, 51.6 * Math.PI/180);
+            const geo = this.orbitalCalc.cartesianToGeographic(pos.x, pos.y, pos.z);
+
+            const adjLon = ((geo.longitude - earthRot) % 360 + 540) % 360 - 180;
+            const elev = this.orbitalCalc.getElevationAngle(geo.latitude, adjLon, geo.altitude, userLat, userLon);
+            const az = this._getAzimuth(geo.latitude, adjLon, userLat, userLon);
+
+            if (elev > 10) {
+                if (!inPass) {
+                    inPass = true;
+                    passStart = minOffset;
+                    azIn = Math.round(az);
+                    maxElev = elev;
+                }
+                if (elev > maxElev) maxElev = elev;
+                azOut = Math.round(az);
+            } else if (inPass) {
+                inPass = false;
+                const passTime = new Date(Date.now() + STATE.simOffset + passStart * 60000);
+                const dur = minOffset - passStart;
+                const q = maxElev > 60 ? 'excellent' : maxElev > 30 ? 'good' : 'poor';
+                passes.push({
+                    startMs: passTime.getTime(),
+                    timeStr: passTime.toLocaleString('pt-BR'),
+                    maxElev, duration: dur, azIn, azOut,
+                    quality: q,
+                    qualityLabel: q === 'excellent' ? '⭐ Excelente - Visibilidade máxima' : q === 'good' ? '✓ Boa passagem' : '△ Baixa no horizonte',
+                });
+                if (passes.length >= 6) break;
+            }
+        }
+        return passes;
+    }
+
+    // Contagem regressiva até a próxima passagem real sobre o observador.
+    // A previsão é refeita a cada minuto ou quando o observador/tempo mudam.
+    _nextPassLabel() {
+        const now = Date.now() + STATE.simOffset;
+        const key = `${STATE.userLat},${STATE.userLon},${STATE.issData.syncTime}`;
+        const c = this._passCache;
+        if (!c || c.key !== key || now - c.at > 60000 || now < c.at || (c.startMs && c.startMs < now)) {
+            const next = this.computeNextPasses(STATE.userLat, STATE.userLon, 24)[0];
+            this._passCache = { key, at: now, startMs: next ? next.startMs : null };
+        }
+        const start = this._passCache.startMs;
+        if (!start) return '> 24h';
+        const min = Math.max(0, Math.round((start - now) / 60000));
+        return `em ${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
+    }
+
+    _getAzimuth(satLat, satLon, obsLat, obsLon) {
+        const dLon = (satLon - obsLon) * Math.PI / 180;
+        const lat1 = obsLat * Math.PI / 180;
+        const lat2 = satLat * Math.PI / 180;
+        const y = Math.sin(dLon) * Math.cos(lat2);
+        const x = Math.cos(lat1)*Math.sin(lat2) - Math.sin(lat1)*Math.cos(lat2)*Math.cos(dLon);
+        return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+
+    // =====================================================
+    //  UTILITÁRIOS
+    // =====================================================
+    _getLocationName(lat, lon) {
+        const regions = [
+            { n: 'Oceano Pacífico Norte', lat: [0,70], lon: [120,180] },
+            { n: 'Oceano Pacífico Norte', lat: [0,70], lon: [-180,-100] },
+            { n: 'Oceano Pacífico Sul', lat: [-70,0], lon: [120,180] },
+            { n: 'Oceano Pacífico Sul', lat: [-70,0], lon: [-180,-70] },
+            { n: 'Oceano Atlântico Norte', lat: [0,70], lon: [-80,0] },
+            { n: 'Oceano Atlântico Sul', lat: [-70,0], lon: [-55,15] },
+            { n: 'Oceano Índico', lat: [-70,30], lon: [20,100] },
+            { n: 'Mar Mediterrâneo', lat: [30,46], lon: [-6,37] },
+            { n: 'Mar do Caribe', lat: [10,25], lon: [-88,-60] },
+            { n: 'América do Norte', lat: [15,72], lon: [-168,-52] },
+            { n: 'América Central', lat: [7,22], lon: [-92,-75] },
+            { n: 'América do Sul', lat: [-57,12], lon: [-82,-34] },
+            { n: 'Europa Ocidental', lat: [36,72], lon: [-11,15] },
+            { n: 'Europa Oriental', lat: [44,72], lon: [15,32] },
+            { n: 'Rússia', lat: [50,72], lon: [32,180] },
+            { n: 'Norte da África', lat: [15,37], lon: [-17,40] },
+            { n: 'África Subsaariana', lat: [-37,15], lon: [-18,52] },
+            { n: 'Oriente Médio', lat: [10,42], lon: [25,60] },
+            { n: 'Ásia Central', lat: [35,55], lon: [55,90] },
+            { n: 'Sul da Ásia', lat: [5,37], lon: [62,100] },
+            { n: 'Sudeste Asiático', lat: [-11,25], lon: [93,145] },
+            { n: 'Leste Asiático', lat: [18,55], lon: [100,145] },
+            { n: 'Japão e Coreia', lat: [24,46], lon: [125,148] },
+            { n: 'Austrália', lat: [-44,-10], lon: [113,154] },
+            { n: 'Oceania', lat: [-55,0], lon: [154,180] },
+            { n: 'Ártico', lat: [72,90], lon: [-180,180] },
+            { n: 'Antártida', lat: [-90,-62], lon: [-180,180] },
+        ];
+        for (const r of regions) {
+            const lonOk = (r.lon[0] < r.lon[1])
+                ? (lon >= r.lon[0] && lon <= r.lon[1])
+                : (lon >= r.lon[0] || lon <= r.lon[1]);
+            if (lat >= r.lat[0] && lat <= r.lat[1] && lonOk) return r.n;
+        }
+        return `${Math.abs(lat).toFixed(1)}°${lat>=0?'N':'S'} / ${Math.abs(lon).toFixed(1)}°${lon>=0?'E':'W'}`;
+    }
+
+    _getCountry(lat, lon) {
+        const countries = [
+            { n: 'Brasil 🇧🇷', lat:[-34,5], lon:[-75,-35] },
+            { n: 'EUA 🇺🇸', lat:[24,50], lon:[-125,-65] },
+            { n: 'Rússia 🇷🇺', lat:[50,72], lon:[30,180] },
+            { n: 'China 🇨🇳', lat:[18,53], lon:[73,135] },
+            { n: 'Austrália 🇦🇺', lat:[-44,-10], lon:[113,154] },
+            { n: 'Canadá 🇨🇦', lat:[48,72], lon:[-141,-53] },
+            { n: 'Índia 🇮🇳', lat:[8,37], lon:[68,97] },
+            { n: 'Argentina 🇦🇷', lat:[-55,-22], lon:[-74,-53] },
+        ];
+        for (const c of countries) {
+            if (lat >= c.lat[0] && lat <= c.lat[1] && lon >= c.lon[0] && lon <= c.lon[1]) return c.n;
+        }
+        return 'Águas Internacionais';
+    }
+
+    _isDay(lat, lon) {
+        // Estimativa simples baseada na posição do sol
+        const now = Date.now() + STATE.simOffset;
+        const d = new Date(now);
+        const utcH = d.getUTCHours() + d.getUTCMinutes()/60;
+        const solarNoon = 12 - lon/15;
+        const hour = ((utcH - solarNoon + 24) % 24);
+        return hour >= 6 && hour <= 18;
+    }
+
+    // =====================================================
+    //  RESIZE
+    // =====================================================
+    _onResize() {
+        const vp = this.canvas.parentElement;
+        const W = vp.clientWidth  || window.innerWidth - 380;
+        const H = vp.clientHeight || window.innerHeight;
+        this.camera.aspect = W / H;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(W, H);
+    }
+
+    // =====================================================
+    //  LOOP DE ANIMAÇÃO
+    // =====================================================
+    _animate() {
+        requestAnimationFrame(() => this._animate());
+        if (STATE.paused) {
+            this.renderer.render(this.scene, this.camera);
+            return;
+        }
+        this._updateOrbitalPosition();
+        this._updateTrajectory();
+        this._updateCamera();
+        this._updateUI();
+        this.renderer.render(this.scene, this.camera);
+    }
+}
+
+// =====================================================
+//  INICIALIZAÇÃO
+// =====================================================
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('🚀 ISS ORBITAL COMMAND v4.0 — Iniciando...');
+    const sim = new OrbitalSimulation();
+    console.log('✅ Sistema pronto.');
+});

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<!-- ============================================================ -->
+<!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
+<!-- Rubik's Cube Solver — Tri-Axial Visualizer                    -->
+<!-- ============================================================ -->
+<head>
+
+    <!-- ===================================================== -->
+    <!-- META E CONFIGURAÇÕES BÁSICAS                          -->
+    <!-- ===================================================== -->
+    <!-- TÍTULO DO DOCUMENTO -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rubik's Cube Solver — Tri-Axial Visualizer</title>
+
+    <!-- ===================================================== -->
+    <!-- CSS EXTERNO                                           -->
+    <!-- ===================================================== -->
+
+    <meta name="theme-color" content="#0f1a24">
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
+    <link rel="stylesheet" href="../../css/system.css">
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body class="ds-body">
+
+    <div class="ds-backdrop" aria-hidden="true"></div>
+
+    <!-- ===================================================== -->
+    <!-- CONTAINER PRINCIPAL DA APLICAÇÃO                      -->
+    <!-- ===================================================== -->
+    <div id="app">
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 01: HEADER                               -->
+        <!-- ============================================= -->
+        <!-- Cabeçalho superior com logo, badge e controles principais -->
+        <header id="header">
+            <!-- ITEM: Voltar ao portfólio -->
+            <a class="btn-h btn-back" href="../../" title="Voltar ao portfólio">Portfólio</a>
+
+            <!-- ITEM: Logo do Projeto -->
+            <span class="logo">KUBRIK</span>
+            <span class="logo-sub">Resolvedor de cubo</span>
+            
+            <!-- ITEM: Badge de Funcionalidade -->
+            <span class="hbadge">N×N</span>
+            
+            <!-- Espaçador flexível -->
+            <div class="hsp"></div>
+            
+            <!-- BOTÕES DE AÇÃO -->
+            <button class="btn-h" id="btn-step">Passo a passo</button>
+            <button class="btn-h" id="btn-eq">Equações</button>
+            <button class="btn-h" id="btn-scramble">Embaralhar</button>
+            <button class="btn-h btn-primary" id="btn-solve">Resolver</button>
+        </header>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 02: ÁREA CENTRAL                         -->
+        <!-- ============================================= -->
+        <!-- Coluna central com viewports -->
+        <div id="center-col">
+
+            <!-- SESSÃO 02.1: Três Viewports Ortogonais -->
+            <!-- Subseção: Visualizações ortogonais nos eixos X, Y e Z -->
+            <div id="vp-row">
+                 
+                <!-- ITEM: Viewport X -->
+                <div class="vp glass" id="vp-x">
+                    <div class="vp-lbl">Vista X</div>
+                    <div class="vp-axis-badge ax-x">X</div>
+                    <div class="vp-sub">Frente</div>
+                    <canvas id="cx"></canvas>
+                </div>
+                
+                <!-- ITEM: Viewport Y -->
+                <div class="vp glass" id="vp-y">
+                    <div class="vp-lbl">Vista Y</div>
+                    <div class="vp-axis-badge ax-y">Y</div>
+                    <div class="vp-sub">Topo</div>
+                    <canvas id="cy"></canvas>
+                </div>
+                
+                <!-- ITEM: Viewport Z -->
+                <div class="vp glass" id="vp-z">
+                    <div class="vp-lbl">Vista Z</div>
+                    <div class="vp-axis-badge ax-z">Z</div>
+                    <div class="vp-sub">Direita</div>
+                    <canvas id="cz"></canvas>
+                </div>
+            </div>
+
+            <!-- SESSÃO 02.2: Viewport Principal 3D -->
+            <!-- Subseção: Visualização principal em perspectiva -->
+            <div class="vp glass" id="main-vp-wrap">
+                <div class="vp-lbl">3D</div>
+                <div class="vp-sub">Arrastar · zoom</div>
+                <canvas id="cmain"></canvas>
+            </div>
+
+            <!-- ITEM: Área de Log / Mensagens -->
+            <div id="mlog"></div>
+        </div>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 03: HUD (Informações Inferiores)        -->
+        <!-- ============================================= -->
+        <!-- Área de informações e referências matemáticas -->
+        <div id="hud-area">
+            
+            <!-- ITEM: Linha principal do HUD -->
+            <div class="hud-row" id="hud-main"></div>
+            
+            <!-- SUBSESSÃO: Bloco de Equações Matemáticas -->
+            <!-- (Versão expandida da segunda versão) -->
+            <div class="eqblock" id="eq-block" style="display:none">
+                
+                <!-- Tópico: Título do Bloco -->
+                <div class="eqtitle">Equações</div>
+                <div class="eql">R_y(θ) = [[cosθ, 0, sinθ], [0, 1, 0], [−sinθ, 0, cosθ]]</div>
+                <div class="eqd">Rotação em SO(3) · det R = 1</div>
+                <div class="eql">q(t) = sin((1−t)Ω)/sinΩ · q₀ + sin(tΩ)/sinΩ · q₁</div>
+                <div class="eqd">SLERP · interpolação do giro</div>
+                <div class="eql">(σ∘τ)(x) = σ(τ(x))</div>
+                <div class="eqd">Composição não comutativa · |G₃ₓ₃| ≈ 4,3 × 10¹⁹</div>
+                <div class="eql">ord(σ) = mmc(c₁, …, cₖ)</div>
+                <div class="eqd">Número de Deus: 20 (HTM, 2010)</div>
+            </div>
+        </div>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 04: SIDEBAR (Controles Laterais)         -->
+        <!-- ============================================= -->
+        <!-- Painel lateral com todos os controles (versão completa da segunda) -->
+        <div id="sidebar">
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.1: Geometria do Cubo             -->
+            <!-- ========================================= -->
+            <!-- CUBE SIZE -->
+            <div class="glass-s">
+                <div class="stitle">Tamanho</div>
+                <div class="srow">
+                    <label>N =</label>
+                    <input type="range" id="cube-n" min="2" max="5" value="3" step="1">
+                    <span id="cube-n-v">3</span>
+                </div>
+                <div class="sdesc" id="cube-n-desc">
+                    4,3 × 10¹⁹ estados
+                </div>
+            </div>
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.2: Algoritmo Solver              -->
+            <!-- ========================================= -->
+            <!-- ALGORITHM -->
+            <div class="glass-s">
+                <div class="stitle">Algoritmo</div>
+                <select id="algo-sel">
+                    <option value="history">Inversão do histórico</option>
+                    <option value="idastar">IDA* · mais curto (≤ 1,5 s)</option>
+                </select>
+            </div>
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.3: Controles de Animação         -->
+            <!-- ========================================= -->
+            <!-- SPEED -->
+            <div class="glass-s">
+                <div class="stitle">Animação</div>
+                <div class="srow">
+                    <label>Velocidade</label>
+                    <input type="range" id="speed-sl" min="1" max="10" value="5">
+                    <span id="speed-v">5</span>
+                </div>
+                <div class="srow">
+                    <label>Pausa</label>
+                    <input type="range" id="pause-sl" min="100" max="2000" value="600" step="50">
+                    <span id="pause-v">600</span>
+                </div>
+            </div>
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.4: Movimentos Manuais            -->
+            <!-- ========================================= -->
+            <!-- MANUAL MOVES -->
+            <div class="glass-s">
+                <div class="stitle">Movimentos</div>
+                <div class="mgrid" id="mgrid"></div>
+            </div>
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.5: Sequência de Solução          -->
+            <!-- ========================================= -->
+            <!-- SOLUTION -->
+            <div class="glass-s">
+                <div class="stitle">Solução</div>
+                <div class="sol-wrap">
+                    <div class="sol-moves" id="sol-moves">
+                        <span class="muted">—</span>
+                    </div>
+                </div>
+                <div class="brow">
+                    <button class="lbtn sm lp" id="btn-pp" disabled>Reproduzir</button>
+                    <button class="lbtn sm" id="btn-prev" disabled>◀</button>
+                    <button class="lbtn sm" id="btn-next" disabled>▶</button>
+                    <button class="lbtn sm ld" id="btn-reset">Reiniciar</button>
+                </div>
+            </div>
+
+            <!-- ========================================= -->
+            <!-- TÓPICO 04.6: Histórico de Movimentos       -->
+            <!-- ========================================= -->
+            <!-- MOVE HISTORY -->
+            <div class="glass-s">
+                <div class="stitle">Histórico</div>
+                <div class="mhist" id="mhist">—</div>
+                <div class="brow">
+                    <button class="lbtn sm ld" id="btn-undo">Desfazer</button>
+                    <button class="lbtn sm" id="btn-inv">Inverter solução</button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 05: STATUS BAR                          -->
+        <!-- ============================================= -->
+        <!-- Barra de status inferior (presente nas duas versões) -->
+        <div id="statusbar">
+            <div class="sdot" id="sdot"></div>
+            <span id="stxt">Pronto</span>
+            <span class="sflex"></span>
+            <span id="smoves">0 mov</span>
+            <span class="ssep" aria-hidden="true"></span>
+            <span id="salgo">—</span>
+            <span class="ssep" aria-hidden="true"></span>
+            <span id="stime">—</span>
+        </div>
+
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- JAVASCRIPT EXTERNO                                    -->
+    <!-- ===================================================== -->
+    <!-- Script da Versão 2 (mantido para compatibilidade total) -->
+    <script src="js/script.js"></script>
+
+</body>
+</html>

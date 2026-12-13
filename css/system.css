@@ -1,0 +1,451 @@
+/* ============================================================ */
+/* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
+/* system.css — Sistema visual único: LinkTree, Portfolio e     */
+/* todos os projetos. Estrutura do Design Library (Apple) com a */
+/* paleta do LinkTree (ardósia, vidro e azul-aço #83A8BA)       */
+/* ============================================================ */
+/*
+ * Regra de ouro: o valor mora no token, nunca no componente.
+ * Trocar uma cor é mudar uma linha aqui, não varrer o código.
+ */
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: TOKENS                                           */
+/* ============================================================ */
+
+:root {
+  color-scheme: dark;
+
+  /* --- 01.1 Paleta do LinkTree --- */
+  --ink-900: #0b131b;            /* fundo mais profundo */
+  --ink-800: #0f1a24;            /* fundo base (véu sobre a foto) */
+  --ink-700: #16242f;
+  --ink-600: #1f3140;
+  --steel:   #83a8ba;            /* azul-aço: o destaque da marca */
+  --steel-2: #a9c6d4;            /* destaque legível em texto sobre escuro */
+  --steel-3: #5f8597;            /* destaque pressionado */
+
+  /* --- 01.2 Papéis semânticos (aparência escura) --- */
+  --label:   #ffffff;
+  --label-2: rgba(235, 240, 245, 0.68);
+  --label-3: rgba(235, 240, 245, 0.42);
+  --label-4: rgba(235, 240, 245, 0.2);
+  --bg:      var(--ink-800);
+  --bg-2:    rgba(255, 255, 255, 0.05);   /* superfície agrupada */
+  --bg-3:    rgba(255, 255, 255, 0.08);   /* superfície elevada */
+  --sep:     rgba(255, 255, 255, 0.12);
+  --fill:    rgba(255, 255, 255, 0.08);
+  --fill-2:  rgba(255, 255, 255, 0.14);
+  --accent:  var(--steel);
+  --link:    var(--steel-2);
+
+  /* --- 01.3 Cores do sistema (só para estado: nunca decoração) --- */
+  --green:  #30d158;
+  --red:    #ff453a;
+  --orange: #ff9f0a;
+  --yellow: #ffd60a;
+  --teal:   #40cbe0;
+  --indigo: #5e5ce6;
+  --gray:   #8e8e93;
+
+  /* --- 01.4 Materiais de vidro --- */
+  --glass-bg:      rgba(255, 255, 255, 0.08);
+  --glass-bg-2:    rgba(255, 255, 255, 0.14);
+  --glass-border:  rgba(255, 255, 255, 0.22);
+  --glass-light:   inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --glass-blur:    blur(24px) saturate(180%);
+  --shadow-1:      0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-2:      0 18px 40px -18px rgba(0, 0, 0, 0.6);
+  --shadow-float:  0 34px 60px -22px rgba(0, 0, 0, 0.6);
+
+  /* --- 01.5 Grade de 8 pt e raios --- */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-16: 64px;
+  --r-xs: 8px; --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-xl: 22px; --r-pill: 999px;
+  --col-text: 680px;    /* largura de leitura */
+  --col-page: 1120px;
+
+  /* --- 01.6 Tipografia: uma família, vários pesos --- */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+          "Segoe UI Variable Text", "Segoe UI", Manrope, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, "Roboto Mono", monospace;
+
+  /* --- 01.7 Movimento --- */
+  --ease:      cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out:  cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-fast:    0.22s;
+  --t-med:     0.3s;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: BASE                                             */
+/* ============================================================ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+.ds-body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--label);
+  background: var(--bg);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.022em;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Fundo da marca: a foto do LinkTree sob um véu de ardósia.
+   O vidro só funciona com cor atrás dele. */
+.ds-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  /* só a paleta: sem foto nos projetos */
+  background:
+    radial-gradient(90% 60% at 50% -10%, rgba(131, 168, 186, 0.16), transparent 70%),
+    linear-gradient(180deg, var(--ink-800), var(--ink-900));
+  pointer-events: none;
+}
+
+:where(.ds-body) a { color: var(--link); }
+:where(.ds-body) ::selection { background: rgba(131, 168, 186, 0.45); color: #fff; }
+
+:where(.ds-body) :focus-visible {
+  outline: 3px solid rgba(131, 168, 186, 0.6);
+  outline-offset: 3px;
+}
+
+.ds-wrap { width: 100%; max-width: var(--col-page); margin: 0 auto; padding: 0 var(--s-6); }
+
+.ds-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: ESCALA TIPOGRÁFICA                               */
+/* ============================================================ */
+/* Só o hero passa de 40 pt; todo o resto desce um nível. */
+
+.t-hero     { font-size: clamp(34px, 5vw, 56px); line-height: 1.06; font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
+.t-large    { font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.011em; }
+.t-title1   { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; }
+.t-title2   { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.012em; }
+.t-title3   { font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -0.022em; }
+.t-headline { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.024em; }
+.t-body     { font-size: 17px; line-height: 1.47; font-weight: 400; }
+.t-callout  { font-size: 16px; line-height: 21px; }
+.t-sub      { font-size: 15px; line-height: 20px; letter-spacing: -0.016em; }
+.t-foot     { font-size: 13px; line-height: 18px; letter-spacing: -0.006em; }
+.t-cap      { font-size: 12px; line-height: 16px; letter-spacing: 0; }
+.t-num      { font-variant-numeric: tabular-nums; }
+.t-2        { color: var(--label-2); }
+.t-3        { color: var(--label-3); }
+
+.ds-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--steel-2);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: MATERIAIS                                        */
+/* ============================================================ */
+
+.ds-glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-2), var(--glass-light);
+}
+
+/* Superfície agrupada: listas, grupos de ajustes, células */
+.ds-group {
+  background: var(--bg-2);
+  border: 1px solid var(--sep);
+  border-radius: var(--r-md);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: BOTÕES                                           */
+/* ============================================================ */
+/* Um preenchido por tela; o resto é com borda, texto ou vidro.  */
+
+.ds-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  padding: 0 var(--s-5);
+  border: 0;
+  border-radius: 12px;
+  font: 600 15px/1 var(--font);
+  letter-spacing: -0.016em;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--t-fast) var(--ease), filter var(--t-fast) ease,
+              background var(--t-fast) ease, box-shadow var(--t-fast) ease;
+}
+.ds-btn:active { transform: scale(0.97); }
+.ds-btn[disabled], .ds-btn[aria-disabled="true"] { opacity: 0.4; cursor: default; pointer-events: none; }
+
+.ds-btn--filled   { background: var(--steel); color: var(--ink-900); }
+.ds-btn--filled:hover { filter: brightness(1.08); }
+.ds-btn--bordered { background: rgba(131, 168, 186, 0.16); color: var(--steel-2); }
+.ds-btn--bordered:hover { background: rgba(131, 168, 186, 0.24); }
+.ds-btn--text     { background: none; color: var(--steel-2); padding: 0 var(--s-2); }
+.ds-btn--text:hover { text-decoration: underline; }
+.ds-btn--glass {
+  background: var(--glass-bg-2);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--r-pill);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2), var(--glass-light);
+}
+.ds-btn--glass:hover { background: rgba(255, 255, 255, 0.22); }
+.ds-btn--destructive { background: rgba(255, 69, 58, 0.16); color: #ff8079; }
+.ds-btn--destructive:hover { background: rgba(255, 69, 58, 0.24); }
+
+/* Tamanhos: raio e fonte acompanham a altura */
+.ds-btn--lg { min-height: 50px; padding: 0 26px; border-radius: 14px; font-size: 17px; }
+.ds-btn--sm { min-height: 34px; padding: 0 14px; border-radius: 9px;  font-size: 13px; }
+.ds-btn--xs { min-height: 28px; padding: 0 10px; border-radius: 8px;  font-size: 12px; }
+
+/* Botão de ícone: 44 × 44, sempre com aria-label */
+.ds-icon-btn {
+  appearance: none;
+  width: 44px; height: 44px;
+  display: inline-grid; place-items: center;
+  border: 1px solid var(--sep);
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--label);
+  font: 500 17px/1 var(--font);
+  cursor: pointer;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.ds-icon-btn:hover { background: var(--fill-2); }
+.ds-icon-btn:active { transform: scale(0.92); }
+
+/* Link de continuidade: texto + chevron desenhado com borda */
+.ds-more {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--link); font-size: 15px; text-decoration: none;
+}
+.ds-more::after {
+  content: ""; width: 6px; height: 6px;
+  border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+  transform: rotate(45deg); transition: transform var(--t-fast) var(--ease);
+}
+.ds-more:hover { text-decoration: underline; }
+.ds-more:hover::after { transform: translateX(1px) rotate(45deg); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: NAVEGAÇÃO                                        */
+/* ============================================================ */
+
+/* --- 06.1 Barra local: presa no topo, vidro, 52 px --- */
+.ds-localnav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(15, 26, 36, 0.72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--sep);
+}
+.ds-localnav-in {
+  display: flex; align-items: center; gap: var(--s-5);
+  height: 52px; max-width: var(--col-page); margin: 0 auto; padding: 0 var(--s-6);
+}
+.ds-localnav-title { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: var(--label); text-decoration: none; white-space: nowrap; }
+.ds-localnav-menu  { display: flex; gap: var(--s-5); margin-left: auto; }
+.ds-localnav-menu a {
+  font-size: 12px; color: var(--label); text-decoration: none; opacity: 0.8;
+  transition: opacity var(--t-fast) ease;
+}
+.ds-localnav-menu a:hover, .ds-localnav-menu a.is-current { opacity: 1; }
+.ds-localnav-cta {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 12px;
+  border-radius: var(--r-pill); background: var(--steel); color: var(--ink-900);
+  font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+
+/* --- 06.2 Controle segmentado: 2 a 5 opções exclusivas --- */
+.ds-segmented {
+  display: inline-flex; gap: 2px; padding: 2px;
+  border-radius: 9px; background: var(--fill);
+}
+.ds-segment {
+  appearance: none; border: 0; background: none;
+  height: 28px; padding: 0 var(--s-4); border-radius: 7px;
+  font: 500 13px/18px var(--font); color: var(--label-2);
+  cursor: pointer; white-space: nowrap;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) ease, box-shadow var(--t-fast) ease;
+}
+.ds-segment:hover { color: var(--label); }
+.ds-segment.is-active, .ds-segment[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--label);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+/* --- 06.3 Barra de vidro flutuante --- */
+.ds-glassbar {
+  display: inline-flex; align-items: center; gap: 4px; padding: 8px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  box-shadow: 0 18px 34px -14px rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.3);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 07: CONTROLES                                        */
+/* ============================================================ */
+
+/* --- 07.1 Campo de texto: 44 pt, raio 10, anel de foco --- */
+.ds-field {
+  width: 100%; min-height: 44px; padding: 10px 14px;
+  border: 1px solid var(--sep); border-radius: var(--r-sm);
+  background: var(--fill); color: var(--label);
+  font: 400 15px/20px var(--font);
+  transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;
+}
+.ds-field::placeholder { color: var(--label-3); }
+.ds-field:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.3); }
+
+/* --- 07.2 Slider: trilho 4 pt, botão 28 pt --- */
+.ds-range {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 28px; background: transparent; cursor: pointer;
+}
+.ds-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+.ds-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+.ds-range::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); transition: transform var(--t-fast) var(--ease);
+}
+.ds-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.ds-range:active::-webkit-slider-thumb { transform: scale(1.08); }
+
+/* --- 07.3 Alternador: 51 × 31, verde do sistema --- */
+.ds-switch { position: relative; display: inline-block; width: 51px; height: 31px; flex: none; }
+.ds-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.ds-switch span {
+  position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--fill-2);
+  transition: background 0.25s var(--ease);
+}
+.ds-switch span::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+  background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); transition: transform 0.25s var(--ease);
+}
+.ds-switch input:checked + span { background: var(--green); }
+.ds-switch input:checked + span::after { transform: translateX(20px); }
+.ds-switch input:focus-visible + span { outline: 3px solid rgba(131, 168, 186, 0.6); outline-offset: 2px; }
+
+/* --- 07.4 Barra de progresso: trilho 4 pt --- */
+.ds-progress { height: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
+.ds-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--steel); transition: width 0.4s var(--ease); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 08: APRESENTAÇÃO                                     */
+/* ============================================================ */
+
+/* --- 08.1 Tile: o tile inteiro é o link, fio de 1 px --- */
+.ds-tile {
+  display: flex; flex-direction: column;
+  border-radius: var(--r-lg); overflow: hidden;
+  background: var(--bg-3); border: 1px solid var(--sep);
+  color: inherit; text-decoration: none;
+  transition: transform var(--t-med) var(--ease), box-shadow var(--t-med) ease, border-color var(--t-med) ease;
+}
+a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgba(0, 0, 0, 0.7); border-color: rgba(255, 255, 255, 0.2); }
+
+/* --- 08.2 Widget / indicador: um número grande diz mais --- */
+.ds-stat { padding: var(--s-4); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.ds-stat-value { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.ds-stat-label { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--label-2); }
+
+/* --- 08.3 Aviso em linha: cor do estado a 12% + glifo --- */
+.ds-callout {
+  display: flex; gap: var(--s-3); align-items: flex-start;
+  padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  background: rgba(131, 168, 186, 0.12); border-left: 3px solid var(--steel);
+  font-size: 15px; line-height: 20px;
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 09: STATUS                                           */
+/* ============================================================ */
+
+/* Etiqueta de estado: texto + ponto, nunca só cor */
+.ds-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 22px; padding: 0 9px; border-radius: var(--r-pill);
+  font-size: 12px; line-height: 1; font-weight: 500; white-space: nowrap;
+  background: var(--fill); color: var(--label-2);
+}
+.ds-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ds-pill.is-ok    { background: rgba(48, 209, 88, 0.2);  color: #5ee383; }
+.ds-pill.is-wait  { background: rgba(255, 159, 10, 0.2); color: #ffb340; }
+.ds-pill.is-error { background: rgba(255, 69, 58, 0.2);  color: #ff8079; }
+.ds-pill.is-info  { background: rgba(131, 168, 186, 0.2); color: var(--steel-2); }
+
+/* Indicador de atividade: 20 pt, traço 2 pt, 0,9 s */
+.ds-spinner {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--fill-2); border-top-color: var(--steel);
+  animation: ds-spin 0.9s linear infinite;
+}
+@keyframes ds-spin { to { transform: rotate(360deg); } }
+
+
+/* ============================================================ */
+/* CAPÍTULO 10: ESTRUTURA DO SITE                                */
+/* ============================================================ */
+
+.ds-section { padding: var(--s-16) 0; border-top: 1px solid var(--sep); }
+.ds-section-head { max-width: var(--col-text); margin-bottom: var(--s-8); }
+.ds-section-head h2 { margin: var(--s-2) 0 0; }
+.ds-section-head p  { margin: var(--s-3) 0 0; color: var(--label-2); }
+
+.ds-footer {
+  padding: var(--s-6) 0 var(--s-10);
+  border-top: 1px solid var(--sep);
+  font-size: 12px; line-height: 16px; color: var(--label-2);
+}
+.ds-footer a { color: var(--label-2); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 11: MOVIMENTO REDUZIDO                               */
+/* ============================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-btn, .ds-tile, .ds-segment, .ds-switch span, .ds-switch span::after, .ds-progress > span { transition: none; }
+  .ds-spinner { animation-duration: 2.4s; }
+}

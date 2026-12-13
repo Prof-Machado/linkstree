@@ -1,161 +1,374 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
+<!-- ============================================================ -->
+<!-- TÍTULO PRINCIPAL DO DOCUMENTO (HEAD)                         -->
+<!-- ============================================================ -->
 <head>
-  <meta charset="UTF-8">
 
-  <!-- ===================================================== -->
-  <!-- RESPONSIVIDADE (ADAPTAÇÃO PARA CELULAR E DESKTOP)     -->
-  <!-- ===================================================== -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- ===================================================== -->
+    <!-- META E CONFIGURAÇÕES BÁSICAS                          -->
+    <!-- ===================================================== -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    
+    <!-- TÍTULO DA PÁGINA -->
+    <title>MACHADO, M. Y. M.</title>
 
-  <title>MACHADO, M. Y. M.</title>
+    <!-- ===================================================== -->
+    <!-- FAVICON E ÍCONES                                      -->
+    <!-- ===================================================== -->
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png">
+    <link rel="apple-touch-icon" href="assets/icon-192.png">
 
-  <!-- ===================================================== -->
-  <!-- FAVICON (ÍCONE DA ABA)                                -->
-  <!-- ===================================================== -->
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon.png">
-  <link rel="apple-touch-icon" href="assets/favicon.png">
+    <!-- ===================================================== -->
+    <!-- CONFIGURAÇÕES PWA (iOS)                               -->
+    <!-- ===================================================== -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0A0F23">
+    <link rel="manifest" href="manifest.json">
 
-  <!-- iOS -->
-  <link rel="apple-touch-icon" href="assets/icon-512.png">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  
-  <!-- ===================================================== -->
-  <!-- CSS EXTERNO (ESTILO DO SITE)                          -->
-  <!-- ===================================================== -->
-  <link rel="stylesheet" href="styles.css">
+    <!-- ===================================================== -->
+    <!-- OPEN GRAPH - PREVIEW DE LINK (REDES SOCIAIS)         -->
+    <!-- ===================================================== -->
+    <meta property="og:title" content="Machado - Scientific Portfolio">
+    <meta property="og:description" content="Scientific and Laboratory Technical Support - UFPA">
+    <meta property="og:image" content="https://prof-machado.github.io/linkstree/assets/preview.png">
+    <meta property="og:url" content="https://prof-machado.github.io/linkstree/">
+    <meta property="og:type" content="website">
+    <meta property="og:image:width" content="800">
+    <meta property="og:image:height" content="800">
 
-<!-- ===================================================== -->
-<!-- PREVIEW DE LINK (WHATSAPP, LINKEDIN, ETC)             -->
-<!-- ===================================================== -->
-<meta property="og:title" content="Machado - Scientific Portfolio">
-<meta property="og:description" content="Scientific and Laboratory Technical Support - UFPA">
-<meta property="og:image" content="https://prof-machado.github.io/linkstree/assets/preview.png">
-<meta property="og:url" content="https://prof-machado.github.io/linkstree/">
-<meta property="og:type" content="website">
+    <!-- ===================================================== -->
+    <!-- TWITTER CARD                                          -->
+    <!-- ===================================================== -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Machado - Scientific Portfolio">
+    <meta name="twitter:description" content="Scientific and Laboratory Technical Support - UFPA">
+    <meta name="twitter:image" content="https://prof-machado.github.io/linkstree/assets/preview.png">
 
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
 
-<!-- Twitter (também usado por alguns apps) -->
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Machado - Scientific Portfolio">
-<meta name="twitter:description" content="Scientific and Laboratory Technical Support - UFPA">
-<meta name="twitter:image" content="https://prof-machado.github.io/linkstree/assets/preview.png">
+    <!-- ===================================================== -->
+    <!-- CSS PRINCIPAL                                         -->
+    <!-- ===================================================== -->
+    <link rel="stylesheet" href="css/system.css">
+    <link rel="stylesheet" href="css/styles.css">
 
-  <!-- ===================================================== -->
-  <!-- PWA -->
-  <!-- ===================================================== -->
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0A0F23">
 </head>
 
 <body>
-  
-  <!-- ===================================================== -->
-  <!-- CAMADA 1: GIF DE FUNDO                               -->
-  <!-- ===================================================== -->
-  <!--
-    Camada base animada:
-    - Ocupa 100% da tela
-    - Fica acima do fundo escuro
-    - Fica abaixo do overlay e conteúdo
-  -->
-  <div class="bg-gif"></div>
 
-  <!-- ===================================================== -->
-  <!-- CAMADA 2: OVERLAY (ESCURECIMENTO + BLUR)              -->
-  <!-- ===================================================== -->
-  <!--
-    Camada intermediária:
-    - Aplica escurecimento (melhora leitura)
-    - Aplica blur (efeito moderno tipo glass)
-    - NÃO bloqueia cliques
-  -->
-  <div class="bg-overlay"></div>
+    <!-- ===================================================== -->
+    <!-- CAMADA 1: FUNDOS (BACKGROUND)                         -->
+    <!-- ===================================================== -->
+    <div class="bg-gif"></div>
+    <div class="bg-blur"></div>
 
-  <!-- ===================================================== -->
-  <!-- CAMADA 3: CONTEÚDO PRINCIPAL                          -->
-  <!-- ===================================================== -->
-  <div class="container">
-
-    <!-- PERFIL -->
-    <div class="profile">
-      <img src="assets/foto-perfil.png" alt="Foto Perfil" class="profile-img">
-
-      <h1>MACHADO, M. Y. M.</h1>
-
-      <p>Scientific and Laboratory Technical Support</p>
-      <p>UFPA</p>
-
-      <div class="divider"></div>
-    </div>
-
-<br>
-
-    <!-- LINKS -->
-    <div class="links">
-      <a href="http://lattes.cnpq.br/3291431101358065" target="_blank">
-        <img src="assets/lattes.png">
-      </a>
-      <a href="https://www.linkedin.com/in/profmachado/" target="_blank">
-        <img src="assets/linkedin.png">
-      </a>
-      <a href="https://github.com/Prof-Machado" target="_blank">
-        <img src="assets/github.png">
-      </a>
-      <a href="https://learn.microsoft.com/" target="_blank">
-        <img src="assets/microsoft.png">
-      </a>
-      <a href="https://www.even3.com.br/" target="_blank">
-        <img src="assets/even3.png">
-      </a>
-      <a href="mailto:manuela.y.machado@gmail.com">
-        <img src="assets/email.png">
-      </a>
-    </div>
+    <!-- ===================================================== -->
+    <!-- CAMADA 2: OVERLAY DE ESCURECIMENTO                    -->
+    <!-- ===================================================== -->
+    <div class="bg-overlay"></div>
 
 
-<br>
+    <!-- ============================================================ -->
+    <!-- SESSÃO: ENTIDADE FLUTUANTE (Modo 1 - LinkTree)               -->
+    <!-- ============================================================ -->
+    <div id="floating-layer">
 
-    <!-- FORMULÁRIO -->
-    <div class="contact">
-      <h2>Contact for Collaborations and Projects:</h2>
+        <div id="floating-entity">
 
-      <form id="contactForm">
-        <input type="text" name="name" placeholder="Name" required>
-        <input type="email" name="email" placeholder="E-mail" required>
-        <textarea name="message" placeholder="Text" rows="2" required></textarea>
+            <!-- Tópico: Sombra da entidade -->
+            <div class="entity-shadow" id="entity-shadow"></div>
 
-        <div class="terms-and-button">
-          <div class="terms">
-            <label class="switch">
-              <input type="checkbox" id="terms" required>
-              <span class="slider"></span>
-            </label>
-            <label for="terms">Accept terms of use</label>
-          </div>
+            <!-- Tópico: Cubo mágico 3×3 (montado pelo entity.js) -->
 
-          <button type="submit" class="button">
-            <div class="button-outer">
-             <div class="button-inner">
-               <span>submit</span>
-             </div>
+            <!-- Tópico: Balão de fala -->
+            <div class="speech" id="entity-speech">
+                Hi! See my work
+                <!-- Ícone/Botão: Ir para Portfolio -->
+                <button class="speech-btn" id="btn-to-portfolio">Portfolio →</button>
             </div>
-          </button>
-         </div>
-      </form>
+
+        </div>
+
     </div>
 
-  <script src="form.js"></script>
 
-<script>
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js");
-}
-</script>
-  
+    <!-- ============================================================ -->
+    <!-- CAPÍTULO 1: MODO 1 — LINKTREE                                -->
+    <!-- ============================================================ -->
+    <div id="mode-linktree" class="mode-wrapper mode-active">
+        <div class="lt-container">
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: PERFIL                                     -->
+            <!-- ============================================= -->
+            <div class="lt-profile">
+
+                <!-- Tópico: Foto de Perfil -->
+                <canvas class="lt-profile-img" data-logo role="img" aria-label="Logo: dois tesseratos girando em 4D" width="256" height="256"><img src="assets/foto-perfil.png" alt="Logo"></canvas>
+
+                <!-- Tópico: Nome Completo -->
+                <h1>MACHADO, M. Y. M.</h1>
+
+                <!-- Subtópico: Cargo -->
+                <p>Scientific and Laboratory Technical Support</p>
+                <!-- Subtópico: Instituição -->
+                <p>UFPA</p>
+
+                <!-- Item: Divisor decorativo -->
+                <div class="lt-divider"></div>
+
+            </div>
+
+            <br>
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: LINKS SOCIAIS                             -->
+            <!-- ============================================= -->
+            <div class="lt-links">
+
+                <!-- Ícone: Lattes -->
+                <a href="http://lattes.cnpq.br/3291431101358065" target="_blank" rel="noopener noreferrer" aria-label="Currículo Lattes" title="Currículo Lattes">
+                    <img src="assets/lattes.png" alt="">
+                </a>
+
+                <!-- Ícone: LinkedIn -->
+                <a href="https://www.linkedin.com/in/profmachado/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">
+                    <img src="assets/linkedin.png" alt="">
+                </a>
+
+                <!-- Ícone: GitHub -->
+                <a href="https://github.com/Prof-Machado" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
+                    <img src="assets/github.png" alt="">
+                </a>
+
+                <!-- Ícone: Microsoft Learn -->
+                <a href="https://learn.microsoft.com/" target="_blank" rel="noopener noreferrer" aria-label="Microsoft Learn" title="Microsoft Learn">
+                    <img src="assets/microsoft.png" alt="">
+                </a>
+
+                <!-- Ícone: Even3 -->
+                <a href="https://www.even3.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Even3" title="Even3">
+                    <img src="assets/even3.png" alt="">
+                </a>
+
+                <!-- Ícone: E-mail -->
+                <a href="mailto:manuela.y.machado@gmail.com" aria-label="E-mail" title="E-mail">
+                    <img src="assets/email.png" alt="">
+                </a>
+
+            </div>
+
+            <br>
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: FORMULÁRIO DE CONTATO                     -->
+            <!-- ============================================= -->
+            <div class="lt-contact">
+
+                <!-- Título da seção -->
+                <h2>Contact</h2>
+
+                <form id="lt-contactForm">
+
+                    <!-- Item: Campo Nome -->
+                    <input type="text" name="name" placeholder="Name" required>
+
+                    <!-- Item: Campo E-mail -->
+                    <input type="email" name="email" placeholder="E-mail" required>
+
+                    <!-- Item: Campo Mensagem -->
+                    <textarea name="message" placeholder="Text" rows="2" required></textarea>
+
+                    <!-- Subseção: Termos + Botão -->
+                    <div class="lt-terms-and-button">
+
+                        <!-- Lista/Toggle: Termos de uso -->
+                        <div class="lt-terms">
+                            <label class="lt-switch">
+                                <input type="checkbox" id="lt-terms" required>
+                                <span class="lt-slider"></span>
+                            </label>
+                            <label for="lt-terms">Accept terms</label>
+                        </div>
+
+                        <!-- Ícone/Botão: Submit -->
+                        <button type="submit" class="lt-button">
+                            <div class="lt-button-outer">
+                                <div class="lt-button-inner">
+                                    <span>Send</span>
+                                </div>
+                            </div>
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
+
+        </div>
+    </div>
+
+
+    <!-- ============================================================ -->
+    <!-- CAPÍTULO 2: MODO 2 — PORTFOLIO                               -->
+    <!-- ============================================================ -->
+    <div id="mode-portfolio" class="mode-wrapper mode-hidden">
+        <div class="pf-hero">
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: NAVEGAÇÃO                                  -->
+            <!-- ============================================= -->
+            <header class="pf-nav">
+
+                <!-- Tópico: Logo -->
+                <div class="pf-logo">UFPA</div>
+
+                <!-- Subseção: Menu com links -->
+                <div class="pf-menu-container">
+                    <div class="pf-links">
+
+                        <!-- Ícone: Lattes -->
+                        <a href="http://lattes.cnpq.br/3291431101358065" target="_blank" rel="noopener noreferrer" aria-label="Currículo Lattes" title="Currículo Lattes">
+                            <img src="assets/lattes.png" alt="">
+                        </a>
+
+                        <!-- Ícone: LinkedIn -->
+                        <a href="https://www.linkedin.com/in/profmachado/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">
+                            <img src="assets/linkedin.png" alt="">
+                        </a>
+
+                        <!-- Ícone: GitHub -->
+                        <a href="https://github.com/Prof-Machado" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
+                            <img src="assets/github.png" alt="">
+                        </a>
+
+                        <!-- Ícone: Microsoft -->
+                        <a href="https://learn.microsoft.com/" target="_blank" rel="noopener noreferrer" aria-label="Microsoft Learn" title="Microsoft Learn">
+                            <img src="assets/microsoft.png" alt="">
+                        </a>
+
+                        <!-- Ícone: Even3 -->
+                        <a href="https://www.even3.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Even3" title="Even3">
+                            <img src="assets/even3.png" alt="">
+                        </a>
+
+                        <!-- Ícone: E-mail -->
+                        <a href="mailto:manuela.y.machado@gmail.com" aria-label="E-mail" title="E-mail">
+                            <img src="assets/email.png" alt="">
+                        </a>
+
+                    </div>
+                </div>
+
+                <!-- Item: Status Online -->
+                <div class="pf-user">ON LINE ●</div>
+
+            </header>
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: CONTEÚDO PRINCIPAL (HERO)                 -->
+            <!-- ============================================= -->
+            <main class="pf-content">
+
+                <!-- Subtítulo -->
+                <p class="pf-subtitle">DEV</p>
+
+                <!-- Título Principal -->
+                <h1 class="pf-title">MACHADO</h1>
+
+                <!-- Descrição -->
+                <p class="pf-description">Scientific and Laboratory Technical Support</p>
+
+                <!-- Botão Principal -->
+                <button class="pf-button" id="btn-to-linktree">
+                    Let's talk
+                </button>
+
+                <!-- Texto auxiliar -->
+                <p class="pf-mini">Collaborations · Projects</p>
+
+            </main>
+
+            <!-- ============================================= -->
+            <!-- SEÇÃO: RODAPÉ - CARDS DE PROJETOS                -->
+            <!-- ============================================= -->
+            <footer class="pf-bottom">
+
+                <!-- Lista de Cards: cada card abre um projeto em projects/ -->
+                <div class="pf-cards" id="pf-cards">
+
+                    <!-- Item/Card 1 -->
+                    <a class="pf-card pf-card--small" href="projects/oefci/">
+                        <strong>OEFCI</strong>
+                        <span>Physics teaching research</span>
+                        <em class="pf-card-tag">Research · HTML/CSS/JS</em>
+                    </a>
+
+                    <!-- Item/Card 2 -->
+                    <a class="pf-card pf-card--small" href="projects/iss/">
+                        <strong>ISS</strong>
+                        <span>Live 3D ISS tracker</span>
+                        <em class="pf-card-tag">Three.js · Orbital mechanics</em>
+                    </a>
+
+                    <!-- Item/Card 3 -->
+                    <a class="pf-card pf-card--small" href="projects/kubrik/">
+                        <strong>KUBRIK</strong>
+                        <span>N×N cube solver</span>
+                        <em class="pf-card-tag">Canvas · Group theory</em>
+                    </a>
+
+                    <!-- Item/Card 4 -->
+                    <div class="pf-card pf-card--small pf-card--soon" aria-disabled="true">
+                        <strong>D20</strong>
+                        <span>Coming soon</span>
+                        <em class="pf-card-tag">Next</em>
+                    </div>
+
+                </div>
+
+                <!-- Controle do Slider -->
+                <div class="pf-slider-ctrl">
+                    <span id="pf-slide-current">01</span>
+                    <span id="pf-slide-total">04</span>
+                    <button class="pf-circle" id="pf-prev" type="button" aria-label="Previous project">‹</button>
+                    <button class="pf-circle" id="pf-next" type="button" aria-label="Next project">›</button>
+                </div>
+
+            </footer>
+
+        </div>
+    </div>
+
+
+    <!-- ===================================================== -->
+    <!-- SEÇÃO: SCRIPTS                                        -->
+    <!-- ===================================================== -->
+
+    <!-- Script: Formulário de Contato -->
+    <script src="js/logo.js"></script>
+    <script src="js/form.js"></script>
+
+    <!-- Script: Animação da Entidade Flutuante -->
+    <script src="js/entity.js"></script>
+
+    <!-- Script: Transição entre Modos -->
+    <script src="js/transition.js"></script>
+
+    <!-- Script: Slider de projetos do Portfolio -->
+    <script src="js/portfolio.js"></script>
+
+    <!-- Service Worker - PWA -->
+    <script>
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("sw.js").catch(() => {});
+        }
+    </script>
+
 </body>
 </html>

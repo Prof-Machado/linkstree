@@ -1,0 +1,262 @@
+/* ============================================================ */
+/* KUBRIK — style.css                                            */
+/* Layout do resolvedor. Cores, tipos e componentes vêm de      */
+/* ../../css/system.css; as cores das faces do cubo ficam no JS */
+/* ============================================================ */
+
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { font-size: 13px; line-height: 1.4; }
+button, input, select { font-family: var(--font); }
+.muted { color: var(--label-3); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: FUNDO E GRADE                                    */
+/* ============================================================ */
+
+
+#app {
+  position: relative; z-index: 1; display: grid;
+  grid-template-rows: 52px 1fr 210px 32px;
+  grid-template-columns: 1fr 320px;
+  width: 100vw; height: 100vh; height: 100dvh; overflow: hidden;
+}
+
+/* Barra local: 52 px, vidro, título à esquerda, ações à direita */
+#header {
+  grid-column: 1 / -1; z-index: 10; display: flex; align-items: center; gap: var(--s-2);
+  padding: 0 var(--s-4); border-bottom: 1px solid var(--sep);
+  background: rgba(15, 26, 36, 0.72);
+  backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+#center-col { grid-column: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); overflow: hidden; }
+#sidebar {
+  grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: var(--s-2);
+  padding: var(--s-3); overflow-y: auto; border-left: 1px solid var(--sep);
+  background: rgba(15, 26, 36, 0.6); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
+}
+#hud-area {
+  grid-column: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-2);
+  padding: var(--s-2); overflow-y: auto; border-top: 1px solid var(--sep);
+  background: rgba(15, 26, 36, 0.66); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
+}
+#statusbar {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4);
+  border-top: 1px solid var(--sep); background: rgba(11, 19, 27, 0.85);
+  font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums;
+}
+.sflex { flex: 1; }
+.ssep { width: 1px; height: 12px; background: var(--sep); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: MATERIAIS                                        */
+/* ============================================================ */
+
+.glass { border-radius: var(--r-lg); background: var(--bg-2); border: 1px solid var(--sep); }
+.glass-s { padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: CABEÇALHO E BOTÕES                               */
+/* ============================================================ */
+
+.logo { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--label); }
+.logo-sub { font-size: 13px; color: var(--label-2); }
+.hbadge {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
+  background: rgba(131, 168, 186, 0.18); color: var(--steel-2); font-size: 12px; font-weight: 500;
+}
+.hsp { flex: 1; }
+
+/* Botões do cabeçalho: cinza; o único preenchido é "Resolver" */
+.btn-h {
+  display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border: 0;
+  border-radius: var(--r-pill); background: var(--fill); color: var(--label);
+  font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.btn-h:hover { background: var(--fill-2); }
+.btn-h:active { transform: scale(0.97); }
+.btn-h.active { background: rgba(131, 168, 186, 0.26); color: var(--steel-2); }
+.btn-h.btn-primary { background: var(--steel); color: var(--ink-900); font-weight: 600; }
+.btn-h.btn-primary:hover { background: var(--steel-2); }
+.btn-h.btn-back { order: 99; height: 28px; margin-left: var(--s-2); padding: 0 12px; background: transparent; border: 1px solid var(--steel); color: var(--steel-2); font-size: 12px; font-weight: 600; }
+.btn-h.btn-back:hover { background: rgba(131, 168, 186, 0.14); }
+
+.lbtn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 12px;
+  border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--label);
+  font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.lbtn:hover:not(:disabled) { background: var(--fill-2); }
+.lbtn:active:not(:disabled) { transform: scale(0.96); }
+.lbtn:disabled { opacity: 0.4; cursor: default; }
+.lbtn.lp { background: rgba(131, 168, 186, 0.26); color: var(--steel-2); }
+.lbtn.ld { color: #ff6961; }
+.brow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: var(--s-2); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: VISTAS DO CUBO                                   */
+/* ============================================================ */
+
+#vp-row { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+.vp { position: relative; overflow: hidden; }
+.vp canvas { display: block; width: 100%; height: 100%; }
+.vp-lbl {
+  position: absolute; top: var(--s-2); left: var(--s-2); z-index: 2;
+  height: 22px; display: inline-flex; align-items: center; padding: 0 9px; border-radius: var(--r-pill);
+  background: rgba(15, 26, 36, 0.6); backdrop-filter: blur(8px); font-size: 12px; font-weight: 600; color: var(--label);
+}
+.vp-sub { position: absolute; right: var(--s-3); bottom: var(--s-2); z-index: 2; font-size: 11px; color: var(--label-3); }
+.vp-axis-badge {
+  position: absolute; top: var(--s-2); right: var(--s-2); z-index: 2;
+  width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 11px; font-weight: 700;
+}
+/* Eixos com as mesmas cores dos vetores desenhados no canvas */
+.ax-x { background: rgba(240, 104, 136, 0.22); color: #f48aab; }
+.ax-y { background: rgba(102, 208, 154, 0.2);  color: #80dea7; }
+.ax-z { background: rgba(78, 201, 246, 0.2);   color: #80d8f5; }
+
+#main-vp-wrap { position: relative; flex: 0 0 220px; }
+#main-vp-wrap canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+#main-vp-wrap canvas:active { cursor: grabbing; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: PAINÉIS DE DADOS (gerados pelo JS)               */
+/* ============================================================ */
+
+.hud-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+.hpanel { padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.hpanel-title { margin-bottom: var(--s-2); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label-3); }
+.hgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.hitem { padding: 6px 8px; border-radius: var(--r-xs); background: var(--fill); }
+.hl { font-size: 11px; color: var(--label-2); }
+.hv { font-size: 13px; font-weight: 600; color: var(--label); font-variant-numeric: tabular-nums; }
+.hv.ca, .hv.cb { color: var(--steel-2); }
+.hv.cc { color: #ff8a80; }
+.hv.cd { color: #5ee383; }
+.hmat, .heq, .eql { font-family: var(--mono); }
+.hmat {
+  margin-top: var(--s-1); padding: 6px 8px; border-radius: var(--r-xs); overflow-x: auto;
+  background: rgba(0, 0, 0, 0.25); font-size: 11px; line-height: 1.7; white-space: pre; color: var(--steel-2);
+}
+.heq { margin-top: var(--s-1); padding: 6px 8px; border-radius: var(--r-xs); background: rgba(131, 168, 186, 0.1); border-left: 3px solid var(--steel); font-size: 11px; color: var(--label-2); }
+
+/* Fase do cubo: pílula de estado */
+.hpanel .pbadge { margin-bottom: var(--s-2); }
+.hcyc { white-space: normal; word-break: break-all; }
+.pbadge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; }
+.pg0 { background: rgba(255, 69, 58, 0.2);  color: #ff8a80; }
+.pg1 { background: rgba(255, 159, 10, 0.2); color: #ffc266; }
+.pg2 { background: rgba(131, 168, 186, 0.22); color: var(--steel-2); }
+.pg3, .psolved { background: rgba(48, 209, 88, 0.2); color: #5ee383; }
+
+.eqblock { padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.eqtitle { margin-bottom: var(--s-2); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label-3); }
+.eql { font-size: 12px; color: var(--steel-2); }
+.eqd { margin-bottom: var(--s-2); font-size: 12px; color: var(--label-3); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: BARRA LATERAL                                    */
+/* ============================================================ */
+
+.stitle { margin-bottom: var(--s-2); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label-3); }
+.sdesc { margin-top: 2px; font-size: 12px; color: var(--label-2); }
+.srow { display: flex; align-items: center; gap: var(--s-2); }
+.srow + .srow { margin-top: var(--s-1); }
+.srow label { min-width: 72px; font-size: 13px; color: var(--label-2); }
+.srow span { min-width: 34px; text-align: right; font-size: 13px; font-weight: 600; color: var(--label); font-variant-numeric: tabular-nums; }
+
+/* Slider: trilho 4 pt, botão branco */
+#sidebar input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; height: 28px; background: transparent; cursor: pointer; }
+#sidebar input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+#sidebar input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+#sidebar input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+#sidebar input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: #fff; }
+
+select {
+  width: 100%; min-height: 40px; padding: 0 34px 0 12px; border: 1px solid var(--sep); border-radius: var(--r-sm);
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(255,255,255,.55)'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: var(--label); font-size: 13px; cursor: pointer; -webkit-appearance: none; appearance: none; color-scheme: dark;
+}
+select:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.3); }
+select option { background: var(--ink-700); }
+
+/* Movimentos manuais: grade de teclas */
+.mgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.mbtn {
+  height: 32px; padding: 0; border: 0; border-radius: var(--r-xs); background: var(--fill); color: var(--label);
+  font-family: var(--mono); font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.mbtn:hover { background: rgba(131, 168, 186, 0.26); color: var(--steel-2); }
+.mbtn:active { transform: scale(0.92); }
+
+/* Solução e histórico */
+.sol-wrap { max-height: 84px; overflow-y: auto; padding: var(--s-2); border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.22); }
+.sol-moves { display: flex; flex-wrap: wrap; gap: 4px; }
+.smov { padding: 2px 7px; border-radius: 6px; background: var(--fill); font-family: var(--mono); font-size: 12px; transition: background 0.25s ease, color 0.25s ease; }
+.smov.done { background: rgba(48, 209, 88, 0.16); color: #5ee383; }
+.smov.cur { background: var(--steel); color: var(--ink-900); }
+
+.mhist {
+  max-height: 64px; overflow-y: auto; padding: 6px var(--s-2); border-radius: var(--r-sm);
+  background: rgba(0, 0, 0, 0.22); font-family: var(--mono); font-size: 12px; line-height: 1.8; color: var(--label-2);
+}
+.mhist .c { color: var(--steel-2); font-weight: 700; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 07: ESTADO E AVISO                                   */
+/* ============================================================ */
+
+.sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.sdot.solving { background: var(--orange); animation: pulse 1s infinite; }
+.sdot.error { background: var(--red); }
+
+#mlog {
+  position: absolute; left: 50%; bottom: 44px; z-index: 100; transform: translateX(-50%);
+  display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s-4); border-radius: var(--r-pill);
+  background: rgba(15, 26, 36, 0.86); border: 1px solid var(--glass-border); box-shadow: var(--shadow-float);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  font-size: 13px; color: var(--label); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+}
+#mlog.show { opacity: 1; }
+
+@keyframes pulse { 50% { opacity: 0.4; } }
+
+
+/* ============================================================ */
+/* CAPÍTULO 08: RESPONSIVIDADE                                   */
+/* ============================================================ */
+
+@media (max-width: 900px) {
+  html, body { overflow: auto; }
+  #app { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto auto; height: auto; min-height: 100vh; overflow: visible; }
+  #header { flex-wrap: wrap; height: auto; padding: var(--s-2) var(--s-3); position: sticky; top: 0; }
+  .logo-sub, .hbadge { display: none; }
+  #center-col { overflow: visible; }
+  #vp-row { flex: none; height: 170px; }
+  #main-vp-wrap { flex: none; height: 320px; }
+  #sidebar { grid-column: 1; grid-row: auto; border-left: 0; overflow: visible; }
+  #hud-area { overflow: visible; }
+  .hud-row { grid-template-columns: 1fr; }
+  #statusbar { position: sticky; bottom: 0; height: 32px; }
+}
+@media (max-width: 520px) {
+  #vp-row { height: 120px; }
+  .vp-sub { display: none; }
+  .btn-h { height: 30px; padding: 0 11px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdot.solving { animation: none; }
+}

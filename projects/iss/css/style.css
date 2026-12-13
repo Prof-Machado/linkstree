@@ -1,0 +1,348 @@
+/* ============================================================ */
+/* ISS ORBITAL COMMAND — style.css                               */
+/* Layout do app: cena 3D + painel de controle. Cores, tipos e  */
+/* componentes vêm de ../../css/system.css                      */
+/* ============================================================ */
+
+:root { --panel-w: 380px; }
+
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+button, input, select { font-family: var(--font); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: CARREGAMENTO (a Terra 3D tem 13 MB)              */
+/* ============================================================ */
+
+.loading-screen {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: radial-gradient(120% 90% at 50% 0%, var(--ink-600), var(--ink-900) 70%);
+  transition: opacity 0.6s ease, visibility 0.6s;
+}
+.loading-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.loading-inner { width: min(360px, 86vw); text-align: center; }
+.loading-logo {
+  width: 64px; height: 64px; margin: 0 auto var(--s-5); border-radius: 50%;
+  border: 2px solid var(--fill-2); border-top-color: var(--steel);
+  font-size: 0; animation: ds-spin 0.9s linear infinite;
+}
+.loading-inner h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.loading-sub { margin: var(--s-2) 0 var(--s-5); font-size: 13px; color: var(--label-2); }
+.loading-bar-wrap { display: flex; align-items: center; gap: var(--s-3); }
+.loading-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
+.loading-progress { height: 100%; width: 0; border-radius: inherit; background: var(--steel); transition: width 0.3s var(--ease); }
+.loading-bar-wrap span { width: 40px; text-align: right; font-size: 13px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.loading-log { margin-top: var(--s-4); min-height: 18px; font-size: 12px; color: var(--label-3); }
+.loading-log div:not(:last-child) { display: none; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: ESTRUTURA                                        */
+/* ============================================================ */
+
+.app-container { display: flex; width: 100%; height: 100vh; height: 100dvh; }
+.viewport-3d { flex: 1; position: relative; overflow: hidden; min-width: 0; background: #000005; }
+#canvas { display: block; width: 100%; height: 100%; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: HUD SOBRE A CENA (vidro sobre conteúdo com cor) */
+/* ============================================================ */
+
+.hud {
+  position: absolute; z-index: 5; min-width: 180px;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+  background: rgba(15, 26, 36, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-2), var(--glass-light);
+  font-size: 12px; line-height: 20px; color: var(--label-2);
+  pointer-events: none;
+  transition: opacity var(--t-med) ease;
+}
+.hud.hidden, .crosshair.hidden, .tracking-badge.hidden { opacity: 0; }
+/* Menos ruído: só o estado orbital fica na cena; o resto já está no painel */
+.hud-tl, .hud-tr, .hud-bl { display: none; }
+.hud-tr { top: var(--s-4); right: var(--s-4); text-align: right; }
+.hud-bl { bottom: var(--s-4); left: var(--s-4); }
+.hud-br { bottom: var(--s-4); right: var(--s-4); text-align: right; }
+
+.hud-title, .hud-section-title {
+  margin-bottom: var(--s-1); font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--steel-2);
+}
+.hud-time { font-size: 22px; line-height: 28px; font-weight: 600; color: var(--label); font-variant-numeric: tabular-nums; }
+.hud-row span { margin-left: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Cor só para estado; valores neutros ficam brancos */
+.val-green  { color: var(--green); }
+.val-error  { color: var(--red); }
+.val-orange { color: var(--orange); }
+.val-cyan, .val-yellow, .val-purple, .val-white { color: var(--label); }
+
+/* Mira: fina e discreta, aponta a ISS */
+.crosshair { position: absolute; top: 50%; left: 50%; width: 120px; height: 120px; transform: translate(-50%, -50%); pointer-events: none; z-index: 4; transition: opacity var(--t-med); }
+.ch-h, .ch-v { position: absolute; background: rgba(169, 198, 212, 0.35); }
+.ch-h { top: 50%; left: 0; right: 0; height: 1px; }
+.ch-v { left: 50%; top: 0; bottom: 0; width: 1px; }
+.ch-center { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--steel-2); }
+.ch-ring { position: absolute; inset: 30px; border-radius: 50%; border: 1px solid rgba(169, 198, 212, 0.45); }
+
+.tracking-badge {
+  position: absolute; left: 50%; top: calc(50% + 78px); transform: translateX(-50%); z-index: 5;
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px;
+  border-radius: var(--r-pill); background: rgba(48, 209, 88, 0.18); color: #5ee383;
+  font-size: 12px; font-weight: 500; pointer-events: none; transition: opacity var(--t-med);
+}
+.tb-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: AO VIVO E SELETOR DE MODELO (barras flutuantes) */
+/* ============================================================ */
+
+.live-btn-wrap { position: absolute; top: var(--s-4); left: 50%; transform: translateX(-50%); z-index: 6; }
+.live-btn {
+  display: inline-flex; align-items: center; gap: var(--s-2); height: 36px; padding: 0 var(--s-4);
+  border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), var(--glass-light);
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.live-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.live-btn:active { transform: scale(0.97); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
+
+.live-panel {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 7;
+  width: min(520px, calc(100% - 32px)); display: none; flex-direction: column; overflow: hidden;
+  border-radius: var(--r-xl); background: rgba(15, 26, 36, 0.82);
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow-float), var(--glass-light);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+.live-panel.visible { display: flex; }
+.live-panel-header { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); font-size: 15px; font-weight: 600; }
+.live-close { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; }
+.live-video-wrap { aspect-ratio: 16 / 9; background: #000; }
+.live-video-wrap iframe { display: block; width: 100%; height: 100%; }
+.live-footer { padding: var(--s-2) var(--s-4); font-size: 12px; color: var(--label-3); }
+
+.model-selector {
+  position: absolute; bottom: var(--s-4); left: 50%; transform: translateX(-50%); z-index: 6;
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px 3px 3px var(--s-3);
+  border-radius: var(--r-pill); background: rgba(15, 26, 36, 0.6); border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+.ms-label { margin-right: var(--s-2); font-size: 12px; color: var(--label-3); }
+.ms-btn { min-height: 0; height: 30px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 0; background: none; color: var(--label-2); font-size: 13px; font-weight: 500; }
+.ms-btn:hover { background: var(--fill); color: var(--label); }
+.ms-btn.active { background: rgba(255, 255, 255, 0.16); color: var(--label); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: PAINEL DE CONTROLE                               */
+/* ============================================================ */
+
+.control-panel {
+  width: var(--panel-w); flex: none; display: flex; flex-direction: column;
+  overflow-y: auto; overscroll-behavior: contain;
+  background: linear-gradient(180deg, rgba(22, 36, 47, 0.96), rgba(11, 19, 27, 0.98));
+  border-left: 1px solid var(--sep);
+  scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
+}
+
+.cp-header {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4);
+  background: rgba(22, 36, 47, 0.86); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--sep);
+}
+.cp-logo {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 11px;
+  background: radial-gradient(120% 120% at 20% 0%, var(--steel-2), var(--steel-3) 55%, var(--ink-700));
+  color: #fff; font-size: 20px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.cp-title-block { min-width: 0; }
+.cp-title-block h1 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.02em; text-transform: none; }
+.cp-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--label-2); white-space: nowrap; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.cp-time { font-variant-numeric: tabular-nums; }
+.back-home {
+  margin-left: auto; display: inline-flex; align-items: center; height: 28px; padding: 0 12px;
+  border-radius: var(--r-pill); background: var(--steel); color: var(--ink-900);
+  font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+
+/* Abas: controle segmentado */
+.tabs {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px;
+  margin: var(--s-3) var(--s-4) 0; border-radius: 9px; background: var(--fill);
+}
+.tab {
+  min-height: 0; height: 28px; padding: 0 2px; border: 0; border-radius: 7px; background: none;
+  color: var(--label-2); font-size: 11.5px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap;
+}
+.tab:hover { color: var(--label); background: none; }
+.tab.active { background: rgba(255, 255, 255, 0.16); color: var(--label); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+
+.tab-content { display: none; padding: var(--s-4); }
+.tab-content.active { display: block; animation: fade-in 0.25s var(--ease); }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } }
+
+.section { margin-bottom: var(--s-6); }
+.section:last-child { margin-bottom: var(--s-2); }
+.section-title {
+  margin-bottom: var(--s-2); padding: 0 var(--s-1);
+  font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label-3);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: DADOS                                            */
+/* ============================================================ */
+
+/* Indicadores: rótulo pequeno, número grande */
+.tele-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.tele-item { padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.tele-item + .tele-item { margin-top: 0; }
+#tab-data .tele-item { margin-bottom: var(--s-2); display: flex; justify-content: space-between; align-items: baseline; }
+.tele-label { font-size: 12px; line-height: 16px; color: var(--label-2); }
+.tele-value { margin-top: 2px; font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--label); }
+#tab-data .tele-value { font-size: 15px; }
+
+/* Listas agrupadas: rótulo à esquerda, dado à direita */
+.geo-box, .crew-list, .const-table, .sat-list, .pass-list {
+  border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); overflow: hidden;
+}
+.geo-row, .const-row {
+  display: flex; justify-content: space-between; gap: var(--s-3);
+  padding: 10px var(--s-3); border-top: 1px solid var(--sep); font-size: 13px; line-height: 18px;
+}
+.geo-row:first-child, .const-row:first-child { border-top: 0; }
+.geo-label, .const-row span:first-child { color: var(--label-2); }
+.geo-val, .const-row span:last-child { color: var(--label); text-align: right; font-variant-numeric: tabular-nums; }
+
+.alt-chart { display: block; width: 100%; height: 80px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+
+.crew-item { display: flex; align-items: center; gap: var(--s-2); padding: 10px var(--s-3); border-top: 1px solid var(--sep); font-size: 13px; }
+.crew-item:first-child { border-top: 0; }
+.crew-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--steel); }
+
+.sat-item { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-top: 1px solid var(--sep); cursor: pointer; transition: background var(--t-fast) ease; }
+.sat-item:first-child { border-top: 0; }
+.sat-item:hover { background: var(--fill); }
+.sat-item.selected { background: rgba(131, 168, 186, 0.14); box-shadow: inset 2px 0 0 var(--steel); }
+.sat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.sat-name { font-size: 13px; font-weight: 600; }
+.sat-meta { font-size: 12px; color: var(--label-2); }
+
+.pass-list { min-height: 60px; }
+.pass-empty { padding: var(--s-4); font-size: 13px; color: var(--label-3); text-align: center; }
+.pass-item { padding: var(--s-3); border-top: 1px solid var(--sep); }
+.pass-item:first-child { border-top: 0; }
+.pass-time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pass-detail { margin-top: 2px; font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.pass-quality { display: inline-flex; margin-top: var(--s-2); height: 22px; align-items: center; padding: 0 9px; border-radius: var(--r-pill); font-size: 12px; font-weight: 500; }
+.pass-quality.excellent { background: rgba(48, 209, 88, 0.2); color: #5ee383; }
+.pass-quality.good      { background: rgba(131, 168, 186, 0.2); color: var(--steel-2); }
+.pass-quality.poor      { background: var(--fill); color: var(--label-2); }
+
+.fact-card { padding: var(--s-4); margin-bottom: var(--s-2); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.fact-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.fact-text { margin-top: var(--s-1); font-size: 13px; line-height: 1.5; color: var(--label-2); }
+
+.info-note {
+  margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-md);
+  background: rgba(131, 168, 186, 0.1); border-left: 3px solid var(--steel);
+  font-size: 13px; line-height: 1.5; color: var(--label-2);
+}
+.info-note div + div { margin-top: 4px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--r-pill); background: var(--fill); font-size: 13px; color: var(--label); }
+.link { color: var(--steel-2); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 07: CONTROLES                                        */
+/* ============================================================ */
+
+/* Botões do painel: com borda (o preenchido é só a ação principal) */
+.control-panel button:not(.tab):not(.sat-item) {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 34px; padding: 0 var(--s-3); border: 0; border-radius: 9px;
+  background: var(--fill); color: var(--label); font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.control-panel button:not(.tab):hover { background: var(--fill-2); }
+.control-panel button:not(.tab):active { transform: scale(0.97); }
+.control-panel button.btn-active, .control-panel button.active:not(.tab) { background: rgba(131, 168, 186, 0.24); color: var(--steel-2); }
+.control-panel button.btn-primary { width: 100%; min-height: 44px; margin-top: var(--s-2); background: var(--steel); color: var(--ink-900); font-size: 15px; font-weight: 600; }
+.control-panel button.btn-primary:hover { background: var(--steel-2); }
+.control-panel button.btn-wide { width: 100%; min-height: 40px; margin-top: var(--s-2); }
+
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-2); }
+.quick-locations { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-locations button { min-height: 30px !important; border-radius: var(--r-pill) !important; padding: 0 12px !important; }
+
+.sim-row { margin-bottom: var(--s-3); }
+.sim-row label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--label-2); }
+.sim-row > span { font-size: 15px; font-variant-numeric: tabular-nums; }
+.sim-input {
+  width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--sep); border-radius: var(--r-sm);
+  background: var(--fill); color: var(--label); font-size: 15px; color-scheme: dark;
+}
+.sim-input:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.3); }
+select.sim-input { cursor: pointer; }
+
+/* Slider: trilho 4 pt + valor ao lado */
+.speed-wrap { display: flex; align-items: center; gap: var(--s-3); }
+.speed-wrap span { width: 48px; text-align: right; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--label); }
+.slider { -webkit-appearance: none; appearance: none; flex: 1; height: 28px; background: transparent; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+.slider::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; }
+
+/* Alternadores: lista agrupada, interruptor verde à direita */
+.toggles { border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); overflow: hidden; }
+.toggle-item {
+  position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 44px;
+  padding: 0 var(--s-3); border-top: 1px solid var(--sep); font-size: 15px; cursor: pointer;
+}
+.toggle-item:first-child { border-top: 0; }
+.toggle-item input { position: absolute; opacity: 0; pointer-events: none; }
+.toggle-item > span:last-child { order: -1; flex: 1; }
+.toggle-track { position: relative; width: 44px; height: 26px; flex: none; border-radius: var(--r-pill); background: var(--fill-2); transition: background 0.25s var(--ease); }
+.toggle-knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); transition: transform 0.25s var(--ease); }
+.toggle-item input:checked + .toggle-track { background: var(--green); }
+.toggle-item input:checked + .toggle-track .toggle-knob { transform: translateX(18px); }
+.toggle-item input:focus-visible + .toggle-track { outline: 3px solid rgba(131, 168, 186, 0.6); outline-offset: 2px; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 08: RESPONSIVIDADE                                   */
+/* ============================================================ */
+
+@media (max-width: 1100px) { .hud-tr, .hud-br { display: none; } }
+@media (max-width: 900px)  { :root { --panel-w: 330px; } .hud-tl { display: none; } }
+
+@media (max-width: 680px) {
+  .app-container { flex-direction: column; }
+  .viewport-3d { flex: none; height: 46vh; height: 46dvh; }
+  .control-panel { width: 100%; flex: 1; border-left: 0; border-top: 1px solid var(--sep); }
+  .hud-bl, .tracking-badge { display: none; }
+  .live-btn-wrap { top: var(--s-2); }
+  .model-selector { bottom: var(--s-2); left: auto; right: var(--s-2); transform: none; }
+  .ms-label { display: none; }
+  .crosshair { width: 90px; height: 90px; }
+  .tab { font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-content.active { animation: none; }
+  .tb-dot, .live-dot, .loading-logo { animation: none; }
+}
