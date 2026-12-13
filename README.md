@@ -1,4 +1,4 @@
-# MACHADO — Site Unificado
+# MACHADO — Site Pessoal
 
 **LinkTree + Portfolio em uma única página**, publicada pelo GitHub Pages em
 **[prof-machado.github.io/linkstree](https://prof-machado.github.io/linkstree/)**.
