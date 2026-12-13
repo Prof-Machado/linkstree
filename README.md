@@ -1,4 +1,15 @@
-# MACHADO — Site Pessoal
+# **MACHADO — SITE PESSOAL**
+
+<p align="center">
+  <img src="https://readme-typing-svg.herokuapp.com?size=30&duration=3000&color=0A66C2&center=true&vCenter=true&width=900&lines=MACHADO;LinkTree+%2B+Portfolio;OEFCI+%7C+ISS+%7C+KUBRIK"/>
+</p>
+<p align="center">
+<img src="https://img.shields.io/badge/HTML-CSS-JS-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
+<img src="https://img.shields.io/badge/Three.js-ISS%203D-000000?style=for-the-badge&logo=threedotjs" />
+<img src="https://img.shields.io/badge/GitHub-Pages-222222?style=for-the-badge&logo=github" />
+<img src="https://img.shields.io/badge/PWA-Offline-5A0FC8?style=for-the-badge" />
+</p>
+
 
 **LinkTree + Portfolio em uma única página**, publicada pelo GitHub Pages em
 **[prof-machado.github.io/linkstree](https://prof-machado.github.io/linkstree/)**.
@@ -231,3 +242,18 @@ O GitHub Pages publica a branch `main`, pasta raiz. Todo `push` na `main` atuali
 MIT. Veja [LICENSE](LICENSE).
 
 **MACHADO, M. Y. M.** · [Lattes](http://lattes.cnpq.br/3291431101358065) · [LinkedIn](https://www.linkedin.com/in/profmachado/) · [GitHub](https://github.com/Prof-Machado)
+<!-- REPOS -->
+---
+
+## Repositórios
+
+| Tema | Repositório | O que é |
+|---|---|---|
+| Site | **linkstree** (este) | LinkTree + Portfólio · OEFCI, ISS, KUBRIK |
+| Posts do LinkedIn | [math-physics-code-plots](https://github.com/Prof-Machado/math-physics-code-plots) | Códigos curtos + gráfico · ter/qui |
+| Posts do LinkedIn | [math-physics-js-animations](https://github.com/Prof-Machado/math-physics-js-animations) | Animações HTML/CSS/JS · sáb |
+| Posts do LinkedIn | [physics-chemeng-simulations-tables](https://github.com/Prof-Machado/physics-chemeng-simulations-tables) | Simulações + tabela · dom |
+| Física e matemática computacional | [OCTAVE_CODES-PHYSICS](https://github.com/Prof-Machado/OCTAVE_CODES-PHYSICS) | Métodos numéricos em Octave · UFPA |
+| Física e matemática computacional | [MATHEMATICA_CODES_FUNCTIONS](https://github.com/Prof-Machado/MATHEMATICA_CODES_FUNCTIONS) | Funções em Wolfram Mathematica |
+| HackaTruck MakerSpace | [Desafios-HackaTruck-MakerSpace](https://github.com/Prof-Machado/Desafios-HackaTruck-MakerSpace) | Aulas e desafios Swift |
+| HackaTruck MakerSpace | [Hacka.Nutri](https://github.com/Prof-Machado/Hacka.Nutri) | App de saúde · Swift, IA, IoT |
