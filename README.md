@@ -4,7 +4,7 @@
   <img src="https://readme-typing-svg.herokuapp.com?size=30&duration=3000&color=0A66C2&center=true&vCenter=true&width=900&lines=MACHADO;LinkTree+%2B+Portfolio;OEFCI+%7C+ISS+%7C+KUBRIK"/>
 </p>
 <p align="center">
-<img src="https://img.shields.io/badge/HTML-CSS-JS-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
+<img src="https://img.shields.io/badge/HTML%20%7C%20CSS%20%7C%20JS-Web-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
 <img src="https://img.shields.io/badge/Three.js-ISS%203D-000000?style=for-the-badge&logo=threedotjs" />
 <img src="https://img.shields.io/badge/GitHub-Pages-222222?style=for-the-badge&logo=github" />
 <img src="https://img.shields.io/badge/PWA-Offline-5A0FC8?style=for-the-badge" />
