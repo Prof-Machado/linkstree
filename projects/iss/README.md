@@ -2,9 +2,9 @@
 
 Projeto 02 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/iss/)**
 
-A Estação Espacial Internacional em tempo real sobre uma Terra 3D. A posição vem de uma API pública a cada
-poucos segundos; entre uma leitura e outra, a órbita é calculada pela mecânica orbital. Tudo num painel com
-cara de centro de controle de missão.
+Posição da Estação Espacial Internacional em tempo real sobre uma Terra 3D. A posição vem de uma API
+pública a cada poucos segundos; entre as leituras, a órbita é calculada pela mecânica orbital. Os dados
+aparecem num painel com abas.
 
 ---
 
@@ -29,9 +29,9 @@ iss/
 | Aba | Conteúdo |
 |-----|----------|
 | ISS | Latitude, longitude, altitude, velocidade, período, inclinação, posição e gráfico de altitude |
-| Tempo | Data simulada, velocidade do tempo, rotação da Terra e seu local |
+| Tempo | Data simulada, velocidade do tempo, rotação da Terra e localização do observador |
 | Câmera | Livre, seguindo a ISS ou vista da Terra; camadas da cena |
-| Modelo ISS | **SIMPLES** (leve) ou **DETALHADO**: treliça, 8 asas solares com células, radiadores, módulos americanos e russos e naves acopladas, tudo montado em código, sem download |
+| Modelo ISS | **SIMPLES** (leve) ou **DETALHADO**: treliça, 8 asas solares com células, radiadores, módulos americanos e russos e naves acopladas, modelado em código, sem download |
 | Passagens | Próximas passagens sobre o seu local (o painel na cena mostra a contagem regressiva real) |
 | Sobre | Números da estação em tabela e agências parceiras |
 | Dados | Sincronização com a API, satélites e fontes |
@@ -48,7 +48,7 @@ Se a internet cair, a simulação continua pela órbita calculada, e a aba Dados
 
 ## Como funciona
 
-| Parte | Ideia |
+| Parte | Descrição |
 |-------|-------|
 | Escala | 1 unidade = 1 km; a Terra tem raio de 6371 (o `terra.glb` mede 1000 unidades e é escalado por 6371/500) |
 | Órbita | Inclinação de 51,6°, cerca de 420 km de altitude, período de cerca de 92,7 min |

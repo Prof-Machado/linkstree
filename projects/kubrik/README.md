@@ -20,7 +20,7 @@ kubrik/
     └── script.js           ← Estado do cubo, rotações rígidas, solvers, desenho em canvas e UI
 ```
 
-## O que dá para fazer
+## Controles
 
 | Controle | Função |
 |----------|--------|
@@ -35,18 +35,18 @@ kubrik/
 
 ## Algoritmos
 
-| Opção no menu | Como resolve hoje |
+| Opção no menu | Método |
 |---------------|-------------------|
-| Inversão de Histórico | Desfaz o embaralhamento (e os seus giros manuais) na ordem contrária: sempre resolve |
-| IDA* — caminho mais curto | Busca em profundidade iterativa pela menor sequência. Encontra rápido quando o cubo está a poucos giros de resolvido; se passar de 1,5 s, avisa no log e usa a inversão de histórico. A página nunca trava |
+| Inversão de Histórico | Desfaz o embaralhamento e os giros manuais na ordem contrária |
+| IDA* — caminho mais curto | Busca em profundidade iterativa pela menor sequência. Se a busca passar de 1,5 s, usa a inversão de histórico |
 
 O painel mostra o estado (resolvido ou não, adesivos fora do lugar, movimentos), a permutação σ em ciclos e a última rotação (matriz e quaternion).
 
 ## Como funciona
 
-| Parte | Ideia |
+| Parte | Descrição |
 |-------|-------|
-| Estado | 54 adesivos (6·N²); cada movimento é uma permutação calculada da geometria 3D: gira a posição e a normal de cada adesivo da camada 90° em torno do eixo da face. Por isso o fim da animação é idêntico ao estado novo e as cores nunca saltam |
+| Estado | 54 adesivos (6·N²); cada movimento é uma permutação calculada da geometria 3D: gira a posição e a normal de cada adesivo da camada 90° em torno do eixo da face |
 | Rotação | Quaternions, para girar sem acumular erro e sem travar eixos |
 | Desenho | Canvas 2D com o algoritmo do pintor (desenha do fundo para a frente) |
 | Matemática | A permutação de cada movimento é escrita como produto de ciclos |

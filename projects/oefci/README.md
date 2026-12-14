@@ -3,8 +3,8 @@
 Projeto 01 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/oefci/)**
 
 Site do Trabalho de Conclusão de Curso de **Manuela Yasmin Menezes Machado** (UFPA · ICEN · FACFIS), com
-orientação do Prof. Dr. Manoel Januário da Silva Neto. A pergunta da pesquisa: **sem a matemática, a compreensão
-da Física melhora?** O site apresenta o problema, a metodologia, os resultados por série e os materiais da pesquisa.
+orientação do Prof. Dr. Manoel Januário da Silva Neto. A pesquisa investiga se a
+retirada da modelagem matemática melhora a compreensão da Física. O site apresenta o problema, a metodologia, os resultados por série e os materiais da pesquisa.
 
 ---
 
@@ -38,7 +38,7 @@ oefci/
 
 | Recurso | Como funciona |
 |---------|---------------|
-| Visual | Sistema de design do portfólio (`../../css/system.css`), com a paleta do LinkTree |
+| Visual | Sistema de design do portfólio (`../../css/system.css`) |
 | Menu | Barra fixa com a seção atual destacada; no celular vira menu suspenso |
 | Barra de progresso | Mostra quanto da página já foi lida |
 | Contadores animados | Os números sobem até o valor quando a seção aparece |
@@ -54,7 +54,7 @@ oefci/
 | Slides | `files/TCC-slides.pdf` | O botão mostra "Em breve" |
 | Fluxograma | `fluxograma.html` | A aba Fluxograma some e a aba Organização abre no lugar |
 
-Basta colocar o arquivo e publicar: a página detecta sozinha, sem mudar código.
+A página detecta os arquivos automaticamente.
 
 ## Rodar
 
