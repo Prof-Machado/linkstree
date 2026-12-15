@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<!-- ============================================================ -->
+<!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
+<!-- D20 — Laboratório de dados poliédricos                        -->
+<!-- Pergunta: os dados são justos? Invariante: teste χ²           -->
+<!-- ============================================================ -->
+<head>
+
+    <!-- ===================================================== -->
+    <!-- META E CONFIGURAÇÕES BÁSICAS                          -->
+    <!-- ===================================================== -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="Dados poliédricos com física de corpo rígido e teste qui-quadrado de aderência.">
+    <title>D20 · Dados poliédricos</title>
+
+    <!-- ===================================================== -->
+    <!-- CSS EXTERNO                                           -->
+    <!-- ===================================================== -->
+    <meta name="theme-color" content="#0f1a24">
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
+    <link rel="stylesheet" href="../../css/system.css">
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body class="ds-body lab">
+
+    <div class="ds-backdrop" aria-hidden="true"></div>
+
+    <div class="lab-app">
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 01: BARRA                                -->
+        <!-- ============================================= -->
+        <header class="lab-bar">
+            <a class="lab-back" href="../../#projects">Portfólio</a>
+            <span class="lab-title">D20</span>
+            <span class="lab-sub">Dados poliédricos</span>
+            <span class="lab-tag">χ²</span>
+            <span class="lab-spacer"></span>
+            <button class="lab-btn" id="btn-clear" type="button">Limpar</button>
+            <button class="lab-btn" id="btn-sim" type="button">Simular</button>
+            <button class="lab-btn is-primary" id="btn-roll" type="button">Rolar</button>
+        </header>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 02: PALCO (bandeja 3D)                   -->
+        <!-- ============================================= -->
+        <main class="lab-stage" id="stage">
+            <canvas id="cv" role="img" aria-label="Bandeja de dados"></canvas>
+            <p class="lab-hint" id="hint">Arraste para arremessar</p>
+            <p class="d20-stotal" id="stotal" aria-hidden="true"></p>
+        </main>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 03: PAINEL                               -->
+        <!-- ============================================= -->
+        <aside class="lab-panel" aria-label="Controles">
+
+            <!-- TÓPICO 03.1: Dados e notação -->
+            <section class="lab-card">
+                <h2>Dados</h2>
+                <div class="lab-chips d20-types">
+                    <button class="lab-chip" type="button" data-sides="4">d4<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="6">d6<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="8">d8<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="10">d10<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="12">d12<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="20">d20<span class="d20-count"></span></button>
+                    <button class="lab-chip" type="button" data-sides="100">d100<span class="d20-count"></span></button>
+                </div>
+                <form class="d20-form" id="nform" autocomplete="off">
+                    <label class="ds-sr-only" for="notation">Notação</label>
+                    <input class="ds-field" id="notation" inputmode="text" spellcheck="false"
+                           placeholder="2d20+3 · 4d6kh3 · d20adv" aria-describedby="nerr">
+                    <button class="lab-btn" type="submit">Usar</button>
+                </form>
+                <p class="d20-err" id="nerr" role="alert"></p>
+            </section>
+
+            <!-- TÓPICO 03.2: Resultado -->
+            <section class="lab-card">
+                <h2>Resultado</h2>
+                <div class="ds-stat d20-total">
+                    <p class="ds-stat-value" id="total" aria-live="polite">—</p>
+                    <p class="ds-stat-label" id="total-label">d20</p>
+                </div>
+                <div class="d20-dice" id="detail"></div>
+                <ol class="lab-chips d20-hist" id="hist" aria-label="Últimas rolagens" hidden></ol>
+            </section>
+
+            <!-- TÓPICO 03.3: Distribuição e teste χ² -->
+            <section class="lab-card">
+                <h2>Distribuição</h2>
+                <div class="ds-segmented" role="radiogroup" aria-label="Contagem">
+                    <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="phys">Mesa</button>
+                    <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="rng">Simulação</button>
+                </div>
+                <canvas class="d20-chart" id="chart" role="img" aria-label="Frequência observada e distribuição exata"></canvas>
+                <p class="d20-legend"><span class="is-obs">observado</span><span class="is-exp">exato</span></p>
+                <div class="lab-grid">
+                    <div class="ds-stat"><p class="ds-stat-value" id="chi">—</p><p class="ds-stat-label">χ²</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value" id="df">—</p><p class="ds-stat-label">gl</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value" id="pval">—</p><p class="ds-stat-label">p-valor</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value d20-mean" id="mean">—</p><p class="ds-stat-label">média obs / esp</p></div>
+                </div>
+                <div class="lab-row">
+                    <span class="ds-pill" id="verdict">Sem dados</span>
+                    <output id="nobs">n = 0</output>
+                </div>
+                <div class="lab-row">
+                    <button class="lab-btn" id="btn-sim10k" type="button">Simular 10&#8239;000</button>
+                    <span class="lab-key d20-note">RNG puro · sem física</span>
+                </div>
+            </section>
+
+            <!-- TÓPICO 03.4: Física -->
+            <section class="lab-card">
+                <h2>Física</h2>
+                <div class="lab-chips" role="group" aria-label="Superfície">
+                    <button class="lab-chip is-on" type="button" data-surface="madeira" aria-pressed="true">Madeira</button>
+                    <button class="lab-chip" type="button" data-surface="feltro" aria-pressed="false">Feltro</button>
+                    <button class="lab-chip" type="button" data-surface="vidro" aria-pressed="false">Vidro</button>
+                </div>
+                <div class="lab-row d20-gap">
+                    <span class="lab-key">e · μ</span>
+                    <output id="emu">0,35 · 0,45</output>
+                </div>
+                <div class="lab-row">
+                    <label for="vec">Vetores v</label>
+                    <span class="ds-switch"><input type="checkbox" id="vec"><span></span></span>
+                </div>
+                <div class="lab-row">
+                    <label for="force">Força</label>
+                    <input class="ds-range d20-range" type="range" id="force" min="0.5" max="1.6" step="0.05" value="1">
+                    <output id="force-v">1,00×</output>
+                </div>
+            </section>
+        </aside>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 04: STATUS                               -->
+        <!-- ============================================= -->
+        <footer class="lab-status">
+            <span id="s-dice">1 dado</span><i></i>
+            <span id="s-rolls">0 rolagens</span><i></i>
+            <span id="s-chi">χ² —</span><i></i>
+            <span id="s-fps">—</span>
+            <span class="lab-spacer"></span>
+            <span class="d20-keys"><kbd class="lab-kbd">Espaço</kbd> rola <kbd class="lab-kbd">1–7</kbd> dado <kbd class="lab-kbd">⌫</kbd> remove</span>
+        </footer>
+
+    </div>
+
+    <!-- ===================================================== -->
+    <!-- JAVASCRIPT (módulos, sem bibliotecas)                 -->
+    <!-- ===================================================== -->
+    <script type="module" src="js/app.js"></script>
+
+</body>
+</html>

@@ -449,3 +449,137 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
   .ds-btn, .ds-tile, .ds-segment, .ds-switch span, .ds-switch span::after, .ds-progress > span { transition: none; }
   .ds-spinner { animation-duration: 2.4s; }
 }
+
+
+/* ============================================================ */
+/* CAPÍTULO 12: LABORATÓRIO (shell dos projetos interativos)     */
+/* ============================================================ */
+/*
+ * Grade única: barra 52 px · palco + painel 320 px · status 28 px.
+ * Abaixo de 860 px o painel desce para baixo do palco.
+ */
+
+.lab { height: 100%; margin: 0; overflow: hidden; }
+.lab-app {
+  display: grid;
+  grid-template: 52px 1fr 28px / 1fr 320px;
+  width: 100vw; height: 100vh; height: 100dvh; overflow: hidden;
+}
+
+/* --- 12.1 Barra do laboratório --- */
+.lab-bar {
+  grid-column: 1 / -1; z-index: 10;
+  display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-4);
+  border-bottom: 1px solid var(--sep);
+  background: rgba(15, 26, 36, 0.72);
+  backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.lab-back {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px;
+  border-radius: var(--r-pill); background: var(--fill); color: var(--label);
+  font-size: 13px; font-weight: 500; text-decoration: none;
+}
+.lab-back::before {
+  content: ""; width: 6px; height: 6px; margin-right: 2px;
+  border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.lab-back:hover { background: var(--fill-2); }
+.lab-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.lab-sub   { font-size: 13px; color: var(--label-2); }
+.lab-tag {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
+  background: rgba(131, 168, 186, 0.18); color: var(--steel-2); font-size: 12px; font-weight: 500;
+}
+.lab-spacer { flex: 1; }
+.lab-btn {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
+  background: var(--fill); color: var(--label);
+  font: 500 13px/1 var(--font); white-space: nowrap; cursor: pointer;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.lab-btn:hover { background: var(--fill-2); }
+.lab-btn:active { transform: scale(0.96); }
+.lab-btn.is-primary { background: var(--steel); color: var(--ink-900); font-weight: 600; }
+.lab-btn.is-primary:hover { filter: brightness(1.08); }
+.lab-btn.is-on { background: rgba(131, 168, 186, 0.28); color: #fff; }
+.lab-btn[disabled] { opacity: 0.4; pointer-events: none; }
+
+/* --- 12.2 Palco (canvas ou cena) --- */
+.lab-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.lab-stage > canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.lab-hint {
+  position: absolute; left: 50%; bottom: var(--s-4); transform: translateX(-50%);
+  padding: 6px 12px; border-radius: var(--r-pill); pointer-events: none;
+  background: rgba(15, 26, 36, 0.6); border: 1px solid var(--sep);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  font-size: 12px; color: var(--label-2); white-space: nowrap;
+}
+
+/* --- 12.3 Painel lateral --- */
+.lab-panel {
+  display: flex; flex-direction: column; gap: var(--s-3);
+  padding: var(--s-3); overflow-y: auto; border-left: 1px solid var(--sep);
+  background: rgba(15, 26, 36, 0.6);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
+}
+.lab-card { padding: var(--s-3); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
+.lab-card > h2 {
+  margin: 0 0 var(--s-3); font-size: 11px; line-height: 14px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--label-3);
+}
+.lab-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 32px; font-size: 13px; }
+.lab-row + .lab-row { border-top: 1px solid var(--sep); }
+.lab-row output, .lab-val { font-variant-numeric: tabular-nums; color: var(--label); font-weight: 500; }
+.lab-row label, .lab-key { color: var(--label-2); }
+.lab-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-2); }
+.lab-grid .ds-stat { padding: var(--s-3); }
+.lab-grid .ds-stat-value { font-size: 20px; }
+.lab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lab-chip {
+  appearance: none; min-width: 44px; height: 32px; padding: 0 12px; border-radius: var(--r-sm);
+  border: 1px solid var(--sep); background: var(--fill); color: var(--label);
+  font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: background var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) var(--ease);
+}
+.lab-chip:hover { background: var(--fill-2); }
+.lab-chip:active { transform: scale(0.95); }
+.lab-chip.is-on { background: rgba(131, 168, 186, 0.26); border-color: var(--steel); color: #fff; }
+.lab-select {
+  appearance: none; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--sep); border-radius: var(--r-sm);
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a9c6d4' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--label); font: 500 13px/1 var(--font);
+}
+.lab-select option { background: var(--ink-700); }
+
+/* --- 12.4 Barra de status --- */
+.lab-status {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4);
+  border-top: 1px solid var(--sep); background: rgba(11, 19, 27, 0.85);
+  font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
+}
+.lab-status i { width: 1px; height: 12px; background: var(--sep); }
+.lab-kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 5px; border: 1px solid var(--sep); background: var(--fill);
+  font: 600 10px/1 var(--mono); color: var(--label-2);
+}
+
+/* --- 12.5 Telas estreitas: painel abaixo do palco --- */
+@media (max-width: 860px) {
+  .lab { overflow: auto; height: auto; }
+  .lab-app { grid-template: 52px minmax(56vh, 1fr) auto 28px / 1fr; height: auto; min-height: 100dvh; overflow: visible; }
+  .lab-panel { border-left: 0; border-top: 1px solid var(--sep); overflow: visible; }
+  .lab-sub, .lab-tag { display: none; }
+  .lab-bar { overflow-x: auto; scrollbar-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-btn, .lab-chip { transition: none; }
+}
+
+/* --- 12.6 Toque: alvos de 44 px --- */
+@media (pointer: coarse) {
+  .lab-back, .lab-btn { min-height: 44px; }
+  .lab-chip, .lab-select { min-height: 40px; }
+}

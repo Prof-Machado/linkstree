@@ -14,6 +14,7 @@
     
     <!-- TÍTULO DA PÁGINA -->
     <title>MACHADO, M. Y. M.</title>
+    <meta name="description" content="Links, contact and virtual labs in physics, chemistry and mathematics.">
 
     <!-- ===================================================== -->
     <!-- FAVICON E ÍCONES                                      -->
@@ -27,7 +28,7 @@
     <!-- ===================================================== -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0A0F23">
+    <meta name="theme-color" content="#0f1a24">
     <link rel="manifest" href="manifest.json">
 
     <!-- ===================================================== -->
@@ -53,8 +54,8 @@
     <!-- ===================================================== -->
     <!-- CSS PRINCIPAL                                         -->
     <!-- ===================================================== -->
-    <link rel="stylesheet" href="css/system.css">
-    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/system.css?v=5">
+    <link rel="stylesheet" href="css/styles.css?v=5">
 
 </head>
 
@@ -162,7 +163,14 @@
 
             </div>
 
-            <br>
+            <!-- ============================================= -->
+            <!-- SEÇÃO: ATALHO PARA OS PROJETOS                    -->
+            <!-- ============================================= -->
+            <button class="lt-labs" id="btn-labs" type="button">
+                <span class="lt-labs-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                Projects
+                <span class="lt-labs-count">6</span>
+            </button>
 
             <!-- ============================================= -->
             <!-- SEÇÃO: FORMULÁRIO DE CONTATO                     -->
@@ -300,42 +308,52 @@
             <footer class="pf-bottom">
 
                 <!-- Lista de Cards: cada card abre um projeto em projects/ -->
+                <!-- Regra: o OEFCI é sempre o último card -->
                 <div class="pf-cards" id="pf-cards">
 
-                    <!-- Item/Card 1 -->
-                    <a class="pf-card pf-card--small" href="projects/oefci/">
-                        <strong>OEFCI</strong>
-                        <span>Physics teaching research</span>
-                        <em class="pf-card-tag">Research · HTML/CSS/JS</em>
+                    <a class="pf-card" href="projects/orbitas/" data-preview="orbitas">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
+                        <strong>ÓRBITAS</strong>
+                        <span>N-body gravity</span>
+                        <em class="pf-card-tag">Verlet · Kepler</em>
                     </a>
-
-                    <!-- Item/Card 2 -->
-                    <a class="pf-card pf-card--small" href="projects/iss/">
+                    <a class="pf-card" href="projects/elementos/" data-preview="elementos">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
+                        <strong>ELEMENTOS</strong>
+                        <span>3D periodic table</span>
+                        <em class="pf-card-tag">CSS 3D · IUPAC</em>
+                    </a>
+                    <a class="pf-card" href="projects/d20/" data-preview="d20">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
+                        <strong>D20</strong>
+                        <span>Polyhedral dice</span>
+                        <em class="pf-card-tag">Rigid body · χ²</em>
+                    </a>
+                    <a class="pf-card" href="projects/iss/" data-preview="iss">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>ISS</strong>
-                        <span>Live 3D ISS tracker</span>
-                        <em class="pf-card-tag">Three.js · Orbital mechanics</em>
+                        <span>Live ISS tracker</span>
+                        <em class="pf-card-tag">Three.js · Orbits</em>
                     </a>
-
-                    <!-- Item/Card 3 -->
-                    <a class="pf-card pf-card--small" href="projects/kubrik/">
+                    <a class="pf-card" href="projects/kubrik/" data-preview="kubrik">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>KUBRIK</strong>
                         <span>N×N cube solver</span>
                         <em class="pf-card-tag">Canvas · Group theory</em>
                     </a>
-
-                    <!-- Item/Card 4 -->
-                    <div class="pf-card pf-card--small pf-card--soon" aria-disabled="true">
-                        <strong>D20</strong>
-                        <span>Coming soon</span>
-                        <em class="pf-card-tag">Next</em>
-                    </div>
+                    <a class="pf-card" href="projects/oefci/" data-preview="oefci">
+                        <canvas class="pf-card-art" aria-hidden="true"></canvas>
+                        <strong>OEFCI</strong>
+                        <span>Physics teaching research</span>
+                        <em class="pf-card-tag">Research · Teaching</em>
+                    </a>
 
                 </div>
 
                 <!-- Controle do Slider -->
                 <div class="pf-slider-ctrl">
                     <span id="pf-slide-current">01</span>
-                    <span id="pf-slide-total">04</span>
+                    <span id="pf-slide-total">06</span>
                     <button class="pf-circle" id="pf-prev" type="button" aria-label="Previous project">‹</button>
                     <button class="pf-circle" id="pf-next" type="button" aria-label="Next project">›</button>
                 </div>
@@ -351,17 +369,17 @@
     <!-- ===================================================== -->
 
     <!-- Script: Formulário de Contato -->
-    <script src="js/logo.js"></script>
-    <script src="js/form.js"></script>
+    <script src="js/logo.js?v=5"></script>
+    <script src="js/form.js?v=5"></script>
 
     <!-- Script: Animação da Entidade Flutuante -->
-    <script src="js/entity.js"></script>
+    <script src="js/entity.js?v=5"></script>
 
     <!-- Script: Transição entre Modos -->
-    <script src="js/transition.js"></script>
+    <script src="js/transition.js?v=5"></script>
 
     <!-- Script: Slider de projetos do Portfolio -->
-    <script src="js/portfolio.js"></script>
+    <script src="js/portfolio.js?v=5"></script>
 
     <!-- Service Worker - PWA -->
     <script>

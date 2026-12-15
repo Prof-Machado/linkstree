@@ -1,6 +1,6 @@
 # OEFCI — Influência da Modelagem Matemática no Aprendizado de Física
 
-Projeto 01 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/oefci/)**
+Projeto 06 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/oefci/)**
 
 Site do Trabalho de Conclusão de Curso de **Manuela Yasmin Menezes Machado** (UFPA · ICEN · FACFIS), com
 orientação do Prof. Dr. Manoel Januário da Silva Neto. A pesquisa investiga se a

@@ -1,0 +1,117 @@
+/* ============================================================ */
+/* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
+/* style.css — ÓRBITAS: só o que o shell lab-* não cobre         */
+/* Cores e raios vêm dos tokens de system.css                    */
+/* ============================================================ */
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: PALCO                                            */
+/* ============================================================ */
+
+.lab-stage > canvas { cursor: grab; }
+.lab-stage > canvas:active { cursor: grabbing; }
+.lab-stage.is-lancar > canvas { cursor: crosshair; }
+
+/* Dica: some sozinha depois de lida, volta quando o modo muda */
+.lab-hint { transition: opacity 0.6s var(--ease); }
+.lab-hint.is-oculta { opacity: 0; }
+
+/* Seletor de massa do estilingue, flutuando no topo do palco */
+.orb-massas {
+  position: absolute; top: var(--s-3); left: 50%; transform: translateX(-50%);
+  gap: 6px; padding: 6px; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none;
+  animation: orb-surge var(--t-med) var(--ease-out);
+}
+.orb-massas[hidden] { display: none; }
+/* Tela estreita: a barra rola de lado; as bordas esmaecem para indicar que há mais */
+@media (max-width: 520px) {
+  .orb-massas { -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+                mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+                padding-inline: 14px; scroll-padding-inline: 14px; }
+}
+.orb-massas .lab-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-pill); white-space: nowrap; }
+.orb-massas .lab-chip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+@keyframes orb-surge { from { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* Botão principal ligado: anel de aço em volta */
+.lab-btn.is-primary[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink-800), 0 0 0 4px rgba(131, 168, 186, 0.7); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: PAINEL                                           */
+/* ============================================================ */
+
+.lab-row[hidden], .ds-pill[hidden] { display: none; }
+.orb-linha { display: flex; gap: var(--s-2); }
+.orb-linha .lab-select { flex: 1; min-width: 0; }
+
+.lab-card .ds-range { display: block; margin: 2px 0 4px; }
+.lab-grid .ds-stat-value { font-size: 17px; white-space: nowrap; }
+
+.orb-par { display: inline-flex; align-items: center; gap: var(--s-2); }
+.orb-deriva output { font-variant-numeric: tabular-nums; font-weight: 500; }
+
+/* Sparkline da deriva de energia */
+.orb-spark { display: block; width: 100%; height: 48px; margin: 4px 0 2px; border-radius: var(--r-xs); background: var(--bg-2); }
+
+/* 3ª lei de Kepler por corpo */
+.orb-kepler:empty { display: none; }
+.orb-kepler { margin-top: var(--s-2); }
+.orb-kepler .lab-row { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--s-2); min-height: 26px; font-size: 12px; }
+.orb-kepler .lab-row > :not(:first-child) { text-align: right; white-space: nowrap; }
+.orb-kepler .orb-cab { color: var(--label-3); font-size: 11px; }
+.orb-kepler .orb-nome { display: inline-flex; align-items: center; gap: 6px; color: var(--label-2); }
+
+/* Card do corpo */
+.orb-vazio { margin: 0; font-size: 13px; color: var(--label-3); }
+.orb-corpo-tit { display: flex; align-items: center; gap: var(--s-2); margin-bottom: 4px; font-size: 15px; }
+.orb-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06); }
+#corpoInfo:not([hidden]) { animation: orb-entra var(--t-med) var(--ease-out); }
+@keyframes orb-entra { from { opacity: 0; transform: translateY(4px); } }
+
+/* Linhas com alternador */
+.orb-chave { min-height: 40px; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: STATUS                                           */
+/* ============================================================ */
+
+.orb-teclas { display: inline-flex; align-items: center; gap: 4px; color: var(--label-3); }
+.orb-teclas .lab-kbd + .lab-kbd { margin-left: -1px; }
+.orb-ajuda {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--sep); background: var(--fill);
+  font: 600 10px/1 var(--mono); color: var(--label-2); cursor: pointer;
+}
+.orb-ajuda:hover, .orb-ajuda:focus-visible { color: var(--label); }
+
+/* Popover com a lista completa de atalhos */
+.orb-atalhos { margin: auto; padding: var(--s-3) var(--s-4); color: var(--label); max-width: min(340px, calc(100vw - 32px)); }
+.orb-atalhos::backdrop { background: rgba(0, 0, 0, 0.25); }
+.orb-atalhos-tit { margin: 0 0 var(--s-2); font-size: 13px; font-weight: 600; }
+.orb-atalhos dl { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--s-3); margin: 0; font-size: 12px; align-items: center; }
+.orb-atalhos dt { display: inline-flex; gap: 2px; }
+.orb-atalhos dd { margin: 0; color: var(--label-2); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: TELAS ESTREITAS E TOQUE                          */
+/* ============================================================ */
+
+@media (max-width: 1100px) { .orb-teclas { display: none; } }
+@media (max-width: 520px) { #bPasso, #bLimpar { display: none; } }
+@media (max-width: 860px) {
+  .lab-app { grid-template-rows: 52px 62vh auto 28px; }
+  .lab-bar .lab-btn { flex: none; }
+  .lab-stage > canvas { touch-action: none; }
+}
+@media (pointer: coarse) {
+  .lab-btn, .lab-chip, .lab-select { min-height: 44px; }
+  .ds-segment { height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-massas, #corpoInfo:not([hidden]) { animation: none; }
+  .lab-hint { transition: none; }
+}

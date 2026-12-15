@@ -1,8 +1,8 @@
 /* ============================================================ */
 /* TÍTULO PRINCIPAL DO ARQUIVO JAVASCRIPT                        */
-/* portfolio.js — Slider de projetos do Modo 2 (Portfolio)       */
-/* Setas ‹ › e teclado destacam um card por vez e atualizam o    */
-/* contador 01 / 04                                              */
+/* portfolio.js — Vitrine de projetos do Modo 2 (Portfolio)      */
+/* Setas ‹ › e teclado destacam um card por vez; cada card tem   */
+/* uma miniatura viva desenhada em canvas, só a paleta da marca  */
 /* ============================================================ */
 
 'use strict';
@@ -17,8 +17,11 @@ const pfPrev       = document.getElementById('pf-prev');
 const pfNext       = document.getElementById('pf-next');
 const pfCurrentEl  = document.getElementById('pf-slide-current');
 const pfTotalEl    = document.getElementById('pf-slide-total');
+const pfMode       = document.getElementById('mode-portfolio');
 
 let pfIndex = 0;
+
+const pfVisible = () => pfMode && pfMode.classList.contains('mode-active');
 
 
 /* ============================================================ */
@@ -34,7 +37,7 @@ function selectCard(i, scroll = true) {
   pfCardList.forEach((card, k) => card.classList.toggle('is-current', k === pfIndex));
   pfCurrentEl.textContent = pad2(pfIndex + 1);
 
-  /* Em telas estreitas os cards rolam na horizontal: traz o atual ao centro */
+  /* A faixa rola na horizontal: traz o atual ao centro */
   if (scroll) {
     pfCardList[pfIndex].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
@@ -51,16 +54,274 @@ if (pfCardList.length) {
   pfPrev.addEventListener('click', () => selectCard(pfIndex - 1));
   pfNext.addEventListener('click', () => selectCard(pfIndex + 1));
 
-  /* Setas do teclado só funcionam com o Modo Portfolio visível */
+  /* Setas escolhem; Enter abre. Só com o Modo Portfolio visível */
   document.addEventListener('keydown', (e) => {
-    const portfolio = document.getElementById('mode-portfolio');
-    if (!portfolio || !portfolio.classList.contains('mode-active')) return;
+    if (!pfVisible() || e.target.closest('input, textarea')) return;
     if (e.key === 'ArrowRight') selectCard(pfIndex + 1);
     if (e.key === 'ArrowLeft')  selectCard(pfIndex - 1);
+    if (e.key === 'Enter' && !e.target.closest('a, button')) pfCardList[pfIndex].click();
   });
 
-  /* Passar o mouse sobre um card também atualiza o contador */
-  pfCardList.forEach((card, k) => card.addEventListener('mouseenter', () => selectCard(k, false)));
+  /* Passar o mouse ou focar um card também atualiza o contador */
+  pfCardList.forEach((card, k) => {
+    card.addEventListener('mouseenter', () => selectCard(k, false));
+    card.addEventListener('focus',      () => selectCard(k, false));
+  });
 
   selectCard(0, false);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: MINIATURAS VIVAS                                 */
+/* ============================================================ */
+/*
+ * Cada função desenha um quadro no tempo t (segundos) numa área
+ * w × h já em pixels CSS. Só as cores da marca: aço, ardósia e
+ * branco com transparência.
+ */
+
+const STEEL  = (a) => `rgba(131, 168, 186, ${a})`;
+const STEEL2 = (a) => `rgba(169, 198, 212, ${a})`;
+const WHITE  = (a) => `rgba(255, 255, 255, ${a})`;
+const TAU    = Math.PI * 2;
+
+/* --- 04.1 Projeção 3D mínima (giro em y, inclinação em x) --- */
+function project(p, yaw, pitch, cx, cy, s) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const x1 = p[0] * cyw + p[2] * syw;
+  const z1 = -p[0] * syw + p[2] * cyw;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const y2 = p[1] * cp - z1 * sp;
+  const z2 = p[1] * sp + z1 * cp;
+  const k  = 3.2 / (3.2 + z2);                      /* perspectiva suave */
+  return [cx + x1 * s * k, cy - y2 * s * k, z2];
+}
+
+/* --- 04.2 Icosaedro (para o D20) --- */
+const ICO = (() => {
+  const g = (1 + Math.sqrt(5)) / 2, n = Math.hypot(1, g);
+  const v = [
+    [-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0],
+    [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g],
+    [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1],
+  ].map(p => p.map(c => c / n));
+  const f = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+  ];
+  return { v, f };
+})();
+
+/* --- 04.3 Forma da tabela periódica: [grupo, período] --- */
+const PT_CELLS = (() => {
+  const cells = [];
+  const rows = [[1, 18], [1, 2, 13, 14, 15, 16, 17, 18], [1, 2, 13, 14, 15, 16, 17, 18]];
+  rows.forEach((gs, r) => gs.forEach(g => cells.push([g, r + 1])));
+  for (let p = 4; p <= 7; p++) for (let g = 1; g <= 18; g++) cells.push([g, p]);
+  return cells;
+})();
+
+const PREVIEWS = {
+
+  /* ÓRBITAS: Sol com brilho, três órbitas elípticas e rastros */
+  orbitas(ctx, w, h, t) {
+    const cx = w / 2, cy = h / 2, tilt = 0.42;
+    const sun = ctx.createRadialGradient(cx, cy, 0, cx, cy, 26);
+    sun.addColorStop(0, WHITE(0.95)); sun.addColorStop(0.25, STEEL2(0.7)); sun.addColorStop(1, STEEL(0));
+    ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(cx, cy, 26, 0, TAU); ctx.fill();
+
+    [[30, 0.1, 1.6, 2.2], [52, 0.2, 0.9, 3], [78, 0.08, 0.5, 3.6]].forEach(([a, e, n, r], k) => {
+      const b = a * Math.sqrt(1 - e * e), c = a * e;
+      ctx.strokeStyle = STEEL(0.22); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx - c, cy, a, b * tilt, 0, 0, TAU); ctx.stroke();
+      /* anomalia média → excêntrica (2 iterações bastam numa miniatura) */
+      const M = t * n + k * 2.1;
+      let E = M; E = M + e * Math.sin(E); E = M + e * Math.sin(E);
+      for (let j = 14; j >= 0; j--) {                        /* rastro */
+        const Ej = E - j * 0.05;
+        ctx.fillStyle = STEEL2(0.5 * (1 - j / 14));
+        ctx.beginPath(); ctx.arc(cx - c + a * Math.cos(Ej), cy + b * tilt * Math.sin(Ej), r * (1 - j / 20), 0, TAU); ctx.fill();
+      }
+    });
+  },
+
+  /* ELEMENTOS: a forma da tabela em relevo, com uma onda periódica */
+  elementos(ctx, w, h, t) {
+    const yaw = -0.5 + Math.sin(t * 0.4) * 0.25, pitch = 0.62;
+    const pts = PT_CELLS.map(([g, p], i) => {
+      const x = (g - 9.5) / 9.5, z = (p - 4) / 4.2;
+      const hgt = 0.08 + 0.32 * (0.5 + 0.5 * Math.sin(i * 0.37 + t * 1.6)) * (g / 18);
+      const base = project([x, 0, z], yaw, pitch, w / 2, h * 0.62, w * 0.42);
+      const top  = project([x, hgt, z], yaw, pitch, w / 2, h * 0.62, w * 0.42);
+      return { base, top, hgt, z: base[2] };
+    }).sort((a, b) => b.z - a.z);
+    ctx.lineCap = 'round';
+    pts.forEach(({ base, top, hgt }) => {
+      ctx.strokeStyle = STEEL2(0.25 + hgt * 1.6); ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+      ctx.fillStyle = WHITE(0.35 + hgt * 1.4);
+      ctx.beginPath(); ctx.arc(top[0], top[1], 1.6, 0, TAU); ctx.fill();
+    });
+  },
+
+  /* D20: icosaedro girando com sombreamento plano */
+  d20(ctx, w, h, t) {
+    const yaw = t * 0.7, pitch = 0.5 + Math.sin(t * 0.5) * 0.25;
+    const s = Math.min(w, h) * 0.36, bob = Math.sin(t * 1.8) * 3;
+    const P = ICO.v.map(v => project(v, yaw, pitch, w / 2, h / 2 + bob - 4, s));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath(); ctx.ellipse(w / 2, h / 2 + s + 8, s * 0.8 - bob, 5, 0, 0, TAU); ctx.fill();
+    const faces = ICO.f.map(f => {
+      const [a, b, c] = f.map(i => P[i]);
+      const cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      return { a, b, c, cross, z: (a[2] + b[2] + c[2]) / 3 };
+    }).filter(f => f.cross < 0).sort((p, q) => q.z - p.z);
+    faces.forEach(({ a, b, c, z }) => {
+      const light = 0.35 + 0.5 * (1 - (z + 1) / 2);
+      ctx.fillStyle = `rgba(${Math.round(70 + 110 * light)}, ${Math.round(95 + 110 * light)}, ${Math.round(110 + 105 * light)}, 0.92)`;
+      ctx.strokeStyle = WHITE(0.35); ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    });
+    const front = faces[faces.length - 1];
+    if (front) {
+      ctx.fillStyle = 'rgba(15, 26, 36, 0.85)'; ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('20', (front.a[0] + front.b[0] + front.c[0]) / 3, (front.a[1] + front.b[1] + front.c[1]) / 3);
+    }
+  },
+
+  /* ISS: Terra em grade, órbita inclinada de 51,6° e a estação */
+  iss(ctx, w, h, t) {
+    const cx = w / 2, cy = h / 2, R = h * 0.34, yaw = t * 0.25;
+    const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R);
+    g.addColorStop(0, 'rgba(60, 90, 110, 0.9)'); g.addColorStop(1, 'rgba(15, 26, 36, 0.95)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+    ctx.strokeStyle = STEEL(0.18); ctx.lineWidth = 0.8;
+    for (let k = 0; k < 6; k++) {                            /* meridianos */
+      const a = yaw + k * Math.PI / 6;
+      ctx.beginPath(); ctx.ellipse(cx, cy, Math.abs(Math.cos(a)) * R, R, 0, 0, TAU); ctx.stroke();
+    }
+    for (let k = -2; k <= 2; k++) {                          /* paralelos */
+      const y = cy + k * R / 3, rr = Math.sqrt(R * R - (k * R / 3) ** 2);
+      ctx.beginPath(); ctx.ellipse(cx, y, rr, rr * 0.18, 0, 0, TAU); ctx.stroke();
+    }
+    const inc = 51.6 * Math.PI / 180, ro = R * 1.32;
+    const orbit = (u) => {
+      const x = Math.cos(u), y = Math.sin(u) * Math.sin(inc), z = Math.sin(u) * Math.cos(inc);
+      return project([x, y, z], 0.6, 0.35, cx, cy, ro);
+    };
+    for (let k = 0; k < 64; k++) {
+      const p = orbit(k / 64 * TAU), q = orbit((k + 1) / 64 * TAU);
+      const behind = p[2] > 0 && Math.hypot(p[0] - cx, p[1] - cy) < R;
+      ctx.strokeStyle = STEEL2(behind ? 0.08 : 0.45);
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+    }
+    const s = orbit(t * 0.9);
+    const hidden = s[2] > 0 && Math.hypot(s[0] - cx, s[1] - cy) < R;
+    if (!hidden) {
+      ctx.fillStyle = WHITE(0.95); ctx.beginPath(); ctx.arc(s[0], s[1], 2.6, 0, TAU); ctx.fill();
+      ctx.strokeStyle = STEEL2(0.5); ctx.beginPath(); ctx.arc(s[0], s[1], 6 + 2 * Math.sin(t * 4), 0, TAU); ctx.stroke();
+    }
+  },
+
+  /* KUBRIK: cubo 3×3 com a camada de cima girando de tempos em tempos */
+  kubrik(ctx, w, h, t) {
+    const yaw = 0.7 + t * 0.15, pitch = 0.55, s = Math.min(w, h) * 0.3, k = 1 / 1.6;   /* k: cubo cabe na esfera unitária */
+    const cycle = t % 3, turn = cycle < 1 ? (1 - Math.cos(cycle * Math.PI)) / 2 * Math.PI / 2 : 0;
+    const quads = [];
+    const shade = [0.95, 0.7, 0.55, 0.8, 0.62, 0.5];         /* +x −x +y −y +z −z */
+    const o = project([0, 0, 0], yaw, pitch, 0, 0, 1)[2];
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      const ang = y === 1 ? turn : 0, ca = Math.cos(ang), sa = Math.sin(ang);
+      const rot = ([px, py, pz]) => [px * ca + pz * sa, py, -px * sa + pz * ca];
+      [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach((n, fi) => {
+        if ((n[0] && n[0] !== x) || (n[1] && n[1] !== y) || (n[2] && n[2] !== z)) return;
+        const u = n[0] ? [0, 1, 0] : [1, 0, 0], v = n[2] ? [0, 1, 0] : [0, 0, 1];
+        const c = [x + n[0] * 0.5, y + n[1] * 0.5, z + n[2] * 0.5];
+        const corner = (a, b) => rot([c[0] + (u[0] * a + v[0] * b) * 0.44, c[1] + (u[1] * a + v[1] * b) * 0.44, c[2] + (u[2] * a + v[2] * b) * 0.44]);
+        const pts = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)].map(p => project(p.map(q => q * k), yaw, pitch, w / 2, h / 2, s));
+        if (project(rot(n), yaw, pitch, 0, 0, 1)[2] - o > 0.02) return;   /* face de costas */
+        quads.push({ pts, z: pts.reduce((m, p) => m + p[2], 0) / 4, l: shade[fi] });
+      });
+    }
+    quads.sort((a, b) => b.z - a.z).forEach(({ pts, l }) => {
+      ctx.fillStyle = `rgba(${Math.round(90 + 140 * l)}, ${Math.round(115 + 120 * l)}, ${Math.round(130 + 110 * l)}, 0.95)`;
+      ctx.strokeStyle = 'rgba(11, 19, 27, 0.9)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    });
+  },
+
+  /* OEFCI: barras crescendo e a linha de tendência */
+  oefci(ctx, w, h, t) {
+    const n = 7, pad = 18, bw = (w - pad * 2) / n, base = h - 18;
+    const grow = Math.min(1, (t % 6) / 1.6), ease = 1 - (1 - grow) ** 3;
+    ctx.strokeStyle = WHITE(0.12); ctx.lineWidth = 1;
+    for (let k = 1; k <= 3; k++) { const y = base - k * (h - 40) / 3; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke(); }
+    const vals = [0.32, 0.41, 0.38, 0.55, 0.61, 0.7, 0.82];
+    const tops = vals.map((v, i) => {
+      const x = pad + i * bw + bw * 0.2, hh = v * (h - 40) * ease;
+      ctx.fillStyle = STEEL(0.25 + v * 0.6);
+      ctx.beginPath(); ctx.roundRect(x, base - hh, bw * 0.6, hh, 3); ctx.fill();
+      return [x + bw * 0.3, base - hh];
+    });
+    ctx.strokeStyle = WHITE(0.8); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(tops[0][0], tops[0][1]); ctx.lineTo(tops[n - 1][0], tops[n - 1][1]); ctx.stroke();
+    ctx.setLineDash([]);
+  },
+};
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: LAÇO DE DESENHO                                  */
+/* ============================================================ */
+/*
+ * Um único requestAnimationFrame para todas as miniaturas.
+ * Para quando o Portfolio não está visível ou a aba está oculta;
+ * com movimento reduzido, desenha só um quadro parado.
+ */
+
+const pfArts = pfCardList.map(card => ({
+  canvas: card.querySelector('.pf-card-art'),
+  draw:   PREVIEWS[card.dataset.preview],
+})).filter(a => a.canvas && a.draw);
+
+const pfReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+let pfRaf = 0;
+
+function drawArts(t) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  pfArts.forEach(({ canvas, draw }) => {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width) return;
+    const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    draw(ctx, r.width, r.height, t);
+  });
+}
+
+function loop(now) {
+  drawArts(now / 1000);
+  pfRaf = requestAnimationFrame(loop);
+}
+
+function syncLoop() {
+  const run = pfVisible() && !document.hidden && !pfReduce.matches;
+  if (run && !pfRaf) pfRaf = requestAnimationFrame(loop);
+  if (!run && pfRaf) { cancelAnimationFrame(pfRaf); pfRaf = 0; }
+  if (!run && pfVisible()) drawArts(2.4);                    /* quadro parado */
+}
+
+if (pfArts.length && pfMode) {
+  new MutationObserver(syncLoop).observe(pfMode, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', syncLoop);
+  pfReduce.addEventListener('change', syncLoop);
+  syncLoop();
 }

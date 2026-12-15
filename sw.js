@@ -4,7 +4,7 @@
 /* página principal (o site continua abrindo sem internet)       */
 /* ============================================================ */
 
-const CACHE = 'machado-v4';
+const CACHE = 'machado-v5';
 const CORE  = [
   './', 'index.html', 'css/system.css', 'css/styles.css',
   'js/logo.js', 'js/form.js', 'js/entity.js', 'js/transition.js', 'js/portfolio.js',
@@ -36,6 +36,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });

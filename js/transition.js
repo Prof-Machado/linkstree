@@ -57,7 +57,7 @@ function sharedPairs() {
 }
 
 /* Elementos que não têm par: saem ou entram sozinhos */
-const LT_SOLO = () => [$('.lt-profile-img'), $('.lt-divider'), $('.lt-contact'), ...$$('#mode-linktree br')];
+const LT_SOLO = () => [$('.lt-profile-img'), $('.lt-divider'), $('.lt-labs'), $('.lt-contact'), ...$$('#mode-linktree br')];
 const PF_SOLO = () => [
   $('.pf-user'), $('.pf-subtitle'), $('.pf-button'), $('.pf-mini'),
   ...$$('.pf-card'), $('.pf-slider-ctrl'),
@@ -312,6 +312,7 @@ function goToLinktree() {
   if (isTransitioning || currentMode === 'linktree') return;
   isTransitioning = true;
   currentMode     = 'linktree';
+  if (location.hash === '#projects') history.replaceState(null, '', location.pathname + location.search);
 
   const finish = () => {
     isTransitioning = false;
@@ -337,6 +338,11 @@ if (btnToLinktree) {
   btnToLinktree.addEventListener('click', goToLinktree);
 }
 
+/* Atalho "Projects" do cartão: mesmo caminho do balão da entidade */
+const btnLabs = document.getElementById('btn-labs');
+if (btnLabs) btnLabs.addEventListener('click', goToPortfolio);
+
+
 /* Tecla Esc no Portfolio volta para o LinkTree */
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && currentMode === 'portfolio') goToLinktree();
@@ -347,8 +353,16 @@ document.addEventListener('keydown', (e) => {
 /* CAPÍTULO 10: INICIALIZAÇÃO                                    */
 /* ============================================================ */
 
-showMode(modeLinktree, 'flex');
-hideMode(modePortfolio);
+/* index.html#projects (voltar de um projeto) abre direto no Portfolio, sem animação */
+if (location.hash === '#projects') {
+  currentMode = 'portfolio';
+  showMode(modePortfolio, 'block');
+  hideMode(modeLinktree);
+  if (window.entityModule) window.entityModule.hide();
+} else {
+  showMode(modeLinktree, 'flex');
+  hideMode(modePortfolio);
+}
 
 /* Depois da abertura do cartão (≈ 4 s), o CSS deixa o JS no controle */
 setTimeout(freezeIntro, 4200);

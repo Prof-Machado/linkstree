@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<!-- ============================================================ -->
+<!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
+<!-- ÓRBITAS — Gravitação de N corpos                              -->
+<!-- O que mantém um sistema em órbita?                            -->
+<!-- ============================================================ -->
+<head>
+
+    <!-- ===================================================== -->
+    <!-- META E CONFIGURAÇÕES BÁSICAS                          -->
+    <!-- ===================================================== -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>ÓRBITAS — Gravitação de N corpos</title>
+    <meta name="description" content="Simulador de N corpos: Sistema Solar, Terra–Lua, binárias, figura-8, troianos e TRAPPIST-1, com energia e momento angular conservados.">
+    <meta name="theme-color" content="#0f1a24">
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
+
+    <!-- ===================================================== -->
+    <!-- CSS: sistema visual + ajustes do projeto              -->
+    <!-- ===================================================== -->
+    <link rel="stylesheet" href="../../css/system.css">
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body class="ds-body lab">
+
+    <div class="ds-backdrop" aria-hidden="true"></div>
+
+    <div class="lab-app">
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 01: BARRA                            -->
+        <!-- ============================================= -->
+        <header class="lab-bar">
+            <a class="lab-back" href="../../#projects">Portfólio</a>
+            <span class="lab-title">ÓRBITAS</span>
+            <span class="lab-sub">Gravitação de N corpos</span>
+            <span class="lab-tag" id="tagRef">Verlet · CM</span>
+            <span class="lab-spacer"></span>
+            <button class="lab-btn" id="bPausar" type="button" aria-keyshortcuts="Space">Pausar</button>
+            <button class="lab-btn" id="bPasso" type="button">Passo</button>
+            <button class="lab-btn" id="bLimpar" type="button" aria-keyshortcuts="T">Limpar rastros</button>
+            <button class="lab-btn is-primary" id="bLancar" type="button" aria-pressed="false">Lançar corpo</button>
+        </header>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 02: PALCO                            -->
+        <!-- ============================================= -->
+        <main class="lab-stage" id="palco">
+            <canvas id="tela" role="img" aria-label="Simulação gravitacional em 3D"></canvas>
+
+            <!-- ITEM: massa do corpo lançado (só no modo lançar) -->
+            <div class="orb-massas ds-glassbar" id="massas" role="radiogroup" aria-label="Massa do corpo lançado" hidden></div>
+
+            <p class="lab-hint" id="dica" aria-live="polite">Arraste para girar · role para zoom · clique num corpo</p>
+        </main>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 03: PAINEL                           -->
+        <!-- ============================================= -->
+        <aside class="lab-panel" aria-label="Controles e medidas">
+
+            <!-- SESSÃO 03.1: Sistema -->
+            <section class="lab-card">
+                <h2>Sistema</h2>
+                <div class="orb-linha">
+                    <select class="lab-select" id="selPreset" aria-label="Sistema"></select>
+                    <button class="lab-btn" id="bReiniciar" type="button" aria-keyshortcuts="R">Reiniciar</button>
+                </div>
+            </section>
+
+            <!-- SESSÃO 03.2: Tempo -->
+            <section class="lab-card">
+                <h2>Tempo</h2>
+                <div class="lab-row"><label class="lab-key" for="rVel">Velocidade</label><output id="oMult">×1</output></div>
+                <input class="ds-range" id="rVel" type="range" min="-1" max="3" step="0.01" value="0" aria-describedby="oTaxa">
+                <div class="lab-row"><span class="lab-key">1 s =</span><output id="oTaxa">—</output></div>
+                <div class="lab-row"><span class="lab-key">Decorrido</span><output id="oTempo">—</output></div>
+                <div class="lab-row" id="linhaData"><span class="lab-key">Data</span><output id="oData">—</output></div>
+            </section>
+
+            <!-- SESSÃO 03.3: Invariantes -->
+            <section class="lab-card">
+                <h2>Invariantes</h2>
+                <div class="lab-grid">
+                    <div class="ds-stat"><p class="ds-stat-value" id="oE">—</p><p class="ds-stat-label" id="uE">E</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value" id="oL">—</p><p class="ds-stat-label" id="uL">|L|</p></div>
+                </div>
+                <div class="lab-row orb-deriva">
+                    <span class="lab-key">|ΔE/E₀|</span>
+                    <span class="orb-par"><output id="oDE">—</output><span class="ds-pill is-ok" id="pDE">Conservado</span></span>
+                </div>
+                <canvas class="orb-spark" id="spark" role="img" aria-label="Deriva de energia ao longo do tempo, em escala log"></canvas>
+                <div class="orb-kepler" id="kepler"></div>
+            </section>
+
+            <!-- SESSÃO 03.4: Corpo selecionado -->
+            <section class="lab-card" id="cardCorpo">
+                <h2>Corpo</h2>
+                <p class="orb-vazio" id="corpoVazio">Clique num corpo para ver a órbita dele.</p>
+                <div id="corpoInfo" hidden>
+                    <div class="orb-corpo-tit">
+                        <span class="orb-dot" id="cDot"></span>
+                        <strong id="cNome">—</strong>
+                        <span class="lab-spacer"></span>
+                        <button class="lab-btn" id="bSeguir" type="button" aria-pressed="false">Seguir</button>
+                    </div>
+                    <div id="corpoLinhas"></div>
+                </div>
+            </section>
+
+            <!-- SESSÃO 03.5: Visual e integrador -->
+            <section class="lab-card">
+                <h2>Visual</h2>
+                <div class="lab-row">
+                    <span class="lab-key">Integrador</span>
+                    <div class="ds-segmented" role="radiogroup" aria-label="Integrador">
+                        <button class="ds-segment is-active" type="button" role="radio" aria-checked="true" data-int="verlet">Verlet</button>
+                        <button class="ds-segment" type="button" role="radio" aria-checked="false" data-int="rk4">RK4</button>
+                    </div>
+                </div>
+                <div id="chaves"></div>
+            </section>
+
+        </aside>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 04: STATUS                           -->
+        <!-- ============================================= -->
+        <footer class="lab-status">
+            <span id="sN">—</span><i></i>
+            <span id="sT">—</span><i></i>
+            <span id="sDt">—</span><i></i>
+            <span id="sFps">—</span>
+            <span class="lab-spacer"></span>
+            <span class="orb-teclas">
+                <span class="lab-kbd">Espaço</span> pausa
+                <span class="lab-kbd">R</span> reinicia
+                <button class="orb-ajuda" type="button" popovertarget="atalhos" aria-label="Todos os atalhos de teclado">?</button>
+            </span>
+            <div class="orb-atalhos ds-glass" id="atalhos" popover>
+                <p class="orb-atalhos-tit">Atalhos</p>
+                <dl>
+                    <dt><span class="lab-kbd">Espaço</span></dt><dd>pausa</dd>
+                    <dt><span class="lab-kbd">R</span></dt><dd>reinicia o sistema</dd>
+                    <dt><span class="lab-kbd">T</span></dt><dd>rastros</dd>
+                    <dt><span class="lab-kbd">V</span></dt><dd>vetores de velocidade</dd>
+                    <dt><span class="lab-kbd">+</span><span class="lab-kbd">−</span></dt><dd>acelera / desacelera o tempo</dd>
+                    <dt><span class="lab-kbd">1–7</span></dt><dd>escolhe o sistema</dd>
+                    <dt><span class="lab-kbd">Esc</span></dt><dd>sai do lançamento / solta a seleção</dd>
+                </dl>
+            </div>
+        </footer>
+
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

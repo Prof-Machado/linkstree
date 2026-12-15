@@ -1,0 +1,330 @@
+/* ============================================================ */
+/* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
+/* style.css — ELEMENTOS: só o que o system.css não tem          */
+/* ============================================================ */
+/*
+ * O shell (barra, palco, painel, status) vem do capítulo 12 do
+ * system.css. Aqui moram a cena 3D, a peça do elemento e a ficha.
+ * Toda cor sai dos tokens abaixo, derivados da paleta do system.css;
+ * o app.js só aponta para eles (var(--cat-…), var(--state-…)).
+ */
+
+
+/* ============================================================ */
+/* CAPÍTULO 00: TOKENS DO PROJETO                                */
+/* ============================================================ */
+
+:root {
+  /* --- 00.1 Categorias: cor do sistema apagada no aço --- */
+  --cat-am: color-mix(in srgb, var(--red) 45%, var(--steel-2));            /* alcalinos */
+  --cat-at: color-mix(in srgb, var(--orange) 45%, var(--steel-2));         /* alcalinoterrosos */
+  --cat-tr: var(--steel);                                                  /* transição */
+  --cat-pt: color-mix(in srgb, var(--gray) 50%, var(--steel-2));           /* pós-transição */
+  --cat-mt: color-mix(in srgb, var(--green) 30%, var(--gray));             /* semimetais */
+  --cat-nm: color-mix(in srgb, var(--green) 22%, var(--steel-2));          /* não metais */
+  --cat-gn: color-mix(in srgb, var(--indigo) 45%, var(--steel-2));         /* gases nobres */
+  --cat-la: color-mix(in srgb, var(--orange) 35%, var(--gray));            /* lantanídeos */
+  --cat-ac: color-mix(in srgb, var(--red) 28%, color-mix(in srgb, var(--indigo) 30%, var(--gray))); /* actinídeos */
+  --cat-dc: color-mix(in srgb, var(--gray) 55%, var(--ink-600));           /* desconhecidos */
+
+  /* --- 00.2 Blocos s · p · d · f --- */
+  --bloco-s: var(--cat-am);
+  --bloco-p: var(--cat-mt);
+  --bloco-d: var(--cat-tr);
+  --bloco-f: var(--cat-at);
+
+  /* --- 00.3 Estado físico a 1 atm --- */
+  --state-solid:  color-mix(in srgb, var(--gray) 50%, var(--steel));
+  --state-liquid: color-mix(in srgb, color-mix(in srgb, var(--teal), var(--green)) 55%, var(--steel-3));
+  --state-gas:    color-mix(in srgb, var(--orange) 45%, var(--steel-2));
+  --state-none:   color-mix(in srgb, var(--gray) 45%, var(--ink-600));
+
+  /* --- 00.4 Escala sequencial: ardósia → aço → gelo --- */
+  --esc-0: color-mix(in srgb, var(--steel-3) 30%, var(--ink-600));
+  --esc-1: var(--steel);
+  --esc-2: color-mix(in srgb, var(--steel-2) 55%, var(--label));
+  --sem-dado:   color-mix(in srgb, var(--ink-600) 70%, var(--gray));
+  --sem-dado-2: color-mix(in srgb, var(--ink-600) 85%, var(--gray));
+
+  /* --- 00.5 Superfícies da peça --- */
+  --peca-fundo: color-mix(in srgb, var(--ink-800) 92%, transparent);
+  --peca-verso: color-mix(in srgb, var(--ink-900) 90%, transparent);
+  --peca-luz:   inset 0 1px 0 var(--fill);
+  --peca-halo:  color-mix(in srgb, var(--steel) 55%, transparent);
+  --peca-guia:  color-mix(in srgb, var(--steel-2) 45%, transparent);
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: CENA 3D                                          */
+/* ============================================================ */
+
+.cena {
+  position: absolute; inset: 0;
+  perspective: 2000px;
+  overflow: clip;                 /* clip: o foco nunca rola a cena */
+  touch-action: none;
+  cursor: grab;
+  user-select: none; -webkit-user-select: none;
+}
+.cena.is-arrastando { cursor: grabbing; }
+
+.mundo {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  transform-style: preserve-3d;
+}
+.mundo.is-anim .el { will-change: transform; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: PEÇA DO ELEMENTO                                 */
+/* ============================================================ */
+/* --c: cor do modo "colorir por" · --st: estado                  */
+
+.el {
+  position: absolute; left: -27px; top: -27px; width: 54px; height: 54px;
+  padding: 0; border: 0; background: none; color: var(--label);
+  font-family: var(--font); cursor: pointer;
+  transform-style: preserve-3d;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--t-med) ease;
+}
+.el:focus-visible { outline: none; }
+
+/* Face da frente: o cartão em si */
+.frente, .verso {
+  position: absolute; inset: 0; border-radius: 6px;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+.frente {
+  display: grid; grid-template-rows: 11px 1fr 8px 9px; justify-items: center;
+  padding: 3px 3px 4px;
+  background: color-mix(in srgb, var(--c, var(--steel)) 30%, var(--peca-fundo));
+  border: 1px solid color-mix(in srgb, var(--c, var(--steel)) 62%, transparent);
+  box-shadow: var(--peca-luz);
+  transition: background var(--t-med) ease, border-color var(--t-med) ease, box-shadow var(--t-fast) ease,
+              transform 0.6s var(--ease-out), opacity 0.6s ease;
+}
+.verso {
+  transform: rotateY(180deg);
+  background: color-mix(in srgb, var(--c, var(--steel)) 16%, var(--peca-verso));
+  border: 1px solid var(--bg-2);
+}
+.el-z { justify-self: start; font-size: 8px; line-height: 10px; font-weight: 600; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.el-s { align-self: center; font-size: 19px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; color: color-mix(in srgb, var(--c, var(--label)) 28%, var(--label)); }
+.el-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 6.5px; line-height: 8px; color: var(--label-2); }
+.el-m { font-size: 7px; line-height: 9px; color: var(--label-3); font-variant-numeric: tabular-nums; }
+
+/* Faixa do estado físico na base da peça */
+.frente::after {
+  content: ""; position: absolute; left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: 1px;
+  background: var(--st, transparent); opacity: 0.9;
+}
+
+/* Estados de interação */
+.el:hover .frente { border-color: var(--label-2); }
+.el.is-guia .frente { box-shadow: var(--peca-luz), 0 0 0 1px var(--peca-guia); }
+.el.is-sel .frente, .el:focus-visible .frente {
+  border-color: var(--label);
+  box-shadow: 0 0 0 2px var(--steel), 0 0 22px var(--peca-halo);
+}
+.el.is-off { opacity: 0.12; }
+.el.is-achado .frente { border-color: var(--steel-2); }
+
+/* --- 02.1 Reação ao termômetro (só transform e opacity) --- */
+/* Gás: a face sobe um pouco e fica translúcida; líquido: ondula uma vez */
+.mundo.por-estado .el[data-est="gasoso"] .frente { transform: translateY(-4px); opacity: 0.62; }
+.el.ondula .frente { animation: ondula 0.9s var(--ease-out); }
+@keyframes ondula {
+  0%   { transform: none; }
+  25%  { transform: translateY(1px) skewX(4deg) scaleY(0.97); }
+  50%  { transform: skewX(-3deg) scaleY(1.02); }
+  75%  { transform: skewX(1.5deg); }
+  100% { transform: none; }
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: COLUNAS DO RELEVO                                */
+/* ============================================================ */
+/* Quatro faces laterais de 100 px dobradas para trás (−z);       */
+/* a altura vem de scale, sem tocar no layout. Cada face tem o    */
+/* seu tom da cor da peça: topo claro, frente média, lados e      */
+/* fundo mais escuros, e escurece da borda do topo até a base.    */
+
+.lado { position: absolute; display: none; }
+.mundo.is-relevo .lado { display: block; }
+.lado-b { --tom: 46%; --tom-b: 26%; left: 0; top: 100%; width: 100%; height: 100px; transform-origin: 50% 0; }
+.lado-t { --tom: 22%; --tom-b: 10%; left: 0; bottom: 100%; width: 100%; height: 100px; transform-origin: 50% 100%; }
+.lado-r { --tom: 36%; --tom-b: 20%; top: 0; left: 100%; width: 100px; height: 100%; transform-origin: 0 50%; }
+.lado-l { --tom: 30%; --tom-b: 16%; top: 0; right: 100%; width: 100px; height: 100%; transform-origin: 100% 50%; }
+.lado-b { background: linear-gradient(to bottom, var(--face-a), var(--face-b)); }
+.lado-t { background: linear-gradient(to top, var(--face-a), var(--face-b)); }
+.lado-r { background: linear-gradient(to right, var(--face-a), var(--face-b)); }
+.lado-l { background: linear-gradient(to left, var(--face-a), var(--face-b)); }
+.lado {
+  --face-a: color-mix(in srgb, var(--c, var(--steel)) var(--tom), var(--ink-900));
+  --face-b: color-mix(in srgb, var(--c, var(--steel)) var(--tom-b), var(--ink-900));
+}
+
+/* Sem dado: coluna baixa e hachurada */
+.el.sem-dado .frente {
+  background:
+    repeating-linear-gradient(135deg, var(--fill) 0 3px, transparent 3px 7px),
+    var(--peca-fundo);
+  border-color: var(--label-4);
+}
+.mundo.is-relevo .el.sem-dado .lado {
+  background: repeating-linear-gradient(135deg, var(--fill-2) 0 2px, var(--ink-600) 2px 5px);
+}
+
+/* No Relevo o topo da coluna é a face mais clara */
+.mundo.is-relevo .frente { background: color-mix(in srgb, var(--c, var(--steel)) 66%, var(--ink-900)); }
+
+/* Rótulos das camadas do layout Blocos */
+.camada {
+  position: absolute; left: 0; top: 0;
+  font: 700 44px/1 var(--font); color: color-mix(in srgb, var(--steel-2) 55%, transparent); white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity 0.6s ease;
+}
+.camada small { display: block; font-size: 13px; font-weight: 500; color: var(--label-3); letter-spacing: 0; }
+.mundo.is-blocos .camada { opacity: 1; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: PAINEL                                           */
+/* ============================================================ */
+
+/* --- 04.1 Busca: a ação principal (o campo em destaque) --- */
+.busca-card {
+  background: color-mix(in srgb, var(--steel) 10%, transparent);
+  border-color: color-mix(in srgb, var(--steel) 45%, transparent);
+}
+.busca-card .ds-field {
+  min-height: 48px; padding-left: 40px; font-size: 16px;   /* 16 px: o iOS não dá zoom no foco */
+  border-color: color-mix(in srgb, var(--steel) 55%, transparent);
+}
+.busca-campo { position: relative; display: block; }
+.busca-campo::before {             /* lupa desenhada por máscara: a cor vem do token */
+  content: ""; position: absolute; left: 14px; top: 50%; width: 16px; height: 16px; margin-top: -8px;
+  background: var(--steel-2); pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='7' cy='7' r='5.25' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M11 11l3.5 3.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / contain;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='7' cy='7' r='5.25' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M11 11l3.5 3.5' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+.busca-msg { margin: 6px 2px 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--label-3); }
+
+/* --- 04.2 Ficha --- */
+.vazio { font-size: 13px; color: var(--label-3); padding: 4px 0 2px; }
+.alca { display: none; }
+.ficha-topo { display: flex; align-items: center; gap: var(--s-3); }
+.ficha-simbolo {
+  display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: var(--r-md);
+  font-size: 30px; font-weight: 700; letter-spacing: -0.03em;
+  background: color-mix(in srgb, var(--c, var(--steel)) 32%, var(--peca-fundo));
+  border: 1px solid color-mix(in srgb, var(--c, var(--steel)) 65%, transparent);
+}
+.ficha-nome { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; flex: 1; }
+.ficha-nome strong { font-size: 17px; line-height: 22px; }
+.ficha-nome span.t-num { font-size: 12px; color: var(--label-2); }
+.ficha-nome .ds-pill { color: color-mix(in srgb, var(--c, var(--steel)) 55%, var(--label)); background: color-mix(in srgb, var(--c, var(--steel)) 22%, transparent); }
+.fechar { align-self: flex-start; width: 32px; height: 32px; font-size: 18px; }
+.bohr { display: block; width: 100%; height: 176px; margin: var(--s-2) 0; }
+.conf { font-size: 13px; text-align: right; letter-spacing: 0; }
+.detalhe .lab-row { min-height: 28px; }
+
+/* --- 04.3 Temperatura e verificação --- */
+.lab-row output { font-size: 13px; }
+.estados { margin-top: var(--s-2); }
+.estados .ds-stat { position: relative; }
+.estados .ds-stat::before {
+  content: ""; position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--st);
+}
+.ds-stat[data-est="solido"]       { --st: var(--state-solid); }
+.ds-stat[data-est="liquido"]      { --st: var(--state-liquid); }
+.ds-stat[data-est="gasoso"]       { --st: var(--state-gas); }
+.ds-stat[data-est="desconhecido"] { --st: var(--state-none); }
+.verifica { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: var(--s-2); }
+.verifica .ds-pill { font-variant-numeric: tabular-nums; }
+
+/* --- 04.4 Escala e legenda --- */
+.escala { position: relative; height: 30px; margin-top: 6px; }
+.escala-barra {
+  position: absolute; left: 0; right: 0; top: 0; height: 8px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--esc-0), var(--esc-1), var(--esc-2));
+}
+.escala-min, .escala-max { position: absolute; top: 12px; font-size: 11px; color: var(--label-3); }
+.escala-max { right: 0; }
+.rotulo { margin: var(--s-3) 0 6px; font-size: 12px; color: var(--label-2); }
+.cor-por { display: flex; }
+.cor-por .ds-segment { flex: 1; padding: 0 6px; }
+
+.legenda .lab-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; font-weight: 500; font-size: 12px; }
+.legenda .lab-chip::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.legenda.tem-filtro .lab-chip:not(.is-on) { opacity: 0.5; }
+
+.teclas { display: inline-flex; align-items: center; gap: 4px; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: TOQUE, TELAS ESTREITAS E MOVIMENTO REDUZIDO      */
+/* ============================================================ */
+
+/* --- 05.1 Alvos de 44 px no toque --- */
+@media (pointer: coarse) {
+  .lab-btn, .lab-back, .lab-select { min-height: 44px; }
+  .ds-segment { height: 44px; }
+  .legenda .lab-chip { height: 44px; }
+  .fechar { width: 44px; height: 44px; }
+  .teclas { display: none; }
+}
+
+/* --- 05.2 Ficha como bottom sheet (painel abaixo do palco) --- */
+@media (max-width: 860px) {
+  .lab-bar .ds-segment { padding: 0 10px; }
+  .lab-hint { font-size: 11px; }
+  .teclas { display: none; }
+
+  /* backdrop-filter criaria um bloco de contenção e prenderia o fixed dentro do painel */
+  .lab-panel { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .detalhe {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    max-height: 58dvh; overflow-y: auto; overscroll-behavior: contain;
+    padding: var(--s-2) var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom));
+    border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0;
+    background: color-mix(in srgb, var(--ink-800) 78%, transparent);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-float), var(--glass-light);
+    transform: translateY(calc(100% + 24px)); visibility: hidden;
+    transition: transform var(--t-med) var(--ease-out), visibility 0s linear var(--t-med);
+  }
+  .detalhe.is-aberta {
+    transform: translateY(var(--puxa, 0px)); visibility: visible;
+    transition: transform var(--t-med) var(--ease-out), visibility 0s;
+  }
+  .detalhe.is-puxando { transition: none; }
+  .detalhe > h2 { display: none; }
+  .alca { display: block; width: 100%; height: 20px; touch-action: none; cursor: grab; position: relative; }
+  .alca::before {
+    content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 5px; margin-left: -18px;
+    border-radius: 3px; background: var(--label-4);
+  }
+  .ficha-topo { touch-action: none; }
+}
+
+/* --- 05.3 Celular: os layouts descem para uma segunda linha --- */
+@media (max-width: 600px) {
+  .lab-app { grid-template-rows: auto minmax(56vh, 1fr) auto 28px; }
+  .lab-bar { flex-wrap: wrap; row-gap: var(--s-2); padding: var(--s-2) var(--s-3); overflow: visible; }
+  #layouts { order: 10; display: flex; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
+  #layouts .ds-segment { flex: 1 0 auto; }
+}
+@media (max-width: 420px) {
+  .lab-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el, .frente, .camada, .detalhe, .detalhe.is-aberta { transition: none; }
+  .el.ondula .frente { animation: none; }
+  .mundo.por-estado .el[data-est="gasoso"] .frente { transform: none; }
+}

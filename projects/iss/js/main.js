@@ -416,6 +416,9 @@ class OrbitalSimulation {
 
 
     _loadEarthGLB() {
+    /* chamado por três caminhos (texturas, falha e temporizador): carrega uma vez só */
+    if (this._glbRequested) return;
+    this._glbRequested = true;
     if (!THREE.GLTFLoader) {
         console.warn("GLTFLoader não carregado. Usando Terra procedural.");
         return;

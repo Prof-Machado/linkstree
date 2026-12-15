@@ -1,13 +1,20 @@
 {
   "name": "MACHADO, M. Y. M. — Links & Portfolio",
   "short_name": "Machado",
+  "description": "Links, contact and virtual labs in physics, chemistry and mathematics.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0A0F23",
-  "theme_color": "#0A0F23",
+  "background_color": "#0f1a24",
+  "theme_color": "#0f1a24",
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "ÓRBITAS",   "url": "projects/orbitas/" },
+    { "name": "ELEMENTOS", "url": "projects/elementos/" },
+    { "name": "D20",       "url": "projects/d20/" },
+    { "name": "Projects",  "url": "./#projects" }
   ]
 }

@@ -1,6 +1,6 @@
 # KUBRIK — Rubik's Cube Solver · Tri-Axial Visualizer
 
-Projeto 03 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/kubrik/)**
+Projeto 05 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/kubrik/)**
 
 Um cubo mágico de 2×2 a 5×5 visto por quatro janelas ao mesmo tempo: uma para cada eixo (X, Y e Z) e uma
 perspectiva principal que gira com o mouse. Cada movimento aparece também como matemática: a permutação das

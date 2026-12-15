@@ -1,0 +1,122 @@
+/* ============================================================ */
+/* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
+/* style.css — D20: só o que o system.css não cobre             */
+/* ============================================================ */
+/* Cores, raios e tipos vêm todos dos tokens do system.css.      */
+
+
+/* ============================================================ */
+/* CAPÍTULO 01: PALCO                                            */
+/* ============================================================ */
+
+.lab-stage > canvas { cursor: grab; }
+.lab-stage > canvas:active { cursor: grabbing; }
+.lab-hint { transition: opacity 0.6s var(--ease); }
+.lab-hint.is-gone { opacity: 0; }
+
+/* Total no palco: aparece quando os dados param (no celular o card fica abaixo da dobra) */
+.d20-stotal {
+  position: absolute; top: var(--s-3); left: 50%; transform: translateX(-50%);
+  margin: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s var(--ease);
+  font: 700 52px/1 var(--font); font-variant-numeric: tabular-nums; color: #fff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
+}
+.d20-stotal.is-on { opacity: 0.92; }
+
+/* Pulso do "Rolar" quando já há uma rolagem em curso */
+.d20-pulse { animation: d20-pulse 0.32s var(--ease-out); }
+@keyframes d20-pulse { 50% { transform: scale(0.94); } }
+
+
+/* ============================================================ */
+/* CAPÍTULO 02: DADOS E NOTAÇÃO                                  */
+/* ============================================================ */
+
+.d20-types .lab-chip { position: relative; flex: 1 0 calc(25% - 6px); }
+.d20-count {
+  position: absolute; top: -6px; right: -4px;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill);
+  background: var(--steel); color: var(--ink-900);
+  font: 700 10px/16px var(--font); text-align: center;
+}
+.d20-count:empty { display: none; }
+
+.d20-form { display: flex; gap: var(--s-2); margin-top: var(--s-3); }
+.d20-form .ds-field { flex: 1; min-width: 0; font-family: var(--mono); font-size: 14px; }
+.d20-form .lab-btn { height: 44px; border-radius: var(--r-sm); }
+.d20-form .ds-field[aria-invalid="true"] { border-color: rgba(255, 69, 58, 0.6); }
+.d20-err { min-height: 16px; margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--red); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 03: RESULTADO                                        */
+/* ============================================================ */
+
+.d20-total .ds-stat-value { font-size: 44px; line-height: 1; }
+.d20-total .ds-stat-label { font-family: var(--mono); }
+
+.d20-dice { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-2); }
+.d20-dice:empty { display: none; }
+.d20-die {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  height: 26px; padding: 0 9px; border-radius: var(--r-xs);
+  background: var(--fill); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+  animation: d20-pop 0.32s var(--ease-out) both;
+}
+.d20-die small { font-size: 10px; font-weight: 500; color: var(--label-3); }
+.d20-die.is-off { color: var(--label-3); text-decoration: line-through; }
+.d20-die.is-mod { color: var(--steel-2); }
+@keyframes d20-pop { from { opacity: 0; transform: translateY(4px) scale(0.96); } }
+
+.d20-hist { margin: var(--s-3) 0 0; padding: 0; list-style: none; }
+.d20-hchip { display: inline-grid; place-items: center; cursor: default; }
+.d20-hchip:hover { background: var(--fill); }
+.d20-hchip.is-on:hover { background: rgba(131, 168, 186, 0.26); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 04: DISTRIBUIÇÃO                                     */
+/* ============================================================ */
+
+.d20-chart { display: block; width: 100%; height: 140px; }
+.d20-legend { display: flex; gap: var(--s-3); margin: 6px 0 var(--s-3); font-size: 11px; color: var(--label-3); }
+.d20-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.d20-legend .is-obs::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: rgba(131, 168, 186, 0.7); }
+.d20-legend .is-exp::before { content: ""; width: 10px; height: 2px; border-radius: 1px; background: #fff; }
+.d20-mean { font-size: 16px !important; }
+.lab-grid + .lab-row { margin-top: var(--s-2); }
+.d20-note { font-size: 11px; color: var(--label-3); }
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: FÍSICA E STATUS                                  */
+/* ============================================================ */
+
+.d20-gap { margin-top: var(--s-2); }
+.d20-range { flex: 1; min-width: 0; }
+.lab-status .lab-kbd { margin-right: 3px; }
+.d20-keys { display: inline-flex; align-items: center; gap: 4px; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 06: TOQUE, TELAS ESTREITAS E MOVIMENTO REDUZIDO      */
+/* ============================================================ */
+
+@media (pointer: coarse) {
+  .lab-btn, .lab-back, .lab-chip { min-height: 44px; }
+  .d20-keys { display: none; }
+}
+@media (max-width: 860px) {
+  .lab-app { width: 100%; grid-template-rows: 52px minmax(56vh, 1fr) auto auto; }
+  .lab-status { flex-wrap: wrap; row-gap: 2px; min-height: 28px; padding-block: 6px; white-space: normal; }
+  .d20-keys { display: none; }
+}
+@media (max-width: 420px) {
+  #btn-sim { display: none; }           /* o painel tem "Simular 10 000" */
+  .lab-bar { gap: 6px; padding: 0 var(--s-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-hint, .d20-stotal { transition: none; }
+  .d20-pulse { animation: none; }
+  .d20-die { animation: none; }
+}

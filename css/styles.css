@@ -1129,3 +1129,134 @@ canvas.lt-profile-img {
 .lt-profile-img { transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.4s ease, box-shadow 0.4s ease; }
 .pf-button      { transition: transform 0.3s ease, box-shadow 0.3s ease, background 0.3s ease; }
 .pf-circle      { transition: transform 0.3s ease, background 0.3s ease, border-color 0.3s ease; }
+
+
+/* ============================================================ */
+/* CAPÍTULO 12: VITRINE DE PROJETOS (v5)                         */
+/* Seis cards numa faixa com encaixe; cada card tem uma          */
+/* miniatura viva desenhada em canvas (js/portfolio.js)          */
+/* ============================================================ */
+
+/* --- 12.1 Faixa: rola na horizontal, centraliza quando cabe --- */
+.pf-cards {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 18px 56px 22px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 56px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+}
+.pf-cards::-webkit-scrollbar { display: none; }
+.pf-cards > .pf-card:first-child { margin-left: auto; }
+.pf-cards > .pf-card:last-child  { margin-right: auto; }
+
+/* --- 12.2 Card: miniatura em cima, nome, linha e etiqueta --- */
+.pf-card {
+  flex: 0 0 206px;
+  width: 206px;
+  height: 238px;
+  padding: 10px 10px 16px;
+  border-radius: 26px;
+  justify-content: flex-start;
+  scroll-snap-align: center;
+}
+.pf-card::before { border-radius: 26px; }
+.pf-card-art {
+  display: block;
+  width: 100%;
+  height: 116px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(131, 168, 186, 0.14), rgba(11, 19, 27, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pf-card strong { font-size: 17px; letter-spacing: 3px; }
+.pf-card span   { margin-top: 6px; font-size: 13px; }
+.pf-card-tag    { margin-top: 8px; font-size: 10px; }
+.pf-card:focus-visible { outline: 3px solid rgba(131, 168, 186, 0.7); outline-offset: 4px; }
+
+/* --- 12.3 Contador e setas mais discretos --- */
+.pf-slider-ctrl { font-variant-numeric: tabular-nums; font-size: 15px; }
+.pf-circle { width: 44px; height: 44px; color: #fff; font-size: 20px; }
+
+/* --- 12.4 Atalho "Projects" no cartão do LinkTree --- */
+.lt-labs {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  margin: 22px auto 4px;
+  padding: 0 8px 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05));
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font: 600 14px/1 var(--font);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-out), background 0.3s ease, box-shadow 0.3s ease;
+}
+.lt-labs:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08));
+  box-shadow: 0 14px 30px -12px rgba(131, 168, 186, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.lt-labs:active { transform: scale(0.97); }
+.lt-labs:focus-visible { outline: 3px solid rgba(131, 168, 186, 0.7); outline-offset: 3px; }
+
+/* três pontos em órbita: o símbolo dos laboratórios */
+.lt-labs-dots { position: relative; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); }
+.lt-labs-dots i {
+  position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%;
+  background: var(--steel-2);
+  animation: lt-orbit 3.2s linear infinite;
+}
+.lt-labs-dots i:nth-child(2) { animation-delay: -1.07s; opacity: 0.7; }
+.lt-labs-dots i:nth-child(3) { animation-delay: -2.13s; opacity: 0.45; }
+@keyframes lt-orbit {
+  from { transform: rotate(0deg)   translateX(9px); }
+  to   { transform: rotate(360deg) translateX(9px); }
+}
+.lt-labs-count {
+  display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px;
+  border-radius: 999px; background: var(--steel); color: var(--ink-900);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+
+/* --- 12.5 Telas menores --- */
+@media (max-width: 900px) {
+  .pf-cards { padding: 14px 40px 18px; scroll-padding: 0 40px; }
+  .pf-card  { flex-basis: 210px; width: 210px; height: 226px; }
+}
+@media (max-width: 600px) {
+  .pf-cards { padding: 10px 20px 16px; scroll-padding: 0 20px; gap: 14px; }
+  .pf-card  { flex: 0 0 68%; width: auto; max-width: 260px; height: 232px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-labs-dots i { animation: none; }
+  .lt-labs-dots i:nth-child(1) { transform: translateX(9px); }
+  .lt-labs-dots i:nth-child(2) { transform: rotate(120deg) translateX(9px); }
+  .lt-labs-dots i:nth-child(3) { transform: rotate(240deg) translateX(9px); }
+}
+
+/* --- 12.6 Ajustes da revisão de design --- */
+.lt-labs { height: 44px; }
+@media (max-width: 600px) {
+  /* faixa livre no topo: o cubo estacionado não cobre o cartão */
+  #mode-linktree { padding-top: 84px; }
+}
+/* telas baixas (ex.: 1280 × 800): cards e controles cabem inteiros */
+@media (min-width: 601px) and (max-height: 860px) {
+  .pf-nav { padding-top: 24px; padding-bottom: 16px; }
+  .pf-content { transform: translateY(-10px); }
+  .pf-card { height: 214px; }
+  .pf-card-art { height: 96px; margin-bottom: 10px; }
+  .pf-cards { padding-top: 10px; padding-bottom: 12px; }
+  .pf-bottom { gap: 10px; padding-bottom: 18px; }
+}

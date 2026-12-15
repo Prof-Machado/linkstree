@@ -1,11 +1,12 @@
 # **MACHADO — SITE PESSOAL**
 
 <p align="center">
-  <img src="https://readme-typing-svg.herokuapp.com?size=30&duration=3000&color=0A66C2&center=true&vCenter=true&width=900&lines=MACHADO;LinkTree+%2B+Portfolio;OEFCI+%7C+ISS+%7C+KUBRIK"/>
+  <img src="https://readme-typing-svg.herokuapp.com?size=30&duration=3000&color=0A66C2&center=true&vCenter=true&width=900&lines=MACHADO;LinkTree+%2B+Portfolio;Laborat%C3%B3rios+virtuais"/>
 </p>
 <p align="center">
 <img src="https://img.shields.io/badge/HTML%20%7C%20CSS%20%7C%20JS-Web-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
 <img src="https://img.shields.io/badge/Three.js-ISS%203D-000000?style=for-the-badge&logo=threedotjs" />
+<img src="https://img.shields.io/badge/Canvas%20%7C%20CSS%203D-Labs-83A8BA?style=for-the-badge" />
 <img src="https://img.shields.io/badge/GitHub-Pages-222222?style=for-the-badge&logo=github" />
 <img src="https://img.shields.io/badge/PWA-Offline-5A0FC8?style=for-the-badge" />
 </p>
@@ -14,7 +15,7 @@
 Site pessoal e portfólio de **Manuela Yasmin Menezes Machado**, publicado pelo GitHub Pages em
 **[prof-machado.github.io/linkstree](https://prof-machado.github.io/linkstree/)**.
 
-A página reúne os links acadêmicos e profissionais, um formulário de contato e o portfólio de projetos.
+A página reúne os links acadêmicos e profissionais, um formulário de contato e o portfólio de laboratórios virtuais.
 Feita em HTML, CSS e JavaScript, sem framework e sem etapa de build. Funciona offline como PWA.
 
 ---
@@ -23,9 +24,12 @@ Feita em HTML, CSS e JavaScript, sem framework e sem etapa de build. Funciona of
 
 | # | Projeto | Descrição | Tecnologias | Abrir |
 |---|---------|-----------|-------------|-------|
-| 01 | **OEFCI** | Site do TCC sobre a influência da modelagem matemática no aprendizado de Física no ensino médio | HTML · CSS · JS | [projects/oefci](https://prof-machado.github.io/linkstree/projects/oefci/) |
-| 02 | **ISS** | Posição da Estação Espacial Internacional em tempo real sobre uma Terra 3D | Three.js · API wheretheiss.at | [projects/iss](https://prof-machado.github.io/linkstree/projects/iss/) |
-| 03 | **KUBRIK** | Cubo mágico N×N com vistas nos eixos X, Y e Z, resolução passo a passo e a matemática de cada movimento | Canvas 2D · teoria de grupos | [projects/kubrik](https://prof-machado.github.io/linkstree/projects/kubrik/) |
+| 01 | **ÓRBITAS** | Gravitação de N corpos: Sistema Solar real, binárias, figura-8, troianos e TRAPPIST-1; lançamento com estilingue e conservação de energia na tela | Canvas 2D · Verlet · Kepler | [projects/orbitas](https://prof-machado.github.io/linkstree/projects/orbitas/) |
+| 02 | **ELEMENTOS** | Tabela periódica 3D com 118 elementos: relevo de propriedades, espiral, esfera, blocos s/p/d/f, estado físico por temperatura e modelo de Bohr | CSS 3D · dados IUPAC | [projects/elementos](https://prof-machado.github.io/linkstree/projects/elementos/) |
+| 03 | **D20** | Dados poliédricos (d4 a d100) com física de corpo rígido, notação de RPG, distribuição exata e teste χ² | Canvas 2D · corpo rígido · estatística | [projects/d20](https://prof-machado.github.io/linkstree/projects/d20/) |
+| 04 | **ISS** | Posição da Estação Espacial Internacional em tempo real sobre uma Terra 3D | Three.js · API wheretheiss.at | [projects/iss](https://prof-machado.github.io/linkstree/projects/iss/) |
+| 05 | **KUBRIK** | Cubo mágico N×N com vistas nos eixos X, Y e Z, resolução passo a passo e a matemática de cada movimento | Canvas 2D · teoria de grupos | [projects/kubrik](https://prof-machado.github.io/linkstree/projects/kubrik/) |
+| 06 | **OEFCI** | Site do TCC sobre a influência da modelagem matemática no aprendizado de Física no ensino médio | HTML · CSS · JS | [projects/oefci](https://prof-machado.github.io/linkstree/projects/oefci/) |
 
 Cada projeto tem um README próprio na sua pasta.
 
@@ -38,10 +42,10 @@ linkstree/
 ├── index.html          ← Página principal (links e portfólio)
 ├── manifest.json       ← Configuração PWA
 ├── sw.js               ← Service Worker (acesso offline)
-├── css/                ← Sistema de design e estilos da página
-├── js/                 ← Logo animado, transição entre links e portfólio, formulário e slider
+├── css/                ← Sistema de design (system.css) e estilos da página
+├── js/                 ← Logo animado, transição entre links e portfólio, formulário e vitrine
 ├── assets/             ← Imagens e ícones
-└── projects/           ← OEFCI, ISS e KUBRIK, um por pasta
+└── projects/           ← ÓRBITAS, ELEMENTOS, D20, ISS, KUBRIK e OEFCI, um por pasta
 ```
 
 ## Rodar localmente
@@ -64,7 +68,7 @@ MIT. Veja [LICENSE](LICENSE).
 
 | Área | Repositório | Descrição |
 |---|---|---|
-| Site e portfólio | **LINKSTREE** (este) | Site pessoal com os projetos OEFCI, ISS e KUBRIK |
+| Site e portfólio | **LINKSTREE** (este) | Site pessoal e laboratórios virtuais |
 | Física básica | [MOYSES-FISICA-1](https://github.com/Prof-Machado/MOYSES-FISICA-1) | Soluções do Curso de Física Básica 1 (Mecânica) |
 | Física e matemática | [MATH-PHYSICS-CODE-PLOTS](https://github.com/Prof-Machado/MATH-PHYSICS-CODE-PLOTS) | Problemas resolvidos com código e gráfico |
 | Física e matemática | [MATH-PHYSICS-JS-ANIMATIONS](https://github.com/Prof-Machado/MATH-PHYSICS-JS-ANIMATIONS) | Animações em HTML, CSS e JavaScript |
