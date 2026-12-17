@@ -307,3 +307,4 @@ export function estado(e, T) {
   if (e.ebulicao === null) return 'desconhecido';
   return T < e.ebulicao ? 'liquido' : 'gasoso';
 }
+

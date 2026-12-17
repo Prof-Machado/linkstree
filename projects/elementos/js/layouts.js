@@ -120,3 +120,4 @@ export const ROTULOS_BLOCOS = [
 }));
 
 export const LAYOUTS = [tabela, relevo, espiral, esfera, blocos];
+

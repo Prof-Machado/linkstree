@@ -2,7 +2,7 @@
 /* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
 /* system.css — Sistema visual único: LinkTree, Portfolio e     */
 /* todos os projetos. Estrutura do Design Library (Apple) com a */
-/* paleta do LinkTree (ardósia, vidro e azul-aço #83A8BA)       */
+/* paleta do LinkTree (ardósia, vidro e azul-aço var(--steel))       */
 /* ============================================================ */
 /*
  * Regra de ouro: o valor mora no token, nunca no componente.
@@ -17,26 +17,30 @@
 :root {
   color-scheme: dark;
 
-  /* --- 01.1 Paleta do LinkTree --- */
-  --ink-900: #0b131b;            /* fundo mais profundo */
-  --ink-800: #0f1a24;            /* fundo base (véu sobre a foto) */
-  --ink-700: #16242f;
-  --ink-600: #1f3140;
-  --steel:   #83a8ba;            /* azul-aço: o destaque da marca */
-  --steel-2: #a9c6d4;            /* destaque legível em texto sobre escuro */
-  --steel-3: #5f8597;            /* destaque pressionado */
+  /* --- 01.1 Paleta "Gelo profundo" (v6, fria) --- */
+  --ink-900: #060a12;
+  --ink-800: #0a111c;            /* fundo base */
+  --ink-700: #111b2b;
+  --ink-600: #1b283b;
+  --steel:   #5aa8f5;            /* acento único (azul-glaciar) */
+  --steel-2: #a9d3ff;            /* acento como texto e link */
+  --steel-3: #3d7ec4;            /* pressionado */
+  --aqua:    #6fe0c4;            /* 2º acento frio: estado ativo/ao vivo, nunca botão cheio */
 
   /* --- 01.2 Papéis semânticos (aparência escura) --- */
-  --label:   #ffffff;
-  --label-2: rgba(235, 240, 245, 0.68);
-  --label-3: rgba(235, 240, 245, 0.42);
-  --label-4: rgba(235, 240, 245, 0.2);
+  --label:   #f3f7fc;
+  --label-2: rgba(225, 235, 248, 0.74);
+  --label-3: rgba(225, 235, 248, 0.60);
+  --label-4: rgba(225, 235, 248, 0.24); /* só traço, nunca texto */
   --bg:      var(--ink-800);
-  --bg-2:    rgba(255, 255, 255, 0.05);   /* superfície agrupada */
-  --bg-3:    rgba(255, 255, 255, 0.08);   /* superfície elevada */
-  --sep:     rgba(255, 255, 255, 0.12);
-  --fill:    rgba(255, 255, 255, 0.08);
-  --fill-2:  rgba(255, 255, 255, 0.14);
+  --bg-2:    rgba(140, 180, 230, 0.07);   /* superfície agrupada */
+  --bg-3:    rgba(140, 180, 230, 0.10);   /* superfície elevada */
+  --sep:     rgba(150, 190, 240, 0.16);
+  --sep-strong: rgba(150, 190, 240, 0.48); /* borda de campos, chips, selects */
+  --bar-bg:  rgba(10, 17, 28, 0.78);       /* barra local, lab-bar, lab-hint, lab-panel */
+  --status-bg: rgba(6, 10, 18, 0.88);
+  --fill:    rgba(140, 180, 230, 0.10);
+  --fill-2:  rgba(140, 180, 230, 0.14);
   --accent:  var(--steel);
   --link:    var(--steel-2);
 
@@ -47,14 +51,22 @@
   --yellow: #ffd60a;
   --teal:   #40cbe0;
   --indigo: #5e5ce6;
-  --gray:   #8e8e93;
+  --gray:   #8a96a8;
 
-  /* --- 01.4 Materiais de vidro --- */
-  --glass-bg:      rgba(255, 255, 255, 0.08);
-  --glass-bg-2:    rgba(255, 255, 255, 0.14);
-  --glass-border:  rgba(255, 255, 255, 0.22);
-  --glass-light:   inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  /* --- 01.3b Séries de dados (frias antes de quentes) --- */
+  --serie-1: #5aa8f5; --serie-2: #6fe0c4; --serie-3: #dfe9f5;
+  --serie-4: #8e78ff; --serie-5: #f08cae; --serie-6: #f0c060;
+
+  /* --- 01.4 Materiais de vidro, reflexo e brilho --- */
+  --glass-bg:      rgba(140, 180, 230, 0.10);
+  --glass-bg-2:    rgba(140, 180, 230, 0.16);
+  --glass-border:  rgba(190, 220, 255, 0.22);
+  --glass-light:   inset 0 1px 0 rgba(214, 234, 255, 0.42);
   --glass-blur:    blur(24px) saturate(180%);
+  --rim:  inset 0 1px 0 rgba(214, 234, 255, 0.42), inset 0 -1px 0 rgba(90, 168, 245, 0.18), inset 0 0 0 1px rgba(190, 220, 255, 0.06);
+  --glow: 0 0 0 1px rgba(90, 168, 245, 0.35), 0 0 24px rgba(90, 168, 245, 0.28);
+  --tint:   rgba(90, 168, 245, 0.16);
+  --tint-2: rgba(90, 168, 245, 0.26);
   --shadow-1:      0 1px 2px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --shadow-2:      0 18px 40px -18px rgba(0, 0, 0, 0.6);
   --shadow-float:  0 34px 60px -22px rgba(0, 0, 0, 0.6);
@@ -72,10 +84,15 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, "Roboto Mono", monospace;
 
   /* --- 01.7 Movimento --- */
-  --ease:      cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-out:  cubic-bezier(0.2, 0.8, 0.2, 1);
-  --t-fast:    0.22s;
-  --t-med:     0.3s;
+  --ease:       cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out:   cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-move:  cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in:    cubic-bezier(0.4, 0, 1, 1);
+  --t-press:  90ms;
+  --t-fast:   220ms;
+  --t-med:    300ms;
+  --t-move:   420ms;
+  --t-enter:  560ms;
 }
 
 
@@ -106,16 +123,17 @@
   z-index: -1;
   /* só a paleta: sem foto nos projetos */
   background:
-    radial-gradient(90% 60% at 50% -10%, rgba(131, 168, 186, 0.16), transparent 70%),
+    radial-gradient(80% 55% at 18% -8%, rgba(90, 168, 245, 0.20), transparent 60%),
+    radial-gradient(60% 45% at 92% 8%, rgba(111, 224, 196, 0.10), transparent 60%),
     linear-gradient(180deg, var(--ink-800), var(--ink-900));
   pointer-events: none;
 }
 
 :where(.ds-body) a { color: var(--link); }
-:where(.ds-body) ::selection { background: rgba(131, 168, 186, 0.45); color: #fff; }
+:where(.ds-body) ::selection { background: rgba(90, 168, 245, 0.45); color: #fff; }
 
 :where(.ds-body) :focus-visible {
-  outline: 3px solid rgba(131, 168, 186, 0.6);
+  outline: 3px solid rgba(90, 168, 245, 0.7);
   outline-offset: 3px;
 }
 
@@ -207,8 +225,8 @@
 
 .ds-btn--filled   { background: var(--steel); color: var(--ink-900); }
 .ds-btn--filled:hover { filter: brightness(1.08); }
-.ds-btn--bordered { background: rgba(131, 168, 186, 0.16); color: var(--steel-2); }
-.ds-btn--bordered:hover { background: rgba(131, 168, 186, 0.24); }
+.ds-btn--bordered { background: var(--tint); color: var(--steel-2); }
+.ds-btn--bordered:hover { background: var(--tint); }
 .ds-btn--text     { background: none; color: var(--steel-2); padding: 0 var(--s-2); }
 .ds-btn--text:hover { text-decoration: underline; }
 .ds-btn--glass {
@@ -334,7 +352,7 @@
   transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
 .ds-field::placeholder { color: var(--label-3); }
-.ds-field:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.3); }
+.ds-field:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px var(--tint); }
 
 /* --- 07.2 Slider: trilho 4 pt, botão 28 pt --- */
 .ds-range {
@@ -363,7 +381,7 @@
 }
 .ds-switch input:checked + span { background: var(--green); }
 .ds-switch input:checked + span::after { transform: translateX(20px); }
-.ds-switch input:focus-visible + span { outline: 3px solid rgba(131, 168, 186, 0.6); outline-offset: 2px; }
+.ds-switch input:focus-visible + span { outline: 3px solid var(--tint); outline-offset: 2px; }
 
 /* --- 07.4 Barra de progresso: trilho 4 pt --- */
 .ds-progress { height: 4px; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
@@ -393,7 +411,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .ds-callout {
   display: flex; gap: var(--s-3); align-items: flex-start;
   padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
-  background: rgba(131, 168, 186, 0.12); border-left: 3px solid var(--steel);
+  background: var(--tint); border-left: 3px solid var(--steel);
   font-size: 15px; line-height: 20px;
 }
 
@@ -413,7 +431,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .ds-pill.is-ok    { background: rgba(48, 209, 88, 0.2);  color: #5ee383; }
 .ds-pill.is-wait  { background: rgba(255, 159, 10, 0.2); color: #ffb340; }
 .ds-pill.is-error { background: rgba(255, 69, 58, 0.2);  color: #ff8079; }
-.ds-pill.is-info  { background: rgba(131, 168, 186, 0.2); color: var(--steel-2); }
+.ds-pill.is-info  { background: var(--tint); color: var(--steel-2); }
 
 /* Indicador de atividade: 20 pt, traço 2 pt, 0,9 s */
 .ds-spinner {
@@ -488,7 +506,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .lab-sub   { font-size: 13px; color: var(--label-2); }
 .lab-tag {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
-  background: rgba(131, 168, 186, 0.18); color: var(--steel-2); font-size: 12px; font-weight: 500;
+  background: var(--tint); color: var(--steel-2); font-size: 12px; font-weight: 500;
 }
 .lab-spacer { flex: 1; }
 .lab-btn {
@@ -502,7 +520,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .lab-btn:active { transform: scale(0.96); }
 .lab-btn.is-primary { background: var(--steel); color: var(--ink-900); font-weight: 600; }
 .lab-btn.is-primary:hover { filter: brightness(1.08); }
-.lab-btn.is-on { background: rgba(131, 168, 186, 0.28); color: #fff; }
+.lab-btn.is-on { background: var(--tint); color: #fff; }
 .lab-btn[disabled] { opacity: 0.4; pointer-events: none; }
 
 /* --- 12.2 Palco (canvas ou cena) --- */
@@ -545,7 +563,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 }
 .lab-chip:hover { background: var(--fill-2); }
 .lab-chip:active { transform: scale(0.95); }
-.lab-chip.is-on { background: rgba(131, 168, 186, 0.26); border-color: var(--steel); color: #fff; }
+.lab-chip.is-on { background: var(--tint); border-color: var(--steel); color: #fff; }
 .lab-select {
   appearance: none; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--sep); border-radius: var(--r-sm);
   background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a9c6d4' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
@@ -556,7 +574,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 /* --- 12.4 Barra de status --- */
 .lab-status {
   grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4);
-  border-top: 1px solid var(--sep); background: rgba(11, 19, 27, 0.85);
+  border-top: 1px solid var(--sep); background: var(--bar-bg);
   font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden;
 }
 .lab-status i { width: 1px; height: 12px; background: var(--sep); }
@@ -583,3 +601,95 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
   .lab-back, .lab-btn { min-height: 44px; }
   .lab-chip, .lab-select { min-height: 40px; }
 }
+
+
+/* ============================================================ */
+/* CAPÍTULO 13: ACABAMENTO (fio de luz, reflexo, sombra, toque)  */
+/* ============================================================ */
+/* Uma luz só, fria, vinda de cima à esquerda. js/luz.js move    */
+/* --mx/--my; sem o script o reflexo fica parado no lugar certo. */
+
+/* inherits:false: mover a luz não recalcula os filhos do card */
+@property --mx { syntax: "<percentage>"; inherits: false; initial-value: 18%; }
+@property --my { syntax: "<percentage>"; inherits: false; initial-value: -12%; }
+
+:root {
+  --luz-rgb: 226 241 250;                      /* branco frio */
+  --fio: linear-gradient(145deg,
+    rgb(var(--luz-rgb) / 0.72), rgb(var(--luz-rgb) / 0.14) 34%,
+    rgb(var(--luz-rgb) / 0.07) 66%, rgb(var(--luz-rgb) / 0.4));
+  --sombra-1: 0 1px 2px rgb(3 8 13 / 0.4), 0 8px 16px -10px rgb(3 8 13 / 0.55);
+  --sombra-2: 0 1px 2px rgb(3 8 13 / 0.35), 0 10px 20px -10px rgb(3 8 13 / 0.45), 0 30px 50px -24px rgb(3 8 13 / 0.65);
+  --sombra-3: 0 2px 4px rgb(3 8 13 / 0.3), 0 18px 30px -12px rgb(3 8 13 / 0.5), 0 44px 70px -26px rgb(3 8 13 / 0.75);
+}
+
+/* --- 13.1 Fio de luz: 1 px em gradiente, recortado por máscara --- */
+:where(.fx-fio) { position: relative; }
+.fx-fio { border-color: transparent; }
+.fx-fio::after {
+  content: ""; position: absolute; inset: -1px; padding: 1px;
+  border-radius: inherit; background: var(--fio); pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* --- 13.2 Reflexo especular: em repouso no alto à esquerda --- */
+:where(.fx-reflexo) { position: relative; }
+.fx-reflexo { transition: --mx 0.35s var(--ease-out), --my 0.35s var(--ease-out); }
+.fx-reflexo::before {
+  --mx: inherit; --my: inherit;
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(220px circle at var(--mx) var(--my), rgb(var(--luz-rgb) / 0.2), transparent 72%),
+    linear-gradient(180deg, transparent 62%, rgb(var(--luz-rgb) / 0.05));
+}
+
+/* --- 13.3 Sombra em camadas: contato, ambiente, projeção --- */
+.fx-sombra { box-shadow: var(--sombra-2); }
+
+/* --- 13.4 Toque: `scale` próprio, não briga com transform --- */
+.fx-press {
+  transition: --mx 0.35s var(--ease-out), --my 0.35s var(--ease-out),
+              transform 0.35s var(--ease-out), scale 0.3s var(--ease-out),
+              box-shadow 0.35s ease, background-color 0.22s ease, filter 0.22s ease;
+}
+@media (hover: hover) { .fx-press.fx-sombra:hover { transform: translateY(-4px); box-shadow: var(--sombra-3); } }
+.fx-press:active { scale: 0.97; transition-duration: 0.35s, 0.35s, 0.1s, 0.1s, 0.1s, 0.1s, 0.1s; }
+.fx-press.fx-sombra:active { box-shadow: var(--sombra-1); }
+
+/* --- 13.5 Peça em cena 3D: tudo em um só `background` ---
+   118 peças: sem máscara, sem pseudo-elemento em repouso. O fio é
+   a borda transparente mostrando o gradiente do border-box, por
+   isso --peca tem de ser opaca. Mudar de estado é trocar --peca. */
+.fx-peca {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgb(var(--luz-rgb) / 0.15), transparent 46%) padding-box,
+    linear-gradient(0deg, rgb(3 8 13 / 0.34), transparent 34%) padding-box,
+    linear-gradient(var(--peca), var(--peca)) padding-box,
+    linear-gradient(145deg, rgb(var(--luz-rgb) / 0.7), transparent 40%, transparent 62%, rgb(var(--luz-rgb) / 0.34)) border-box,
+    linear-gradient(var(--peca-aro), var(--peca-aro)) border-box;
+}
+@media (hover: hover) {
+  .fx-peca:hover::before {                     /* só a peça sob o ponteiro */
+    --mx: inherit; --my: inherit;
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(34px circle at var(--mx) var(--my), rgb(var(--luz-rgb) / 0.5), transparent);
+  }
+}
+
+/* --- 13.6 Luz da cena: uma camada só, movida por transform --- */
+.fx-luz {
+  position: absolute; left: -260px; top: -260px; width: 520px; height: 520px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--luz-rgb) / 0.42), rgb(var(--luz-rgb) / 0.14) 45%, transparent);
+  mix-blend-mode: color-dodge; pointer-events: none; opacity: 0; transition: opacity 0.4s ease;
+}
+.fx-luz.is-acesa { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-reflexo, .fx-press, .fx-luz { transition: none; }
+  .fx-press.fx-sombra:hover { transform: none; }
+}
+@media (forced-colors: active) { .fx-fio { border-color: CanvasText; } .fx-fio::after { display: none; } }
+

@@ -312,3 +312,4 @@ export class World {
     b.held = false; b.asleep = true; b.still = 0; b.age = 0;
   }
 }
+

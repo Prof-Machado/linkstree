@@ -106,7 +106,7 @@ export class Rastros {
 // CAPÍTULO 03: CORES E TAMANHOS
 // ================================================================
 
-const AÇO = '131,168,186', LARANJA = '255,159,10';
+const AÇO = '90,168,245', LARANJA = '255,159,10';
 
 const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const mistura = (a, b, t) => a.map((c, i) => Math.round(c + (b[i] - c) * t));
@@ -435,3 +435,5 @@ function mediana(v) {
 export function fmtCurto(r) {
   return r >= 1 ? String(r) : r.toLocaleString('pt-BR', { maximumSignificantDigits: 1 });
 }
+
+

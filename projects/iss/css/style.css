@@ -149,7 +149,7 @@ button, input, select { font-family: var(--font); }
 .control-panel {
   width: var(--panel-w); flex: none; display: flex; flex-direction: column;
   overflow-y: auto; overscroll-behavior: contain;
-  background: linear-gradient(180deg, rgba(22, 36, 47, 0.96), rgba(11, 19, 27, 0.98));
+  background: linear-gradient(180deg, rgba(22, 36, 47, 0.96), rgba(10, 17, 28, 0.98));
   border-left: 1px solid var(--sep);
   scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent;
 }
@@ -234,7 +234,7 @@ button, input, select { font-family: var(--font); }
 .sat-item { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-top: 1px solid var(--sep); cursor: pointer; transition: background var(--t-fast) ease; }
 .sat-item:first-child { border-top: 0; }
 .sat-item:hover { background: var(--fill); }
-.sat-item.selected { background: rgba(131, 168, 186, 0.14); box-shadow: inset 2px 0 0 var(--steel); }
+.sat-item.selected { background: var(--tint); box-shadow: inset 2px 0 0 var(--steel); }
 .sat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .sat-name { font-size: 13px; font-weight: 600; }
 .sat-meta { font-size: 12px; color: var(--label-2); }
@@ -247,7 +247,7 @@ button, input, select { font-family: var(--font); }
 .pass-detail { margin-top: 2px; font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
 .pass-quality { display: inline-flex; margin-top: var(--s-2); height: 22px; align-items: center; padding: 0 9px; border-radius: var(--r-pill); font-size: 12px; font-weight: 500; }
 .pass-quality.excellent { background: rgba(48, 209, 88, 0.2); color: #5ee383; }
-.pass-quality.good      { background: rgba(131, 168, 186, 0.2); color: var(--steel-2); }
+.pass-quality.good      { background: var(--tint); color: var(--steel-2); }
 .pass-quality.poor      { background: var(--fill); color: var(--label-2); }
 
 .fact-card { padding: var(--s-4); margin-bottom: var(--s-2); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
@@ -256,7 +256,7 @@ button, input, select { font-family: var(--font); }
 
 .info-note {
   margin-top: var(--s-2); padding: var(--s-3); border-radius: var(--r-md);
-  background: rgba(131, 168, 186, 0.1); border-left: 3px solid var(--steel);
+  background: var(--tint); border-left: 3px solid var(--steel);
   font-size: 13px; line-height: 1.5; color: var(--label-2);
 }
 .info-note div + div { margin-top: 4px; }
@@ -279,7 +279,7 @@ button, input, select { font-family: var(--font); }
 }
 .control-panel button:not(.tab):hover { background: var(--fill-2); }
 .control-panel button:not(.tab):active { transform: scale(0.97); }
-.control-panel button.btn-active, .control-panel button.active:not(.tab) { background: rgba(131, 168, 186, 0.24); color: var(--steel-2); }
+.control-panel button.btn-active, .control-panel button.active:not(.tab) { background: var(--tint); color: var(--steel-2); }
 .control-panel button.btn-primary { width: 100%; min-height: 44px; margin-top: var(--s-2); background: var(--steel); color: var(--ink-900); font-size: 15px; font-weight: 600; }
 .control-panel button.btn-primary:hover { background: var(--steel-2); }
 .control-panel button.btn-wide { width: 100%; min-height: 40px; margin-top: var(--s-2); }
@@ -295,7 +295,7 @@ button, input, select { font-family: var(--font); }
   width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--sep); border-radius: var(--r-sm);
   background: var(--fill); color: var(--label); font-size: 15px; color-scheme: dark;
 }
-.sim-input:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px rgba(131, 168, 186, 0.3); }
+.sim-input:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px var(--tint); }
 select.sim-input { cursor: pointer; }
 
 /* Slider: trilho 4 pt + valor ao lado */
@@ -320,7 +320,7 @@ select.sim-input { cursor: pointer; }
 .toggle-knob { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); transition: transform 0.25s var(--ease); }
 .toggle-item input:checked + .toggle-track { background: var(--green); }
 .toggle-item input:checked + .toggle-track .toggle-knob { transform: translateX(18px); }
-.toggle-item input:focus-visible + .toggle-track { outline: 3px solid rgba(131, 168, 186, 0.6); outline-offset: 2px; }
+.toggle-item input:focus-visible + .toggle-track { outline: 3px solid var(--tint); outline-offset: 2px; }
 
 
 /* ============================================================ */
@@ -346,3 +346,5 @@ select.sim-input { cursor: pointer; }
   .tab-content.active { animation: none; }
   .tb-dot, .live-dot, .loading-logo { animation: none; }
 }
+
+

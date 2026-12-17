@@ -35,7 +35,7 @@
 @keyframes orb-surge { from { opacity: 0; transform: translate(-50%, -6px); } }
 
 /* Botão principal ligado: anel de aço em volta */
-.lab-btn.is-primary[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink-800), 0 0 0 4px rgba(131, 168, 186, 0.7); }
+.lab-btn.is-primary[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink-800), 0 0 0 4px var(--tint); }
 
 
 /* ============================================================ */
@@ -115,3 +115,4 @@
   .orb-massas, #corpoInfo:not([hidden]) { animation: none; }
   .lab-hint { transition: none; }
 }
+

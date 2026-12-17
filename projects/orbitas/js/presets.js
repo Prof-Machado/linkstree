@@ -219,3 +219,4 @@ export function criarSistema(p, opcoes = {}) {
   s.centralizar();
   return s;
 }
+

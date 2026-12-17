@@ -254,3 +254,4 @@ function build(kind) {
 }
 
 export const DICE = Object.fromEntries(['d4', 'd6', 'd8', 'd10', 'd10t', 'd10u', 'd12', 'd20'].map(k => [k, build(k)]));
+

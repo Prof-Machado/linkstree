@@ -236,7 +236,7 @@ function sparkline() {
   g.fillText('10⁻⁵', w - 24, Y(-5) - 3);
   const s = est.serie;
   if (s.length < 2) return;
-  g.strokeStyle = 'rgba(131,168,186,0.9)'; g.lineWidth = 1.3; g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(90,168,245,0.9)'; g.lineWidth = 1.3; g.lineJoin = 'round';
   g.beginPath();
   s.forEach((v, i) => { const x = i / 149 * w; i ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); });
   g.stroke();
@@ -649,3 +649,5 @@ requestAnimationFrame(quadro);
 
 // autoteste de invariante no navegador: a força interna não cria momento
 console.assert(Math.hypot(...est.sim.momentoLinear()) < 1e-15, 'momento linear inicial deveria ser nulo');
+
+

@@ -884,7 +884,7 @@ class OrbitalSimulation {
             ));
         }
         const geo = new THREE.BufferGeometry().setFromPoints(points);
-        const mat = new THREE.LineBasicMaterial({ color: 0x83a8ba, transparent: true, opacity: 0.6 });
+        const mat = new THREE.LineBasicMaterial({ color: 0x5aa8f5, transparent: true, opacity: 0.6 });
         this.objects.orbitLine = new THREE.Line(geo, mat);
         this.scene.add(this.objects.orbitLine);
     }
@@ -1227,7 +1227,7 @@ class OrbitalSimulation {
 
         // Fill
         ctx.lineTo(W, H); ctx.lineTo(0, H);
-        ctx.fillStyle = 'rgba(131,168,186,0.14)'; ctx.fill();
+        ctx.fillStyle = 'rgba(90,168,245,0.14)'; ctx.fill();
 
         // Label atual
         const cur = this.altHistory[this.altHistory.length - 1];
@@ -1504,3 +1504,5 @@ document.addEventListener('DOMContentLoaded', () => {
     const sim = new OrbitalSimulation();
     console.log('✅ Sistema pronto.');
 });
+
+

@@ -126,3 +126,4 @@ export class Bohr {
     ctx.fillText(this.Z + 'p⁺', cx, cy + 0.5);
   }
 }
+

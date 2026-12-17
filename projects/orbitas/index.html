@@ -15,7 +15,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>ÓRBITAS — Gravitação de N corpos</title>
     <meta name="description" content="Simulador de N corpos: Sistema Solar, Terra–Lua, binárias, figura-8, troianos e TRAPPIST-1, com energia e momento angular conservados.">
-    <meta name="theme-color" content="#0f1a24">
+    <meta name="theme-color" content="#0a111c">
     <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
 
@@ -50,7 +50,8 @@
         <!-- ============================================= -->
         <!-- CAPÍTULO 02: PALCO                            -->
         <!-- ============================================= -->
-        <main class="lab-stage" id="palco">
+        <main class="lab-stage fx-cena" id="palco">
+            <span class="fx-luz" aria-hidden="true"></span>
             <canvas id="tela" role="img" aria-label="Simulação gravitacional em 3D"></canvas>
 
             <!-- ITEM: massa do corpo lançado (só no modo lançar) -->
@@ -161,3 +162,6 @@
     <script type="module" src="js/app.js"></script>
 </body>
 </html>
+
+
+

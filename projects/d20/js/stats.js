@@ -256,3 +256,4 @@ export function tally(counts, dist, t) {
   counts[i]++;
   return true;
 }
+

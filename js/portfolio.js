@@ -81,8 +81,8 @@ if (pfCardList.length) {
  * branco com transparência.
  */
 
-const STEEL  = (a) => `rgba(131, 168, 186, ${a})`;
-const STEEL2 = (a) => `rgba(169, 198, 212, ${a})`;
+const STEEL  = (a) => `rgba(90, 168, 245, ${a})`;
+const STEEL2 = (a) => `rgba(169, 211, 255, ${a})`;
 const WHITE  = (a) => `rgba(255, 255, 255, ${a})`;
 const TAU    = Math.PI * 2;
 
@@ -250,7 +250,7 @@ const PREVIEWS = {
     }
     quads.sort((a, b) => b.z - a.z).forEach(({ pts, l }) => {
       ctx.fillStyle = `rgba(${Math.round(90 + 140 * l)}, ${Math.round(115 + 120 * l)}, ${Math.round(130 + 110 * l)}, 0.95)`;
-      ctx.strokeStyle = 'rgba(11, 19, 27, 0.9)'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(10, 17, 28, 0.9)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
       ctx.fill(); ctx.stroke();
     });
@@ -325,3 +325,4 @@ if (pfArts.length && pfMode) {
   pfReduce.addEventListener('change', syncLoop);
   syncLoop();
 }
+

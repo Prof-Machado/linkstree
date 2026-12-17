@@ -28,7 +28,7 @@
     <!-- ===================================================== -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0f1a24">
+    <meta name="theme-color" content="#0a111c">
     <link rel="manifest" href="manifest.json">
 
     <!-- ===================================================== -->
@@ -101,7 +101,7 @@
     <!-- CAPÍTULO 1: MODO 1 — LINKTREE                                -->
     <!-- ============================================================ -->
     <div id="mode-linktree" class="mode-wrapper mode-active">
-        <div class="lt-container">
+        <div class="lt-container fx-fio fx-reflexo fx-sombra">
 
             <!-- ============================================= -->
             <!-- SEÇÃO: PERFIL                                     -->
@@ -166,7 +166,7 @@
             <!-- ============================================= -->
             <!-- SEÇÃO: ATALHO PARA OS PROJETOS                    -->
             <!-- ============================================= -->
-            <button class="lt-labs" id="btn-labs" type="button">
+            <button class="lt-labs fx-fio fx-press" id="btn-labs" type="button">
                 <span class="lt-labs-dots" aria-hidden="true"><i></i><i></i><i></i></span>
                 Projects
                 <span class="lt-labs-count">6</span>
@@ -311,37 +311,37 @@
                 <!-- Regra: o OEFCI é sempre o último card -->
                 <div class="pf-cards" id="pf-cards">
 
-                    <a class="pf-card" href="projects/orbitas/" data-preview="orbitas">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/orbitas/" data-preview="orbitas">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>ÓRBITAS</strong>
                         <span>N-body gravity</span>
                         <em class="pf-card-tag">Verlet · Kepler</em>
                     </a>
-                    <a class="pf-card" href="projects/elementos/" data-preview="elementos">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/elementos/" data-preview="elementos">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>ELEMENTOS</strong>
                         <span>3D periodic table</span>
                         <em class="pf-card-tag">CSS 3D · IUPAC</em>
                     </a>
-                    <a class="pf-card" href="projects/d20/" data-preview="d20">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/d20/" data-preview="d20">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>D20</strong>
                         <span>Polyhedral dice</span>
                         <em class="pf-card-tag">Rigid body · χ²</em>
                     </a>
-                    <a class="pf-card" href="projects/iss/" data-preview="iss">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/iss/" data-preview="iss">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>ISS</strong>
                         <span>Live ISS tracker</span>
                         <em class="pf-card-tag">Three.js · Orbits</em>
                     </a>
-                    <a class="pf-card" href="projects/kubrik/" data-preview="kubrik">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/kubrik/" data-preview="kubrik">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>KUBRIK</strong>
                         <span>N×N cube solver</span>
                         <em class="pf-card-tag">Canvas · Group theory</em>
                     </a>
-                    <a class="pf-card" href="projects/oefci/" data-preview="oefci">
+                    <a class="pf-card fx-fio fx-reflexo fx-sombra fx-press" href="projects/oefci/" data-preview="oefci">
                         <canvas class="pf-card-art" aria-hidden="true"></canvas>
                         <strong>OEFCI</strong>
                         <span>Physics teaching research</span>
@@ -381,6 +381,9 @@
     <!-- Script: Slider de projetos do Portfolio -->
     <script src="js/portfolio.js?v=5"></script>
 
+    <!-- Script: Ponto de luz seguidor de mouse (acabamento) -->
+    <script src="js/luz.js?v=5"></script>
+
     <!-- Service Worker - PWA -->
     <script>
         if ("serviceWorker" in navigator) {
@@ -390,3 +393,5 @@
 
 </body>
 </html>
+
+

@@ -328,3 +328,4 @@ if (typeof module !== 'undefined' && module.exports) {
         KNOWN_SATELLITES
     };
 }
+

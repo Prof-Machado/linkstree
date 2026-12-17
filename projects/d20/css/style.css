@@ -71,7 +71,7 @@
 .d20-hist { margin: var(--s-3) 0 0; padding: 0; list-style: none; }
 .d20-hchip { display: inline-grid; place-items: center; cursor: default; }
 .d20-hchip:hover { background: var(--fill); }
-.d20-hchip.is-on:hover { background: rgba(131, 168, 186, 0.26); }
+.d20-hchip.is-on:hover { background: var(--tint); }
 
 
 /* ============================================================ */
@@ -81,7 +81,7 @@
 .d20-chart { display: block; width: 100%; height: 140px; }
 .d20-legend { display: flex; gap: var(--s-3); margin: 6px 0 var(--s-3); font-size: 11px; color: var(--label-3); }
 .d20-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.d20-legend .is-obs::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: rgba(131, 168, 186, 0.7); }
+.d20-legend .is-obs::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); }
 .d20-legend .is-exp::before { content: ""; width: 10px; height: 2px; border-radius: 1px; background: #fff; }
 .d20-mean { font-size: 16px !important; }
 .lab-grid + .lab-row { margin-top: var(--s-2); }
@@ -120,3 +120,4 @@
   .d20-pulse { animation: none; }
   .d20-die { animation: none; }
 }
+

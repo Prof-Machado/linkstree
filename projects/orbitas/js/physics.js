@@ -399,3 +399,4 @@ export class Sistema {
     return s && s.voltas > 0 ? (s.tVolta - s.t0) / s.voltas : NaN;
   }
 }
+

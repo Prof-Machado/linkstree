@@ -172,7 +172,7 @@ export class Renderer {
     const { ctx } = this, W2 = this.W / 2, D2 = this.D / 2;
     const q = [[-W2, 0, D2], [W2, 0, D2], [W2, WALL, D2], [-W2, WALL, D2]].map(p => this.project(p));
     this.path(q);
-    ctx.fillStyle = 'rgba(131, 168, 186, 0.05)'; ctx.fill();
+    ctx.fillStyle = 'rgba(90, 168, 245, 0.05)'; ctx.fill();
     ctx.strokeStyle = 'rgba(169, 198, 212, 0.3)';
     ctx.beginPath(); ctx.moveTo(q[3][0], q[3][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.stroke();
   }
@@ -244,7 +244,7 @@ export class Renderer {
       ctx.fill();
       ctx.strokeStyle = lit ? `rgba(169, 198, 212, ${0.3 + 0.6 * lit})` : 'rgba(200, 222, 234, 0.26)';
       ctx.lineWidth = lit ? 1.5 : 1;
-      if (lit) { ctx.shadowColor = 'rgba(131, 168, 186, 0.9)'; ctx.shadowBlur = 14 * lit; }
+      if (lit) { ctx.shadowColor = 'rgba(90, 168, 245, 0.9)'; ctx.shadowBlur = 14 * lit; }
       ctx.stroke();
       ctx.shadowBlur = 0;
       this.drawMarks(b, f, Math.min(1, facing * 2.2), lit);
@@ -289,7 +289,7 @@ export class Renderer {
     ctx.lineWidth = ground ? 1.2 : 2;
     ctx.lineCap = 'round';
     for (let i = 1; i < P.length; i++) {
-      ctx.strokeStyle = `rgba(131, 168, 186, ${a0 * i / P.length})`;
+      ctx.strokeStyle = `rgba(90, 168, 245, ${a0 * i / P.length})`;
       ctx.beginPath(); ctx.moveTo(P[i - 1][0], P[i - 1][1]); ctx.lineTo(P[i][0], P[i][1]); ctx.stroke();
     }
   }
@@ -333,3 +333,5 @@ export class Renderer {
     ctx.restore();
   }
 }
+
+

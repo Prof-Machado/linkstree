@@ -682,3 +682,4 @@ abrir();
 // Invariante: a contagem de estados fecha em 118
 console.assert(['solido', 'liquido', 'gasoso', 'desconhecido']
   .reduce((s, k) => s + +$('n-' + k).textContent, 0) === 118, 'estados não somam 118');
+

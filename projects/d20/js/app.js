@@ -300,7 +300,7 @@ function drawChart() {
   const ymax = Math.min(pk * 3, Math.max(pk, N ? Math.max(...counts) / N : 0)) * 1.1;
   const bw = w / n, gap = bw > 6 ? 1.5 : bw > 3 ? 0.5 : 0;
   const Y = p => h - B - (p / ymax) * H;
-  ctx.fillStyle = 'rgba(131, 168, 186, 0.55)';
+  ctx.fillStyle = 'rgba(90, 168, 245, 0.55)';
   if (N) counts.forEach((c, i) => { if (c) { const y = Math.max(T, Y(c / N)); ctx.fillRect(i * bw + gap / 2, y, bw - gap, h - B - y); } });
 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
@@ -535,3 +535,5 @@ resize();
 setSpec(S.parse('d20'));
 roll();
 start();
+
+

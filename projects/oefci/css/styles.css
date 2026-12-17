@@ -133,7 +133,7 @@ h1, h2, h3, strong { color: var(--label); }
 .timeline li { position: relative; padding: 0 0 var(--s-5) var(--s-6); }
 .timeline li::before {
   content: ""; position: absolute; left: 0; top: 6px; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--steel); box-shadow: 0 0 0 4px rgba(131, 168, 186, 0.18);
+  background: var(--steel); box-shadow: 0 0 0 4px var(--tint);
 }
 .timeline li::after { content: ""; position: absolute; left: 4px; top: 20px; bottom: 2px; width: 1px; background: var(--sep); }
 .timeline li:last-child { padding-bottom: 0; }
@@ -190,9 +190,9 @@ h1, h2, h3, strong { color: var(--label); }
 }
 /* Mesma família de cor (azul-aço → ardósia), matizes diferentes */
 .tile-media--a { background: radial-gradient(120% 120% at 20% 0%, #a9c6d4, #5f8597 50%, #16242f 100%); }
-.tile-media--b { background: radial-gradient(120% 120% at 80% 0%, #83a8ba, #3d5a6b 55%, #0f1a24 100%); }
-.tile-media--c { background: radial-gradient(120% 120% at 20% 100%, #a9c6d4, #4b6e80 55%, #0f1a24 100%); }
-.tile-media--d { background: radial-gradient(120% 120% at 80% 100%, #83a8ba, #2b4352 60%, #0b131b 100%); }
+.tile-media--b { background: radial-gradient(120% 120% at 80% 0%, var(--steel), #3d5a6b 55%, var(--ink-900) 100%); }
+.tile-media--c { background: radial-gradient(120% 120% at 20% 100%, #a9c6d4, #4b6e80 55%, var(--ink-900) 100%); }
+.tile-media--d { background: radial-gradient(120% 120% at 80% 100%, var(--steel), #2b4352 60%, #0b131b 100%); }
 .tile-body { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-4) var(--s-5); }
 .tile-body .ds-more { margin-top: var(--s-2); }
 .ds-tile.is-unavailable { cursor: default; opacity: 0.55; }
@@ -250,3 +250,4 @@ h1, h2, h3, strong { color: var(--label); }
   .contact { padding: var(--s-6); }
   .contact .ds-btn { width: 100%; }
 }
+
