@@ -1,7 +1,7 @@
 /* ============================================================ */
 /* TÍTULO PRINCIPAL DO ARQUIVO JAVASCRIPT                        */
 /* entity.js — Cubo Mágico flutuante (Modo 1)                   */
-/* v4: cubo 3×3 real, giros de camada e solução pelos inversos  */
+/* v6: ponto fixo ao lado do cartão (não vagueia mais pela tela) */
 /* ============================================================ */
 
 
@@ -14,6 +14,7 @@ const speechEl    = document.getElementById('entity-speech');
 const shadowEl    = document.getElementById('entity-shadow');
 const floatLayer  = document.getElementById('floating-layer');
 const containerEl = document.querySelector('.lt-container');
+const reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 
 /* ============================================================ */
@@ -206,243 +207,47 @@ function cubePause() {
 
 function cubeResume() {
   cubePause();
-  cubeLifeCycle();
+  if (!reducedMotionMQ.matches) cubeLifeCycle();
 }
 
-cubeLifeCycle();
+if (!reducedMotionMQ.matches) cubeLifeCycle();
 
 
 /* ============================================================ */
-/* CAPÍTULO 04: ESTADO DE POSIÇÃO, VELOCIDADE E FÍSICA          */
+/* CAPÍTULO 04: POSIÇÃO FIXA AO LADO DO CARTÃO                   */
 /* ============================================================ */
+/*
+ * O cubo não vagueia mais: fica ancorado junto do cartão, recalculado
+ * a cada quadro a partir do retângulo real do cartão. Com largura
+ * suficiente, fica à direita dele; em telas estreitas, dentro do seu
+ * canto superior direito (o cartão ocupa a tela toda ali).
+ */
 
-let entityX  = window.innerWidth  * 0.10;
-let entityY  = window.innerHeight * 0.50;
-let entityVX = 1.2;
-let entityVY = 0.8;
-let targetX  = entityX;
-let targetY  = entityY;
-let mouseX   = window.innerWidth  / 2;
-let mouseY   = window.innerHeight / 2;
+const dockedMQ = window.matchMedia('(max-width: 760px)');
+let entityRafActive = true;
+let floatPhase = 0;   /* para a flutuação vertical de ±4px, período 3s */
 
-let cubeRotX  = 15;
-let cubeRotY  = 25;
-let cubeRotVX = 0.3;
-let cubeRotVY = 0.45;
-
-let entityIdle      = false;
-
-/* Em telas estreitas o cartão ocupa a largura toda: a entidade fica
-   ancorada no canto superior direito em vez de passear sobre o conteúdo */
-const dockedMQ = window.matchMedia('(max-width: 600px)');
-const isDocked = () => dockedMQ.matches;
-let entityRafActive = true;  /* flag para pausar o RAF ao esconder */
-
-/* Lista de trails ativos (para limpeza) */
-const activeTrails = new Set();
-
-
-/* ============================================================ */
-/* SESSÃO 04.1: RASTREAMENTO DO MOUSE                            */
-/* ============================================================ */
-
-document.addEventListener('mousemove', (e) => {
-  mouseX = e.clientX;
-  mouseY = e.clientY;
-});
-
-
-/* ============================================================ */
-/* CAPÍTULO 05: FUNÇÕES UTILITÁRIAS                             */
-/* ============================================================ */
-
-function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
-
-function getContainerRect() {
-  if (!containerEl) return null;
-  const r = containerEl.getBoundingClientRect();
-  const m = 70;
-  return {
-    left:  r.left   - m,  top:  r.top    - m,
-    right: r.right  + m,  bottom: r.bottom + m,
-    cx:    r.left + r.width  / 2,
-    cy:    r.top  + r.height / 2,
-    hw:    r.width  / 2 + m,
-    hh:    r.height / 2 + m,
-  };
+function anchorPoint() {
+  const r = containerEl ? containerEl.getBoundingClientRect() : null;
+  if (!r) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  if (dockedMQ.matches) return { x: r.right - 54, y: r.top + 30 };
+  return { x: r.right + 36, y: r.top + r.height / 2 };
 }
 
-function insideContainer(x, y) {
-  const cr = getContainerRect();
-  return cr && x > cr.left && x < cr.right && y > cr.top && y < cr.bottom;
-}
+function animateEntity(now) {
+  if (!entityRafActive) return;
 
-function randomFreePoint() {
-  const m = 70;
-  let x, y, tries = 0;
-  do {
-    x = Math.random() * (window.innerWidth  - m * 2) + m;
-    y = Math.random() * (window.innerHeight - m * 2) + m;
-    tries++;
-  } while (insideContainer(x, y) && tries < 30);
-  return { x, y };
-}
+  const p = anchorPoint();
+  const bob = reducedMotionMQ.matches ? 0 : Math.sin((now || 0) / 1000 * (Math.PI * 2 / 3)) * 4;
 
+  entityEl.style.transform = `translate(${p.x - 30}px, ${p.y + bob - 30}px)`;   /* -30: centraliza o cubo de 60px no ponto de ancoragem */
+  shadowEl.style.left    = p.x + 'px';
+  shadowEl.style.top     = (p.y + bob + 44) + 'px';
+  shadowEl.style.opacity = '0.2';
 
-/* ============================================================ */
-/* CAPÍTULO 06: ZONAS FAVORITAS E COMPORTAMENTOS                */
-/* ============================================================ */
-
-const ZONES = [
-  () => ({ x: window.innerWidth * 0.07,  y: window.innerHeight * 0.10 }),
-  () => ({ x: window.innerWidth * 0.93,  y: window.innerHeight * 0.10 }),
-  () => ({ x: window.innerWidth * 0.07,  y: window.innerHeight * 0.90 }),
-  () => ({ x: window.innerWidth * 0.93,  y: window.innerHeight * 0.90 }),
-  () => ({ x: window.innerWidth * 0.50,  y: window.innerHeight * 0.05 }),
-  () => ({ x: window.innerWidth * 0.50,  y: window.innerHeight * 0.95 }),
-  () => ({ x: window.innerWidth * 0.04,  y: window.innerHeight * 0.50 }),
-  () => ({ x: window.innerWidth * 0.96,  y: window.innerHeight * 0.50 }),
-  () => ({ x: window.innerWidth * 0.15,  y: window.innerHeight * 0.20 }),
-  () => ({ x: window.innerWidth * 0.85,  y: window.innerHeight * 0.20 }),
-  () => ({ x: window.innerWidth * 0.15,  y: window.innerHeight * 0.80 }),
-  () => ({ x: window.innerWidth * 0.85,  y: window.innerHeight * 0.80 }),
-];
-
-function behaviorZone() {
-  const z = ZONES[Math.floor(Math.random() * ZONES.length)]();
-  targetX = z.x;  targetY = z.y;
-}
-
-function behaviorWander() {
-  const p = randomFreePoint();
-  targetX = p.x;  targetY = p.y;
-}
-
-function behaviorCuriosity() {
-  const dx = mouseX - entityX, dy = mouseY - entityY;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 200) {
-    const fx = clamp(entityX - dx * 2.2, 50, window.innerWidth  - 50);
-    const fy = clamp(entityY - dy * 2.2, 50, window.innerHeight - 50);
-    if (!insideContainer(fx, fy)) { targetX = fx; targetY = fy; }
-    else behaviorZone();
+  if (!reducedMotionMQ.matches) {
+    cubeBody.style.transform = `rotateX(${15 + bob}deg) rotateY(${25 + bob * 1.5}deg)`;
   }
-}
-
-function chooseBehavior() {
-  if (entityIdle || isDocked()) return;
-  const r = Math.random();
-  if      (r < 0.55) behaviorZone();
-  else if (r < 0.85) behaviorWander();
-  behaviorCuriosity();
-}
-
-
-/* ============================================================ */
-/* CAPÍTULO 07: REPULSÃO DO CONTAINER (LinkTree)                */
-/* ============================================================ */
-
-function applyContainerRepulsion() {
-  const cr = getContainerRect();
-  if (!cr) return;
-  const dx = entityX - cr.cx, dy = entityY - cr.cy;
-  const nx = dx / cr.hw, ny = dy / cr.hh;
-  const dist = Math.hypot(nx, ny);
-  if (dist < 1.0) {
-    const force = 1.0 - dist;
-    const mag   = dist > 0.001 ? dist : 0.001;
-    const boost = dist < 0.55 ? 8 : 3;
-    entityVX += (dx / mag / cr.hw) * force * boost;
-    entityVY += (dy / mag / cr.hh) * force * boost;
-  }
-}
-
-
-/* ============================================================ */
-/* CAPÍTULO 08: SISTEMA DE RASTRO (TRAILS)                      */
-/* ============================================================ */
-
-function createTrail() {
-  const t = document.createElement('div');
-  t.className = 'entity-trail';
-  t.style.left = entityX + 'px';
-  t.style.top  = entityY + 'px';
-  document.body.appendChild(t);
-  activeTrails.add(t);
-
-  setTimeout(() => {
-    t.style.opacity   = '0';
-    t.style.transform = 'translate(-50%,-50%) scale(0.2)';
-  }, 10);
-
-  setTimeout(() => {
-    t.remove();
-    activeTrails.delete(t);
-  }, 650);
-}
-
-/* Item: Limpeza completa de todos os trails */
-function clearAllTrails() {
-  activeTrails.forEach(t => {
-    t.style.opacity = '0';
-    setTimeout(() => { t.remove(); activeTrails.delete(t); }, 200);
-  });
-}
-
-
-/* ============================================================ */
-/* CAPÍTULO 09: LOOP PRINCIPAL DE ANIMAÇÃO (RAF)                */
-/* ============================================================ */
-
-function animateEntity() {
-  if (!entityRafActive) return;  /* pausa quando escondido */
-
-  if (isDocked()) {
-    targetX = window.innerWidth - 40;
-    targetY = 40;
-  } else if (entityIdle) {
-    /* Falando: o cubo para onde está, para o botão do balão não fugir do clique */
-    targetX = entityX;
-    targetY = entityY;
-  }
-
-  entityVX += (targetX - entityX) * 0.003;
-  entityVY += (targetY - entityY) * 0.003;
-
-  if (!isDocked() && !entityIdle) applyContainerRepulsion();
-
-  const speed    = Math.hypot(entityVX, entityVY);
-  const maxSpeed = insideContainer(entityX, entityY) ? 18 : 11;
-  if (speed > maxSpeed) {
-    entityVX = (entityVX / speed) * maxSpeed;
-    entityVY = (entityVY / speed) * maxSpeed;
-  }
-
-  entityVX *= 0.915;
-  entityVY *= 0.915;
-
-  entityX += entityVX;
-  entityY += entityVY;
-
-  entityX = clamp(entityX, 50, window.innerWidth  - 50);
-  entityY = clamp(entityY, 50, window.innerHeight - 50);
-
-  /* Rotação autônoma do cubo */
-  cubeRotVX += entityVY * 0.015 - cubeRotVX * 0.04;
-  cubeRotVY += entityVX * 0.015 - cubeRotVY * 0.04;
-  cubeRotVX  = clamp(cubeRotVX, -1.8, 1.8);
-  cubeRotVY  = clamp(cubeRotVY, -1.8, 1.8);
-  cubeRotX  += 0.28 + cubeRotVX;
-  cubeRotY  += 0.42 + cubeRotVY;
-
-  entityEl.style.transform = `translate(${entityX}px, ${entityY}px)`;
-  cubeBody.style.transform = `rotateX(${cubeRotX}deg) rotateY(${cubeRotY}deg)`;
-
-  shadowEl.style.left    = entityX + 'px';
-  shadowEl.style.top     = (entityY + 48) + 'px';
-  shadowEl.style.opacity = String(clamp(0.12 + speed * 0.025, 0.05, 0.45));
-
-  if (!isDocked() && Math.random() < 0.22) createTrail();
 
   requestAnimationFrame(animateEntity);
 }
@@ -451,24 +256,19 @@ animateEntity();
 
 
 /* ============================================================ */
-/* CAPÍTULO 10: BALÃO DE FALA E CICLO DE VIDA                   */
+/* CAPÍTULO 05: BALÃO DE FALA E CICLO DE VIDA                    */
 /* ============================================================ */
+/* Aparece uma vez, 600ms depois da abertura, por 5s; depois só com
+   clique ou Enter no cubo. Sem movimento reduzido: não abre sozinho. */
 
 let talkTimer = null;
 
 function entityHush(delay) {
   clearTimeout(talkTimer);
-  talkTimer = setTimeout(() => {
-    speechEl.classList.remove('show');
-    entityIdle = false;
-    chooseBehavior();
-  }, delay);
+  talkTimer = setTimeout(() => speechEl.classList.remove('show'), delay);
 }
 
-function entityTalk(delay = 3600) {
-  entityIdle = true;
-  entityVX   = 0;
-  entityVY   = 0;
+function entityTalk(delay = 5000) {
   speechEl.classList.add('show');
   entityHush(delay);
 }
@@ -486,33 +286,11 @@ cubeScene.addEventListener('keydown', (e) => {
   }
 });
 
-let lifeIntervalId = null;
-
-function startLifeCycle() {
-  lifeIntervalId = setInterval(() => {
-    if (entityIdle) return;
-    if (Math.random() < 0.42) entityTalk();
-    else chooseBehavior();
-  }, 2200);
-
-  /* Primeira aparição rápida do balão */
-  setTimeout(() => {
-    if (!entityIdle) entityTalk();
-  }, 800);
-}
-
-function stopLifeCycle() {
-  if (lifeIntervalId) {
-    clearInterval(lifeIntervalId);
-    lifeIntervalId = null;
-  }
-}
-
-startLifeCycle();
+if (!reducedMotionMQ.matches) setTimeout(() => entityTalk(5000), 600);
 
 
 /* ============================================================ */
-/* CAPÍTULO 11: API PÚBLICA (EXPORTAÇÕES GLOBAIS)               */
+/* CAPÍTULO 06: API PÚBLICA (EXPORTAÇÕES GLOBAIS)                */
 /* ============================================================ */
 
 window.entityModule = {
@@ -522,15 +300,10 @@ window.entityModule = {
    */
   hide: () => {
     entityRafActive = false;
-    stopLifeCycle();
     cubePause();
     clearTimeout(talkTimer);
     speechEl.classList.remove('show');
-    entityIdle = false;
-
-    clearAllTrails();
     shadowEl.style.opacity = '0';
-
     floatLayer.classList.add('entity-hidden');
   },
 
@@ -540,12 +313,8 @@ window.entityModule = {
   show: () => {
     floatLayer.classList.remove('entity-hidden');
     shadowEl.style.opacity = '';
-
     entityRafActive = true;
     animateEntity();
-
     cubeResume();
-
-    startLifeCycle();
   },
 };

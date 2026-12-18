@@ -259,55 +259,21 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, rgba(255,255,255,0.13), rgba(255,255,255,0.05));
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(145deg, rgba(255,255,255,0.22), rgba(255,255,255,0.1));
+  border: 1px solid rgba(255, 255, 255, 0.3);
   overflow: hidden;
   transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.lt-links a::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(90, 168, 245, 0.28), rgba(90,168,245,0.2));
-  z-index: 0;
-  transition: all 0.4s ease;
-}
-
-.lt-links a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,0.705), transparent 70%);
-  transform: translateY(-100%) rotate(20deg);
-  transition: all 0.6s ease;
-}
-
 .lt-links img {
-  width: 28px;
+  width: 24px;
   z-index: 1;
-  filter: brightness(0) invert(1) opacity(0.7);
-  transition: all 0.3s ease;
+  filter: brightness(0) invert(1);
 }
 
-.lt-links a:hover {
-  transform: translateY(-6px) scale(1.08);
-  box-shadow: 0 10px 20px rgba(90, 168, 245, 0.22), 0 0 20px rgba(90, 168, 245, 0.22);
-}
-
-.lt-links a:hover::after {
-  transform: translateY(100%) rotate(20deg);
-}
-
-.lt-links a:hover::before {
-  background: linear-gradient(135deg, rgba(255,255,255,0.425), var(--steel));
-}
-
-.lt-links a:hover img {
-  opacity: 1;
-  transform: scale(1.1);
+.lt-links a:hover, .lt-links a:focus-visible {
+  background: linear-gradient(135deg, #a9c6d4, var(--steel) 45%, #4b6e80);
+  border-color: rgba(255, 255, 255, 0.5);
 }
 
 
@@ -1067,12 +1033,12 @@ a.pf-card { color: inherit; text-decoration: none; }
 }
 .lt-switch:has(input:focus-visible) .lt-slider { outline: 3px solid rgba(90, 168, 245, 0.22); outline-offset: 3px; }
 
-/* --- 11.1 Ícones de links: crescem e ganham cor no destaque (sem luz) --- */
+/* --- 11.1 Ícones de links: crescem e ganham cor no destaque --- */
 .lt-links a, .pf-links a {
-  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.45s ease, border-color 0.3s ease;
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.45s ease, border-color 0.3s ease, background 0.35s ease;
 }
-.lt-links a::before, .pf-links a::before { transition: background 0.35s ease; }
-.lt-links a::after, .pf-links a::after { display: none; }      /* sem faixa de luz */
+.pf-links a::before { transition: background 0.35s ease; }
+.pf-links a::after { display: none; }      /* sem faixa de luz */
 .lt-links img, .pf-links img { transition: transform 0.35s var(--ease); }
 
 .lt-links a:hover, .lt-links a:focus-visible,
@@ -1081,7 +1047,6 @@ a.pf-card { color: inherit; text-decoration: none; }
   border-color: rgba(255, 255, 255, 0.4);
   box-shadow: 0 10px 22px rgba(10, 17, 28, 0.35);
 }
-.lt-links a:hover::before, .lt-links a:focus-visible::before,
 .pf-links a:hover::before, .pf-links a:focus-visible::before {
   background: linear-gradient(135deg, #a9c6d4, var(--steel) 45%, #4b6e80);
 }
@@ -1167,7 +1132,7 @@ canvas.lt-profile-img {
   align-items: center;
   gap: 10px;
   height: 40px;
-  margin: 14px auto 4px;
+  margin: 26px auto 4px;
   padding: 0 8px 0 14px;
   border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 999px;
@@ -1224,10 +1189,6 @@ canvas.lt-profile-img {
 
 /* --- 12.6 Ajustes da revisão de design --- */
 .lt-labs { height: 44px; }
-@media (max-width: 600px) {
-  /* faixa livre no topo: o cubo estacionado não cobre o cartão */
-  #mode-linktree { padding-top: 84px; }
-}
 /* telas baixas (ex.: 1280 × 800): cards e controles cabem inteiros */
 @media (min-width: 601px) and (max-height: 860px) {
   .pf-nav { padding-top: 24px; padding-bottom: 16px; }
