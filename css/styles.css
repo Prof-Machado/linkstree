@@ -23,9 +23,10 @@
   --ink-faint: rgba(29, 29, 31, 0.45);    /* texto terciário / rótulos */
   --hairline:  rgba(10, 17, 28, 0.10);    /* fio de 1 px dos cartões */
 
-  --steel:   #0a111c;   /* gelo profundo: cor única de detalhe (botões, ícones) */
-  --steel-2: #1b283b;   /* gelo profundo, hover */
-  --steel-3: #050810;   /* gelo profundo, pressionado */
+  /* preto e branco: cor única de detalhe (botões, ícones) */
+  --steel:   #000000;
+  --steel-2: #262626;   /* hover */
+  --steel-3: #000000;   /* pressionado */
 }
 
 /* ============================================================ */
