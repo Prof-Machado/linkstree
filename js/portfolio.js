@@ -54,12 +54,19 @@ if (pfCardList.length) {
   pfPrev.addEventListener('click', () => selectCard(pfIndex - 1));
   pfNext.addEventListener('click', () => selectCard(pfIndex + 1));
 
-  /* Setas escolhem; Enter abre. Só com o Modo Portfolio visível */
+  /* Setas escolhem (foco itinerante: o foco de teclado segue o card atual,
+     senão o Enter nativo do link ativava o card que ficou focado antes,
+     não o que a seta tinha escolhido). Só com o Modo Portfolio visível,
+     e só quando o foco já está num card. */
   document.addEventListener('keydown', (e) => {
-    if (!pfVisible() || e.target.closest('input, textarea')) return;
-    if (e.key === 'ArrowRight') selectCard(pfIndex + 1);
-    if (e.key === 'ArrowLeft')  selectCard(pfIndex - 1);
-    if (e.key === 'Enter' && !e.target.closest('a, button')) pfCardList[pfIndex].click();
+    if (!pfVisible() || !e.target.closest('.pf-card')) return;
+    let moved = true;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') selectCard(pfIndex + 1);
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') selectCard(pfIndex - 1);
+    else if (e.key === 'Home') selectCard(0);
+    else if (e.key === 'End') selectCard(pfCardList.length - 1);
+    else moved = false;
+    if (moved) { e.preventDefault(); pfCardList[pfIndex].focus({ preventScroll: true }); }
   });
 
   /* Passar o mouse ou focar um card também atualiza o contador */
@@ -88,6 +95,7 @@ const TAU    = Math.PI * 2;
 
 /* --- 04.1 Projeção 3D mínima (giro em y, inclinação em x) --- */
 function project(p, yaw, pitch, cx, cy, s) {
+  pitch = -pitch;   /* câmera olhava de baixo: KUBRIK/ELEMENTOS viam-se por baixo, D20 desenhava as faces de trás */
   const cyw = Math.cos(yaw), syw = Math.sin(yaw);
   const x1 = p[0] * cyw + p[2] * syw;
   const z1 = -p[0] * syw + p[2] * cyw;
@@ -256,21 +264,27 @@ const PREVIEWS = {
     });
   },
 
-  /* OEFCI: barras crescendo e a linha de tendência */
+  /* OEFCI: dados reais da pesquisa (projects/oefci/index.html) — acertos e erros, sem tendência inventada */
   oefci(ctx, w, h, t) {
-    const n = 7, pad = 18, bw = (w - pad * 2) / n, base = h - 18;
-    const grow = Math.min(1, (t % 6) / 1.6), ease = 1 - (1 - grow) ** 3;
+    const n = 9, pad = 16, bw = (w - pad * 2) / n, base = h - 16;
+    const grow = Math.min(1, (t % 6) / 1.2), ease = 1 - (1 - grow) ** 3;
     ctx.strokeStyle = WHITE(0.12); ctx.lineWidth = 1;
-    for (let k = 1; k <= 3; k++) { const y = base - k * (h - 40) / 3; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke(); }
-    const vals = [0.32, 0.41, 0.38, 0.55, 0.61, 0.7, 0.82];
-    const tops = vals.map((v, i) => {
-      const x = pad + i * bw + bw * 0.2, hh = v * (h - 40) * ease;
-      ctx.fillStyle = STEEL(0.25 + v * 0.6);
-      ctx.beginPath(); ctx.roundRect(x, base - hh, bw * 0.6, hh, 3); ctx.fill();
-      return [x + bw * 0.3, base - hh];
+    for (let k = 1; k <= 3; k++) { const y = base - k * (h - 32) / 3; ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke(); }
+    const acertos = [87.85, 80.06, 68.52, 82.72, 77.78];
+    const erros   = [57.63, 92.59, 81.48, 96.30];
+    acertos.forEach((v, i) => {
+      const x = pad + i * bw + bw * 0.18, hh = (v / 100) * (h - 32) * ease;
+      ctx.fillStyle = STEEL(0.35 + (v / 100) * 0.5);
+      ctx.beginPath(); ctx.roundRect(x, base - hh, bw * 0.64, hh, 3); ctx.fill();
     });
-    ctx.strokeStyle = WHITE(0.8); ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(tops[0][0], tops[0][1]); ctx.lineTo(tops[n - 1][0], tops[n - 1][1]); ctx.stroke();
+    erros.forEach((v, i) => {
+      const x = pad + (acertos.length + i) * bw + bw * 0.18, hh = (v / 100) * (h - 32) * ease;
+      ctx.strokeStyle = 'rgba(214, 90, 70, 0.6)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(x, base - hh, bw * 0.64, hh, 3); ctx.stroke();
+    });
+    const yMeio = base - 0.5 * (h - 32);                       /* linha de 50%, fixa — não é tendência */
+    ctx.strokeStyle = WHITE(0.3); ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pad, yMeio); ctx.lineTo(w - pad, yMeio); ctx.stroke();
     ctx.setLineDash([]);
   },
 };

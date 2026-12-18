@@ -302,7 +302,9 @@ function goToPortfolio() {
   const finish = () => {
     isTransitioning = false;
     modePortfolio.scrollTop = 0;
-    if (btnToLinktree) btnToLinktree.focus({ preventScroll: true });
+    const current = modePortfolio.querySelector('.pf-card.is-current');  /* não "Let's talk": Enter lá devolvia ao LinkTree */
+    if (current) current.focus({ preventScroll: true });
+    else if (btnToLinktree) btnToLinktree.focus({ preventScroll: true });
   };
   if (reducedMotion.matches) crossFade(modeLinktree, modePortfolio, 'block', finish);
   else animateLTtoPF(finish);
@@ -365,4 +367,4 @@ if (location.hash === '#projects') {
 }
 
 /* Depois da abertura do cartão (≈ 4 s), o CSS deixa o JS no controle */
-setTimeout(freezeIntro, 4200);
+setTimeout(freezeIntro, 700);   /* a abertura do cartão (lt-in) dura 0,42s + cascata; 700ms cobre isso */
