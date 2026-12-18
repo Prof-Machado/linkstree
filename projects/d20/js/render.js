@@ -21,9 +21,19 @@ const DIST  = 64;                      // cm até o centro da bandeja
 const LIGHT = norm([-0.45, 1, 0.6]);   // de cima, à esquerda, da frente
 export const WALL = 2.2;               // altura da borda da bandeja (cm)
 
-// Corpo de ardósia/aço: cor no escuro → cor na luz (r, g, b)
-const BODY = { dark: [16, 28, 38], lit: [112, 148, 167] };
-const BODY_T = { dark: [30, 38, 46], lit: [150, 166, 176] };   // d10 das dezenas: aço mais claro
+// Corpo por tipo de dado: cor no escuro → cor na luz (r, g, b). Matiz anda ~25° por tipo.
+const BODY_BY_KIND = {
+  d4:   { dark: [23, 51, 50],  lit: [79, 143, 140] },
+  d6:   { dark: [22, 43, 58],  lit: [90, 135, 168] },
+  d8:   { dark: [33, 31, 56],  lit: [118, 114, 168] },
+  d10:  { dark: [20, 34, 58],  lit: [77, 115, 173] },
+  d10u: { dark: [29, 42, 53],  lit: [112, 140, 160] },   // d100 unidades
+  d12:  { dark: [23, 48, 40],  lit: [94, 143, 124] },
+  d20:  { dark: [23, 41, 52],  lit: [100, 134, 154] },
+  d10t: { dark: [38, 44, 51],  lit: [137, 148, 160] },   // d100 dezenas
+};
+const BODY = BODY_BY_KIND.d20;
+const BODY_T = BODY_BY_KIND.d10t;
 
 const SURF = {
   madeira: { a: '#1c2b36', b: '#0f1922', grid: 'rgba(169, 198, 212, 0.055)', planks: true },
@@ -222,7 +232,7 @@ export class Renderer {
   drawDie(b) {
     const { ctx } = this, die = b.die, M = b.M;
     const P = b.wv.map(r => this.project(add(b.p, r)));
-    const col = die.kind === 'd10t' ? BODY_T : BODY;
+    const col = BODY_BY_KIND[die.kind] || BODY;
     const glow = b.glow || 0;
 
     // Face de cima (a que brilha quando o dado para)
@@ -237,10 +247,14 @@ export class Renderer {
       const view = norm(sub(this.eye, c)), facing = dot(n, view);
       if (facing <= 0.002) continue;
       const diff = Math.max(0, dot(n, LIGHT));
+      const I = 0.22 + 0.18 * (n[1] * 0.5 + 0.5) + 0.60 * diff;   // ambiente de hemisfério + difusa
+      const fres = 0.04 + 0.96 * Math.pow(Math.max(0, 1 - facing), 5);
       const spec = Math.pow(Math.max(0, dot(n, norm(add(LIGHT, view)))), 48) * 0.35;
       const lit = f === top && glow ? glow : 0;
       this.path(f.idx.map(i => P[i]));
-      ctx.fillStyle = rgb(mix(col.dark, col.lit, 0.2 + 0.8 * diff), spec + lit * 0.12);
+      const base = mix(col.dark, col.lit, Math.min(1, 0.2 + 0.8 * I));
+      const rimmed = mix(base, [207, 227, 238], fres * 0.35);
+      ctx.fillStyle = rgb(rimmed, spec + lit * 0.12);
       ctx.fill();
       ctx.strokeStyle = lit ? `rgba(169, 198, 212, ${0.3 + 0.6 * lit})` : 'rgba(200, 222, 234, 0.26)';
       ctx.lineWidth = lit ? 1.5 : 1;

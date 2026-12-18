@@ -98,12 +98,20 @@
 }
 .frente {
   display: grid; grid-template-rows: 11px 1fr 8px 9px; justify-items: center;
-  padding: 3px 3px 4px;
+  padding: 3px 3px 4px; position: relative; overflow: hidden;
   background: color-mix(in srgb, var(--c, var(--steel)) 30%, var(--peca-fundo));
   border: 1px solid color-mix(in srgb, var(--c, var(--steel)) 62%, transparent);
   box-shadow: var(--peca-luz);
   transition: background var(--t-med) ease, border-color var(--t-med) ease, box-shadow var(--t-fast) ease,
               transform 0.6s var(--ease-out), opacity 0.6s ease;
+}
+@media (hover: hover) {
+  .frente::before {                     /* reflexo radial só na peça sob o ponteiro */
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(34px circle at var(--mx, 30%) var(--my, -10%), rgb(var(--luz-rgb, 226 241 250) / 0.5), transparent);
+    opacity: 0; transition: opacity 0.2s ease;
+  }
+  .el:hover .frente::before { opacity: 1; }
 }
 .verso {
   transform: rotateY(180deg);

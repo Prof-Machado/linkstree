@@ -216,9 +216,10 @@ class OrbitalSimulation {
 
         this.orbitalCalc = new OrbitalCalculator();
         this.cameraMode = 'follow';
-        this.cameraDistance = 18000;
+        this.cameraDistance = 900;             // entra com zoom na ISS, não na Terra inteira
         this.cameraRotation = { x: 0.4, y: 0 };
         this.cameraTargetDistance = this.cameraDistance;
+        this.zoomMin = 650; this.zoomMax = 80000;  // o usuário controla o afastamento até ver a Terra inteira
         this.mouseDown = false;
         this.mouseX = 0; this.mouseY = 0;
 
@@ -371,47 +372,32 @@ class OrbitalSimulation {
     const onFail = () => {
         const tex = this._generateEarthTexture();
         this._buildEarthMesh(geo, tex, null, null);
-        this._loadEarthGLB(); // 👈 carrega GLB mesmo no fallback
     };
 
-    const texUrls = [
-        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_atmos_2048.jpg',
-        'https://raw.githubusercontent.com/mrdoob/three.js/r128/examples/textures/planets/earth_atmos_2048.jpg',
-    ];
-
-    const specUrls = [
-        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_specular_2048.jpg',
-    ];
-
-    const normUrls = [
-        'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/textures/planets/earth_normal_2048.jpg',
-    ];
-
+    // Blue Marble / Black Marble da NASA (visibleearth.nasa.gov), locais
     let loaded = 0;
-    let dayTex = null, specTex = null, normTex = null;
+    let dayTex = null, nightTex = null;
 
     const tryBuild = () => {
         loaded++;
-        if (loaded >= 3) {
+        if (loaded >= 2) {
             if (dayTex) {
-                this._buildEarthMesh(geo, dayTex, specTex, normTex);
-                this._loadEarthGLB(); // 👈 aqui entra o GLB
+                this._buildEarthMesh(geo, dayTex, null, null, nightTex);
             } else {
                 onFail();
             }
         }
     };
 
-    loaderTex.load(texUrls[0], t => { dayTex = t; tryBuild(); }, undefined, () => {
-        loaderTex.load(texUrls[1], t => { dayTex = t; tryBuild(); }, undefined, () => tryBuild());
-    });
+    loaderTex.load('assets/dia.jpg', t => {
+        t.colorSpace = THREE.SRGBColorSpace || t.colorSpace;
+        dayTex = t; tryBuild();
+    }, undefined, () => tryBuild());
 
-    loaderTex.load(specUrls[0], t => { specTex = t; tryBuild(); }, undefined, () => tryBuild());
-    loaderTex.load(normUrls[0], t => { normTex = t; tryBuild(); }, undefined, () => tryBuild());
-
-    setTimeout(() => {
-        this._loadEarthGLB();
-    }, 800);
+    loaderTex.load('assets/noite.jpg', t => {
+        t.colorSpace = THREE.SRGBColorSpace || t.colorSpace;
+        nightTex = t; tryBuild();
+    }, undefined, () => tryBuild());
     }
 
 
@@ -464,7 +450,7 @@ class OrbitalSimulation {
     );
     }
 
-    _buildEarthMesh(geo, dayTex, specTex, normTex) {
+    _buildEarthMesh(geo, dayTex, specTex, normTex, nightTex) {
         const mat = new THREE.MeshPhongMaterial({
             map: dayTex,
             specularMap: specTex || undefined,
@@ -472,7 +458,9 @@ class OrbitalSimulation {
             normalScale: normTex ? new THREE.Vector2(0.85, 0.85) : undefined,
             specular: new THREE.Color(0x336699),
             shininess: specTex ? 25 : 5,
-            emissive: 0x000000,
+            emissive: nightTex ? 0xffffff : 0x000000,
+            emissiveMap: nightTex || undefined,
+            emissiveIntensity: nightTex ? 1.1 : 0,
         });
 
         if (this.objects.earth) {
@@ -485,7 +473,7 @@ class OrbitalSimulation {
             mesh.rotation.z = 23.44 * Math.PI / 180;
             this.objects.earth = mesh;
             this.scene.add(mesh);
-            this._addNightLights();
+            if (!nightTex) this._addNightLights();
             this._addClouds();
         }
     }
@@ -729,8 +717,41 @@ class OrbitalSimulation {
     // =====================================================
     _createISS() {
         this.objects.iss = new THREE.Group();
-        this._buildSimpleISS();
         this.scene.add(this.objects.iss);
+        this._loadISSModel();
+    }
+
+    // Modelo real da NASA (ISS_stationary.glb, comprimido Draco+WebP). Cai para o
+    // modelo procedural se o GLTFLoader ou o arquivo falharem.
+    _loadISSModel() {
+        if (!THREE.GLTFLoader) { this._buildSimpleISS(); return; }
+        const loader = new THREE.GLTFLoader();
+        if (THREE.DRACOLoader) {
+            const draco = new THREE.DRACOLoader();
+            draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+            loader.setDRACOLoader(draco);
+        }
+        loader.load(
+            'assets/iss.glb',
+            (gltf) => {
+                const g = this.objects.iss;
+                while (g.children.length) g.remove(g.children[0]);
+                const model = gltf.scene;
+                model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+                // Normaliza a escala: o modelo da NASA vem em metros reais (~109m de envergadura)
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const span = Math.max(size.x, size.y, size.z) || 1;
+                const scale = 440 / span;   // mesma escala visual usada pelo modelo procedural (envergadura ≈ 440 un.)
+                model.scale.setScalar(scale);
+                const center = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
+                model.position.sub(center);
+                g.add(model);
+                this._issModelReal = true;
+            },
+            undefined,
+            () => { console.warn('ISS GLB indisponível, usando modelo procedural.'); this._buildSimpleISS(); }
+        );
     }
 
     _buildSimpleISS() {
@@ -948,7 +969,7 @@ class OrbitalSimulation {
         this.canvas.addEventListener('wheel', e => {
             e.preventDefault();
             this.cameraTargetDistance += e.deltaY * 1.5;
-            this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+            this.cameraTargetDistance = Math.max(this.zoomMin, Math.min(this.zoomMax, this.cameraTargetDistance));
         }, { passive: false });
 
         // Touch zoom
@@ -957,7 +978,7 @@ class OrbitalSimulation {
                 const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
                 if (lastTouchDist) this.cameraTargetDistance -= (d - lastTouchDist) * 30;
                 lastTouchDist = d;
-                this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+                this.cameraTargetDistance = Math.max(this.zoomMin, Math.min(this.zoomMax, this.cameraTargetDistance));
             }
         });
         this.canvas.addEventListener('touchend', () => { lastTouchDist = null; });
@@ -966,7 +987,7 @@ class OrbitalSimulation {
             if (e.key === 'ArrowUp')   this.cameraTargetDistance -= 800;
             if (e.key === 'ArrowDown') this.cameraTargetDistance += 800;
             if (e.key === 'f') this.setCameraMode(this.cameraMode === 'follow' ? 'free' : 'follow');
-            this.cameraTargetDistance = Math.max(7000, Math.min(80000, this.cameraTargetDistance));
+            this.cameraTargetDistance = Math.max(this.zoomMin, Math.min(this.zoomMax, this.cameraTargetDistance));
         });
 
         window.addEventListener('resize', () => this._onResize());
@@ -1016,10 +1037,16 @@ class OrbitalSimulation {
         this.cameraDistance += (this.cameraTargetDistance - this.cameraDistance) * 0.08;
 
         if (this.cameraMode === 'follow') {
+            // Câmera ancorada na ISS: fica no prolongamento radial (afastando da Terra),
+            // sempre olhando para a estação. cameraDistance pequeno = zoom na ISS;
+            // ao aumentar (zoom-out do usuário), a Terra aparece inteira ao fundo.
             const issPos = this.objects.iss.position;
-            const dir = new THREE.Vector3().copy(issPos).normalize();
-            this.camera.position.copy(dir.multiplyScalar(this.cameraDistance));
-            this.camera.lookAt(0, 0, 0);
+            const outDir = new THREE.Vector3().copy(issPos).normalize();
+            const camPos = new THREE.Vector3().copy(issPos)
+                .add(outDir.multiplyScalar(this.cameraDistance))
+                .add(new THREE.Vector3(0, this.cameraDistance * 0.15, 0));
+            this.camera.position.copy(camPos);
+            this.camera.lookAt(issPos);
         } else if (this.cameraMode === 'iss') {
             // Camera centrada na ISS olhando para a Terra
             this.camera.position.copy(this.objects.iss.position).multiplyScalar(1.05);
@@ -1504,5 +1531,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const sim = new OrbitalSimulation();
     console.log('✅ Sistema pronto.');
 });
+
 
 
