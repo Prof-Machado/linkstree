@@ -337,3 +337,76 @@
   .mundo.por-estado .el[data-est="gasoso"] .frente { transform: none; }
 }
 
+
+
+/* ============================================================ */
+/* CAPÍTULO 14: CONSTRUTOR DE ÁTOMO                              */
+/* ============================================================ */
+
+#palco-montar { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-4); }
+
+.mt-cena { position: relative; width: min(70vmin, 420px); aspect-ratio: 1; display: grid; place-items: center; }
+
+/* Núcleo: núcleons posicionados via --x/--y (empacotamento em espiral) */
+.mt-nucleo { position: relative; width: 1px; height: 1px; }
+.mt-nucleon {
+  position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px;
+  transform: translate(var(--x), var(--y));
+  border: 0; border-radius: 50%; cursor: pointer; padding: 0;
+  box-shadow: inset 0 2px 3px rgb(255 255 255 / 0.3), inset 0 -3px 4px rgb(0 0 0 / 0.3), 0 2px 6px rgb(0 0 0 / 0.4);
+  transition: transform 0.4s var(--ease-out), box-shadow 0.15s ease;
+}
+.mt-nucleon.mt-p { background: radial-gradient(circle at 35% 30%, #ff9a7a, #d8432a); }
+.mt-nucleon.mt-n { background: radial-gradient(circle at 35% 30%, #9fb4c9, #4c6378); }
+.mt-nucleon:hover { box-shadow: 0 0 0 2px var(--steel), inset 0 2px 3px rgb(255 255 255 / 0.3); z-index: 2; }
+
+/* Camadas eletrônicas: anéis concêntricos com elétrons animados */
+.mt-camadas { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.mt-anel {
+  position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%;
+  border: 1px dashed var(--sep-strong);
+}
+.mt-eletron {
+  position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #bfe3ff, var(--steel));
+  box-shadow: 0 0 8px var(--steel), 0 0 2px #fff;
+  animation: mt-girar var(--dur) linear infinite;
+}
+@keyframes mt-girar {
+  from { transform: rotate(var(--ang)) translateX(var(--r)); }
+  to   { transform: rotate(calc(var(--ang) + 360deg)) translateX(var(--r)); }
+}
+
+.mt-resultado { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.mt-simbolo { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: var(--label); }
+.mt-nome { font-size: 13px; color: var(--label-2); }
+
+/* Painel de controle */
+.mt-linha { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-top: var(--s-2); }
+.mt-linha:first-of-type { margin-top: 0; }
+.mt-rotulo { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--label-2); }
+.mt-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.mt-dot.mt-p { background: #d8432a; }
+.mt-dot.mt-n { background: #4c6378; }
+.mt-dot.mt-e { background: var(--steel); }
+.mt-dot.mt-up { background: #f0c060; }
+.mt-dot.mt-down { background: #6fe0c4; }
+.mt-stepper { display: flex; align-items: center; gap: var(--s-2); }
+.mt-btn {
+  width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--fill); color: var(--label);
+  font-size: 16px; font-weight: 600; cursor: pointer; transition: background var(--t-fast) ease;
+}
+.mt-btn:hover { background: var(--fill-2); }
+.mt-btn:active { scale: 0.92; }
+.mt-val { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--label); }
+
+.mt-painel #mt-limpar { width: 100%; margin-top: var(--s-3); }
+.mt-info { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--sep); }
+.mt-subtitulo { margin-top: var(--s-4); }
+.mt-sub-desc { font-size: 12px; color: var(--label-3); }
+.mt-quarks { display: flex; gap: var(--s-3); margin-top: var(--s-2); font-size: 12px; color: var(--label-2); }
+.mt-quark-item { display: flex; align-items: center; gap: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-camadas .mt-eletron { animation: none; }
+}
