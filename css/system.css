@@ -223,8 +223,29 @@
 .ds-btn:active { transform: scale(0.97); }
 .ds-btn[disabled], .ds-btn[aria-disabled="true"] { opacity: 0.4; cursor: default; pointer-events: none; }
 
-.ds-btn--filled   { background: var(--steel); color: var(--ink-900); }
-.ds-btn--filled:hover { filter: brightness(1.08); }
+/* A única ação preenchida por tela ganha o relevo de vidro (dupla sombra
+   clara/escura, como um botão físico de verdade) — não é brilho que segue
+   o mouse, é relevo fixo, que só se aprofunda no hover/active. */
+.ds-btn--filled {
+  position: relative; overflow: hidden;
+  background: var(--steel); color: var(--ink-900);
+  box-shadow:
+    5px 5px 14px rgba(0, 0, 0, 0.35), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 4px rgba(0, 0, 0, 0.2);
+}
+.ds-btn--filled::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.ds-btn--filled:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    7px 7px 18px rgba(0, 0, 0, 0.4), -4px -4px 12px rgba(255, 255, 255, 0.06),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.5), inset -1px -1px 5px rgba(0, 0, 0, 0.25);
+}
+.ds-btn--filled:hover::after { transform: translateY(120%) rotate(20deg); }
 .ds-btn--bordered { background: var(--tint); color: var(--steel-2); }
 .ds-btn--bordered:hover { background: var(--tint); }
 .ds-btn--text     { background: none; color: var(--steel-2); padding: 0 var(--s-2); }
@@ -236,7 +257,8 @@
   border-radius: var(--r-pill);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2), var(--glass-light);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2), var(--glass-light),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.25), inset -1px -1px 3px rgba(0, 0, 0, 0.15);
 }
 .ds-btn--glass:hover { background: rgba(255, 255, 255, 0.22); }
 .ds-btn--destructive { background: rgba(255, 69, 58, 0.16); color: #ff8079; }
@@ -514,12 +536,31 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
   height: 32px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
   background: var(--fill); color: var(--label);
   font: 500 13px/1 var(--font); white-space: nowrap; cursor: pointer;
-  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.25), inset 1px 1px 1px rgba(255, 255, 255, 0.08);
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.lab-btn:hover { background: var(--fill-2); }
+.lab-btn:hover { background: var(--fill-2); box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.3), inset 1px 1px 1px rgba(255, 255, 255, 0.1); }
 .lab-btn:active { transform: scale(0.96); }
-.lab-btn.is-primary { background: var(--steel); color: var(--ink-900); font-weight: 600; }
-.lab-btn.is-primary:hover { filter: brightness(1.08); }
+.lab-btn.is-primary {
+  position: relative; overflow: hidden;
+  background: var(--steel); color: var(--ink-900); font-weight: 600;
+  box-shadow:
+    4px 4px 10px rgba(0, 0, 0, 0.35), -2px -2px 8px rgba(255, 255, 255, 0.04),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 3px rgba(0, 0, 0, 0.2);
+}
+.lab-btn.is-primary::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lab-btn.is-primary:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    5px 5px 13px rgba(0, 0, 0, 0.4), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.5), inset -1px -1px 4px rgba(0, 0, 0, 0.25);
+}
+.lab-btn.is-primary:hover::after { transform: translateY(120%) rotate(20deg); }
 .lab-btn.is-on { background: var(--tint); color: #fff; }
 .lab-btn[disabled] { opacity: 0.4; pointer-events: none; }
 

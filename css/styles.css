@@ -665,6 +665,13 @@ canvas.lt-profile-img {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 
+/* O fio de luz (fx-fio, de system.css) é um ::after à parte: não escuta
+   background/border acima, então ficava parado, visível, como uma caixa
+   fantasma flutuando enquanto o resto já tinha sumido. Ele some junto. */
+.lt-container::after, .pf-menu-container::after { transition: opacity 0.28s ease; }
+.lt-container.lt-dissolve::after,
+.pf-menu-container.pf-dissolve::after { opacity: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .lt-container, .lt-container > * { animation: none !important; }
 }
