@@ -333,21 +333,39 @@ canvas.lt-profile-img {
 
 #mode-portfolio { overflow: hidden; }
 
+/* Grid com áreas nomeadas: a coluna lateral (side) ocupa as DUAS linhas
+   de baixo (texto+botão e projetos), não só a primeira — corre colada na
+   lateral direita por toda a altura que sobra, do jeito que ela pediu. */
 .pf-hero {
   position: relative;
   height: 100vh;
-  display: flex; flex-direction: column; justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 440px);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "nav     nav"
+    "content side"
+    "bottom  side";
+  gap: var(--s-6);
+  width: 100%;
+  max-width: min(1760px, 94vw);   /* ela reclamou, com razão, do vazio numa tela larga */
+  padding-inline: clamp(20px, 5vw, 80px);
   color: var(--label);
   isolation: isolate;
   overflow: hidden;
 }
-.pf-hero > * { position: relative; z-index: 5; }
+.pf-hero > * { position: relative; z-index: 5; min-width: 0; }
 
-/* Conteúdo + pesquisa lado a lado, usando a largura inteira da tela do hero */
-.pf-middle { display: grid; grid-template-columns: 1fr minmax(300px, 440px); gap: var(--s-6); align-items: center; }
+.pf-nav     { grid-area: nav; }
+.pf-content { grid-area: content; align-self: center; }
+.pf-bottom  { grid-area: bottom; }
 
-/* Coluna lateral: 3 cartões próprios, cada um seu bloco — nunca um só amontoado */
-.pf-side { display: flex; flex-direction: column; gap: var(--s-4); }
+/* Coluna lateral: 3 cartões próprios, espalhados pela altura toda da coluna
+   (texto + projetos juntos), nunca um só amontoado */
+.pf-side {
+  grid-area: side;
+  display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4);
+}
 
 .pf-about {
   background: var(--bg-2); border: 1px solid var(--sep); border-radius: var(--r-lg);
@@ -389,17 +407,14 @@ canvas.lt-profile-img {
 .pf-about-chip:hover { background: var(--tint-2); transform: translateY(-1px); }
 
 @media (max-width: 600px) {
-  .pf-middle { grid-template-columns: 1fr; }
+  .pf-hero {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas: "nav" "content" "side" "bottom";
+  }
+  .pf-content { align-self: start; }
+  .pf-side { justify-content: flex-start; }
 }
-
-/* Largura de leitura controlada mesmo em telas ultralargas, mas rente à
-   borda esquerda — nunca centralizado (ela pediu explicitamente) */
-.pf-nav, .pf-middle, .pf-bottom {
-  width: 100%;
-  max-width: min(1760px, 94vw);   /* bem mais que var(--col-page): ela reclamou, com razão, do vazio sobrando numa tela larga */
-  padding-inline: clamp(20px, 5vw, 80px);
-}
-
 
 /* --- 06.1 Navegação --- */
 .pf-nav { display: flex; justify-content: space-between; align-items: center; padding-top: var(--s-8); padding-bottom: 0; }
@@ -686,8 +701,8 @@ canvas.lt-profile-img {
   .pf-links a { width: 46px; height: 46px; }
 
   .pf-hero { height: auto; min-height: 100vh; overflow: visible; gap: var(--s-6); }
-  /* A coluna lateral some aqui (.pf-middle vira 1 coluna) e o hero cresce
-     além da tela: sem isso, o resto (cards de projeto) ficava cortado. */
+  /* Aqui o grid vira 1 coluna (nav/content/side/bottom empilhados) e o
+     hero cresce além da tela: sem isso, os cards de projeto ficavam cortados. */
   #mode-portfolio { overflow-y: auto; overflow-x: hidden; }
   .pf-user { order: 2; }
   .pf-menu-container { order: 3; width: 100%; }
