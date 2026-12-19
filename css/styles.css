@@ -2,11 +2,14 @@
 /* TÍTULO PRINCIPAL DO ARQUIVO CSS                               */
 /* styles.css — CSS unificado: LinkTree + Portfolio              */
 /* Prefixos: lt- (linktree) | pf- (portfolio) | entity- (cubo)   */
-/* v7 — sem paleta própria: usa direto os tokens de system.css   */
+/* v8 — sem paleta própria: usa direto os tokens de system.css   */
 /* (mesma identidade "gelo profundo" dos outros projetos, fonte  */
 /* da verdade em github-gestor/LAB-PADRAO.md) e os efeitos fx-*  */
-/* (vidro, reflexo que segue o mouse, sombra, toque) já ligados  */
-/* no HTML, em vez de reimplementá-los aqui com outra cor.       */
+/* (vidro, sombra, toque) já ligados no HTML. Sem fx-reflexo: o  */
+/* brilho que segue o ponteiro incomoda a vista e some daqui.    */
+/* Botões e ícones com relevo de vidro (dupla sombra), recuperado*/
+/* do desenho original — sem o halo azul no hover (já removido   */
+/* antes a pedido dela).                                         */
 /* ============================================================ */
 
 
@@ -145,37 +148,78 @@ canvas.lt-profile-img {
 .lt-links a, .pf-links a {
   width: 60px; height: 60px;
   border-radius: 50%;
+  position: relative;
   display: flex; align-items: center; justify-content: center;
-  background: var(--bg-3);
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
   border: 1px solid var(--sep);
-  box-shadow: var(--shadow-1);
-  transition: transform var(--t-fast) var(--ease-out), background var(--t-fast) ease, box-shadow var(--t-fast) ease;
+  box-shadow:
+    5px 5px 12px rgba(0, 0, 0, 0.3), -3px -3px 10px rgba(255, 255, 255, 0.04),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.12), inset -1px -1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast) ease, filter var(--t-fast) ease;
+}
+/* Relevo cheio de cor por trás do ícone: o "vidro colorido" original */
+.lt-links a::before, .pf-links a::before {
+  content: "";
+  position: absolute; inset: 5px; z-index: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--tint-2), var(--tint));
+  transition: background var(--t-fast) ease;
+}
+/* Varredura de luz: um gesto só por hover, não acompanha o ponteiro */
+.lt-links a::after, .pf-links a::after {
+  content: "";
+  position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.12), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
 }
 .lt-links img, .pf-links img {
-  width: 26px;
-  filter: brightness(0) invert(1) opacity(0.82);
+  width: 26px; position: relative; z-index: 2;
+  filter: brightness(0) invert(1) opacity(0.85);
+  transition: transform var(--t-fast) ease;
 }
 .lt-links a:hover, .pf-links a:hover {
   transform: translateY(-5px) scale(1.06);
-  background: var(--fill-2);
-  box-shadow: var(--shadow-2);
+  filter: brightness(1.08);
+  box-shadow:
+    7px 7px 16px rgba(0, 0, 0, 0.35), -4px -4px 12px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.18), inset -1px -1px 4px rgba(0, 0, 0, 0.35);
 }
+.lt-links a:hover::after, .pf-links a:hover::after { transform: translateY(120%) rotate(20deg); }
+.lt-links a:hover img, .pf-links a:hover img { transform: scale(1.08); }
 .lt-links a:active, .pf-links a:active { transform: scale(0.95); }
 
 
 /* --- 05.4 Atalho "Projects": o botão preenchido desta tela --- */
 .lt-labs {
+  position: relative; overflow: hidden;
   display: inline-flex; align-items: center; gap: var(--s-2);
   height: 44px; margin: var(--s-6) auto var(--s-1);
   padding: 0 var(--s-2) 0 var(--s-4);
   border: none; border-radius: var(--r-pill);
   background: var(--steel); color: var(--ink-900);
-  box-shadow: var(--shadow-2);
+  box-shadow:
+    5px 5px 14px rgba(0, 0, 0, 0.35), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 4px rgba(0, 0, 0, 0.2);
   font: 600 14px/1 var(--font); letter-spacing: 0.01em;
   cursor: pointer;
-  transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast) ease;
+  transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
-.lt-labs:hover { filter: brightness(1.08); }
+.lt-labs::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lt-labs:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    7px 7px 18px rgba(0, 0, 0, 0.4), -4px -4px 12px rgba(255, 255, 255, 0.06),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.5), inset -1px -1px 5px rgba(0, 0, 0, 0.25);
+}
+.lt-labs:hover::after { transform: translateY(120%) rotate(20deg); }
 .lt-labs:active { transform: scale(0.97); }
 
 .lt-labs-dots { position: relative; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(10, 17, 28, 0.3); }
@@ -251,12 +295,29 @@ canvas.lt-profile-img {
 /* Botão Send: mesma receita do .ds-btn--filled */
 .lt-button { all: unset; display: flex; align-items: center; cursor: pointer; border-radius: var(--r-pill); white-space: nowrap; }
 .lt-button-inner {
+  position: relative; overflow: hidden;
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-5);
   border-radius: var(--r-pill); background: var(--steel);
-  transition: filter var(--t-fast) ease, transform var(--t-fast) var(--ease);
+  box-shadow:
+    5px 5px 14px rgba(0, 0, 0, 0.35), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 4px rgba(0, 0, 0, 0.2);
+  transition: filter var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.lt-button-inner span { font-size: 15px; font-weight: 600; color: var(--ink-900); }
-.lt-button:hover .lt-button-inner { filter: brightness(1.08); }
+.lt-button-inner::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lt-button-inner span { position: relative; z-index: 1; font-size: 15px; font-weight: 600; color: var(--ink-900); }
+.lt-button:hover .lt-button-inner {
+  filter: brightness(1.08);
+  box-shadow:
+    7px 7px 18px rgba(0, 0, 0, 0.4), -4px -4px 12px rgba(255, 255, 255, 0.06),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.5), inset -1px -1px 5px rgba(0, 0, 0, 0.25);
+}
+.lt-button:hover .lt-button-inner::after { transform: translateY(120%) rotate(20deg); }
 .lt-button:active .lt-button-inner { transform: scale(0.97); }
 
 
@@ -328,6 +389,7 @@ canvas.lt-profile-img {
 
 /* Botão principal: a única cor cheia da tela */
 .pf-button {
+  position: relative; overflow: hidden;
   display: block;
   margin-top: var(--s-6);
   min-height: 50px; padding: 0 var(--s-6);
@@ -335,9 +397,25 @@ canvas.lt-profile-img {
   background: var(--steel); color: var(--ink-900);
   font-size: 16px; font-weight: 600; letter-spacing: 0.02em;
   cursor: pointer;
-  transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast) ease;
+  box-shadow:
+    5px 5px 14px rgba(0, 0, 0, 0.35), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 4px rgba(0, 0, 0, 0.2);
+  transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
-.pf-button:hover  { transform: translateY(-3px); filter: brightness(1.08); }
+.pf-button::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.pf-button:hover {
+  transform: translateY(-3px); filter: brightness(1.08);
+  box-shadow:
+    7px 7px 18px rgba(0, 0, 0, 0.4), -4px -4px 12px rgba(255, 255, 255, 0.06),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.5), inset -1px -1px 5px rgba(0, 0, 0, 0.25);
+}
+.pf-button:hover::after { transform: translateY(120%) rotate(20deg); }
 .pf-button:active { transform: scale(0.97); }
 
 
@@ -568,10 +646,12 @@ canvas.lt-profile-img {
 #mode-linktree.lt-ready .lt-container,
 #mode-linktree.lt-ready .lt-container > * { animation: none; }
 
+/* O blur do vidro (backdrop-filter) não interpola bem entre dois valores:
+   renderiza em degraus visíveis ("blocado") em vez de suave. Por isso ele
+   só liga/desliga (instantâneo); quem some suavemente é a cor por trás,
+   a borda e a sombra — o olho lê como o vidro inteiro se dissolvendo. */
 .lt-container, .pf-menu-container {
-  transition:
-    background 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease,
-    backdrop-filter 0.45s ease, -webkit-backdrop-filter 0.45s ease, transform 0.4s ease;
+  transition: background 0.32s ease, border-color 0.32s ease, box-shadow 0.32s ease, transform 0.4s ease;
 }
 
 .lt-container.lt-dissolve,

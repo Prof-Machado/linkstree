@@ -30,9 +30,9 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 /* Curvas e durações (ms) */
 const EASE_TRAVEL = 'cubic-bezier(0.65, 0, 0.25, 1)';   /* viagem dos elementos compartilhados */
 const EASE_OUT    = 'cubic-bezier(0.2, 0.8, 0.2, 1)';   /* entradas em cascata */
-const T_TRAVEL    = 820;
-const T_FADE      = 320;
-const T_SWAP      = 180;                                 /* troca final origem → destino */
+const T_TRAVEL    = 540;
+const T_FADE      = 220;
+const T_SWAP      = 120;                                 /* troca final origem → destino */
 
 
 /* ============================================================ */
@@ -104,12 +104,12 @@ function flip(el, from, to, { delay = 0, duration = T_TRAVEL } = {}) {
 }
 
 /* Tópico: Entrada e saída simples (opacidade + leve deslocamento) */
-const fadeIn = (el, delay = 0, y = 18) => el.animate(
-  [{ opacity: 0, transform: `translateY(${y}px) scale(0.97)` }, { opacity: 1, transform: 'none' }],
-  { duration: 520, delay, easing: EASE_OUT, fill: 'both' }
+const fadeIn = (el, delay = 0, y = 10) => el.animate(
+  [{ opacity: 0, transform: `translateY(${y}px) scale(0.98)` }, { opacity: 1, transform: 'none' }],
+  { duration: 360, delay, easing: EASE_OUT, fill: 'both' }
 );
-const fadeOut = (el, delay = 0, y = 14) => el.animate(
-  [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${y}px) scale(0.97)` }],
+const fadeOut = (el, delay = 0, y = 8) => el.animate(
+  [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${y}px) scale(0.98)` }],
   { duration: T_FADE, delay, easing: 'ease-in', fill: 'forwards' }
 );
 const opacityTo = (el, from, to, delay, duration = T_SWAP) => el.animate(
@@ -193,12 +193,12 @@ function animateLTtoPF(done) {
 
   /* 1. O vidro do cartão se dissolve e o que não tem par sai */
   $('.lt-container').classList.add('lt-dissolve');
-  LT_SOLO().forEach((el, i) => el && fadeOut(el, i * 30));
+  LT_SOLO().forEach((el, i) => el && fadeOut(el, i * 18));
 
   /* 2. Nome, cargo, UFPA e ícones viajam até o Portfolio */
   let last = 0;
   pairs.forEach((p, k) => {
-    const delay = p.text ? 60 * k : 140 + 45 * p.i;
+    const delay = p.text ? 40 * k : 90 + 26 * p.i;
     flip(p.lt, from[k], to[k], { delay });
     const swapAt = delay + T_TRAVEL - T_SWAP;
     opacityTo(p.lt, 1, 0, swapAt);
@@ -207,8 +207,8 @@ function animateLTtoPF(done) {
   });
 
   /* 3. O vidro do menu volta e o resto do Portfolio entra em cascata */
-  setTimeout(() => $('.pf-menu-container').classList.remove('pf-dissolve'), 420);
-  PF_SOLO().forEach((el, i) => el && fadeIn(el, 380 + i * 55));
+  setTimeout(() => $('.pf-menu-container').classList.remove('pf-dissolve'), 300);
+  PF_SOLO().forEach((el, i) => el && fadeIn(el, 260 + i * 36));
 
   setTimeout(() => {
     hideMode(modeLinktree);
@@ -217,7 +217,7 @@ function animateLTtoPF(done) {
     revive([...PF_SOLO(), ...sharedPairs().map(p => p.pf)]);
     [modeLinktree, modePortfolio].forEach(m => { m.style.zIndex = ''; m.style.pointerEvents = ''; });
     done();
-  }, Math.max(last, 380 + PF_SOLO().length * 55 + 520) + 40);
+  }, Math.max(last, 260 + PF_SOLO().length * 36 + 360) + 40);
 }
 
 
@@ -244,12 +244,12 @@ function animatePFtoLT(done) {
 
   /* 1. O que é só do Portfolio sai; o vidro do menu se dissolve */
   $('.pf-menu-container').classList.add('pf-dissolve');
-  PF_SOLO().slice().reverse().forEach((el, i) => el && fadeOut(el, i * 25, 24));
+  PF_SOLO().slice().reverse().forEach((el, i) => el && fadeOut(el, i * 16, 16));
 
   /* 2. Título, descrição, logo e ícones voltam para o cartão */
   let last = 0;
   pairs.forEach((p, k) => {
-    const delay = p.text ? 120 + 60 * k : 60 + 40 * p.i;
+    const delay = p.text ? 80 + 40 * k : 40 + 24 * p.i;
     flip(p.pf, from[k], to[k], { delay });
     const swapAt = delay + T_TRAVEL - T_SWAP;
     opacityTo(p.pf, 1, 0, swapAt);
@@ -258,8 +258,8 @@ function animatePFtoLT(done) {
   });
 
   /* 3. O cartão de vidro se recompõe e o resto entra em cascata */
-  setTimeout(() => $('.lt-container').classList.remove('lt-dissolve'), 360);
-  LT_SOLO().forEach((el, i) => el && fadeIn(el, 420 + i * 70));
+  setTimeout(() => $('.lt-container').classList.remove('lt-dissolve'), 260);
+  LT_SOLO().forEach((el, i) => el && fadeIn(el, 280 + i * 45));
 
   setTimeout(() => {
     hideMode(modePortfolio);
@@ -268,7 +268,7 @@ function animatePFtoLT(done) {
     revive([...LT_SOLO(), ...sharedPairs().map(p => p.lt)]);
     [modeLinktree, modePortfolio].forEach(m => { m.style.zIndex = ''; m.style.pointerEvents = ''; });
     done();
-  }, Math.max(last, 420 + LT_SOLO().length * 70 + 520) + 40);
+  }, Math.max(last, 280 + LT_SOLO().length * 45 + 360) + 40);
 }
 
 
