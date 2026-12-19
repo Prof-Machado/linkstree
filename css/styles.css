@@ -344,7 +344,7 @@ canvas.lt-profile-img {
 .pf-hero > * { position: relative; z-index: 5; }
 
 /* Conteúdo + pesquisa lado a lado, usando a largura inteira da tela do hero */
-.pf-middle { display: grid; grid-template-columns: 1fr minmax(280px, 340px); gap: var(--s-6); align-items: center; }
+.pf-middle { display: grid; grid-template-columns: 1fr minmax(300px, 440px); gap: var(--s-6); align-items: center; }
 
 /* Coluna lateral: 3 cartões próprios, cada um seu bloco — nunca um só amontoado */
 .pf-side { display: flex; flex-direction: column; gap: var(--s-4); }
@@ -396,7 +396,7 @@ canvas.lt-profile-img {
    borda esquerda — nunca centralizado (ela pediu explicitamente) */
 .pf-nav, .pf-middle, .pf-bottom {
   width: 100%;
-  max-width: var(--col-page);
+  max-width: min(1760px, 94vw);   /* bem mais que var(--col-page): ela reclamou, com razão, do vazio sobrando numa tela larga */
   padding-inline: clamp(20px, 5vw, 80px);
 }
 
