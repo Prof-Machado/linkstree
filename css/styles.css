@@ -247,32 +247,37 @@ canvas.lt-profile-img {
 }
 
 
-/* --- 05.5 Formulário de contato: campo igual ao .ds-field --- */
+/* --- 05.5 Formulário de contato: lista agrupada, padrão macOS Ajustes --- */
+/* (biblioteca Apple: janela de Ajustes — .group/.row, cada campo é uma   */
+/* linha dentro de um cartão só, em vez de caixas soltas)                 */
 .lt-contact h2 { margin: var(--s-5) 0 var(--s-2); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--label-3); }
+
+.lt-group {
+  border-radius: var(--r-lg);
+  border: 1px solid var(--sep);
+  background: var(--fill);
+  overflow: hidden;
+}
+.lt-row {
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--sep);
+}
+.lt-row:first-child { border-top: none; }
+.lt-row--switch { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.lt-row--switch label { font-size: 15px; }
 
 .lt-contact input:not([type="checkbox"]),
 .lt-contact textarea {
-  width: 100%; min-height: 44px; margin: 5px 0;
-  padding: 11px 14px;
-  border: 1px solid var(--sep); border-radius: var(--r-sm);
-  background: var(--fill); color: var(--label);
+  display: block; width: 100%;
+  border: none; background: transparent; color: var(--label);
   font-size: 15px;
-  transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
 .lt-contact input:not([type="checkbox"]):focus,
-.lt-contact textarea:focus {
-  outline: none;
-  border-color: var(--steel);
-  box-shadow: 0 0 0 3px var(--tint);
-}
+.lt-contact textarea:focus { outline: none; }
+.lt-contact textarea { resize: vertical; min-height: 44px; }
+.lt-row:focus-within { background: var(--fill-2); }
 .lt-contact input::placeholder,
 .lt-contact textarea::placeholder { color: var(--label-3); opacity: 1; }
-
-.lt-terms-and-button {
-  display: flex; justify-content: center; align-items: center;
-  gap: var(--s-3); margin: var(--s-4) 0 4px; width: 100%; flex-wrap: wrap;
-}
-.lt-terms { display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; }
 
 /* Alternador: mesma geometria do .ds-switch, verde do sistema */
 .lt-switch { position: relative; display: inline-block; width: 3.2em; height: 1.8em; font-size: 16px; }
@@ -293,7 +298,7 @@ canvas.lt-profile-img {
 .lt-switch:has(input:focus-visible) .lt-slider { outline: 3px solid var(--tint); outline-offset: 2px; }
 
 /* Botão Send: mesma receita do .ds-btn--filled */
-.lt-button { all: unset; display: flex; align-items: center; cursor: pointer; border-radius: var(--r-pill); white-space: nowrap; }
+.lt-button { all: unset; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: var(--r-pill); white-space: nowrap; margin: var(--s-4) auto 4px; }
 .lt-button-inner {
   position: relative; overflow: hidden;
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-5);
