@@ -16,7 +16,23 @@ Dados de d4 a d100 rolando com física de corpo rígido numa bandeja 3D, desenha
 | Notação | `2d20+3`, `4d6kh3`, `d20adv`, `d20dis`, `d%` |
 | Distribuição | Exata, por convolução |
 | Justiça | χ² de aderência com p-valor pela função gama incompleta |
+| Aleatoriedade | + teste de corridas de Wald–Wolfowitz (1940), acima/abaixo da mediana teórica |
+| Chance vs. CD | P(total ≥ CD) lida direto na pmf — a pergunta de mesa do d20+mod vs. CD (SRD 5e) |
 | Sorteio | `crypto.getRandomValues` com rejeição (sem viés) |
+
+### Simplificações assumidas
+
+- **Corridas:** o teste de Wald–Wolfowitz aqui olha só a sequência binária
+  "acima/abaixo da mediana teórica" dos totais rolados, na ordem em que
+  saíram. Não é a bateria completa de testes de independência (não olha
+  autocorrelação, lacunas, pôquer etc.) — é um segundo invariante simples
+  ao lado do χ², não uma auditoria de aleatoriedade completa.
+- **Dado viciado:** o interruptor "Dado viciado" desloca o centro de massa
+  simulado deixando a gravidade gerar um torque constante sobre esse
+  deslocamento a cada passo de física. É uma escolha de design para
+  produzir um viés controlado e testável pelo χ²/corridas — não uma
+  medida física real de dado viciado (a inércia continua isotrópica, e o
+  deslocamento não altera os vértices de contato nem o desenho na tela).
 
 ## Controles
 

@@ -4,7 +4,7 @@
 // ============================================================
 
 import assert from 'node:assert/strict';
-import { parse, format, pmf, mean, chi2cdf, chi2p, chiSquare, simulate, total, keptMask } from '../js/stats.js';
+import { parse, format, pmf, mean, median, survival, chi2cdf, chi2p, chiSquare, runsTest, simulate, total, keptMask } from '../js/stats.js';
 import { DICE, dot, sub } from '../js/geometry.js';
 import { World, Body } from '../js/physics.js';
 import { rand, tally } from '../js/stats.js';
@@ -52,6 +52,32 @@ test('χ²: RNG justo passa; dado viciado reprova', () => {
   assert.equal(fair.df, 5);
   const loaded = chiSquare(d, [900, 1000, 1000, 1000, 1000, 1100]);
   assert.ok(loaded.p < 0.01, 'viciado p = ' + loaded.p);
+});
+
+// CAPÍTULO 02B: CHANCE VS. CD E CORRIDAS
+test('d20: mediana 10 ou 11 e P(total ≥ CD) bate com a pmf', () => {
+  const d = pmf(parse('d20'));
+  assert.ok([10, 11].includes(median(d)), 'mediana d20');
+  near(survival(d, 1), 1, 1e-12, 'CD mínima: sempre passa');
+  near(survival(d, 21), 0, 1e-12, 'CD acima do máximo: nunca passa');
+  near(survival(d, 15), 6 / 20, 1e-12, 'P(≥15) = 6/20');
+  near(survival(d, 10), survival(d, 11) + at(d, 10), 1e-12, 'cauda consistente');
+});
+test('corridas: alternância perfeita dá o máximo de corridas; tudo de um lado dá 1', () => {
+  const alt = [1, 9, 1, 9, 1, 9, 1, 9, 1, 9];           // 5 abaixo, 5 acima, alternado
+  const r1 = runsTest(alt, 5);
+  assert.equal(r1.runs, 10, 'corridas máximas');
+  assert.ok(r1.p < 0.05, 'alternância perfeita é suspeita: p = ' + r1.p);
+  const block = [1, 1, 1, 1, 1, 9, 9, 9, 9, 9];          // tudo de um lado, depois do outro
+  const r2 = runsTest(block, 5);
+  assert.equal(r2.runs, 2, 'um bloco de cada lado');
+  assert.ok(r2.p < 0.05, 'blocos são suspeitos: p = ' + r2.p);
+  assert.equal(runsTest([1, 1, 9], 5), null, 'poucos valores de um lado: sem teste');
+  // Sequência i.i.d. grande não deve disparar o alarme quase nunca
+  const spec = parse('d6'), d = pmf(spec), seq = [];
+  simulate(spec, d, 2000, undefined, seq);
+  const r3 = runsTest(seq, median(d));
+  assert.ok(r3.p > 1e-3, 'RNG justo não deveria parecer suspeito: p = ' + r3.p);
 });
 
 test('contagens: Mesa e Simulação ficam separadas', () => {
@@ -137,6 +163,21 @@ test('física: 10 dados juntos param e não se atravessam demais', () => {
   while (!w.settled && t < 12) { w.step(1 / 60); t += 1 / 60; }
   assert.ok(w.settled, 'parou em ' + t.toFixed(2) + ' s');
   for (const b of w.bodies) assert.ok(Math.abs(b.p[0]) < w.W / 2 && Math.abs(b.p[2]) < w.D / 2, 'dentro da bandeja');
+});
+
+test('física: dado viciado (centro de massa deslocado) deixa de ser justo', () => {
+  const spec = parse('d6'), d = pmf(spec), counts = new Array(6).fill(0);
+  for (let r = 0; r < 300; r++) {
+    const w = new World(rand);
+    w.loaded = true;
+    w.bodies.push(new Body(DICE.d6));
+    w.throwAll(1);
+    let t = 0;
+    while (!w.settled && t < 12) { w.step(1 / 60); t += 1 / 60; }
+    counts[w.bodies[0].reading().value - 1]++;
+  }
+  const chi = chiSquare(d, counts);
+  assert.ok(chi.p < 0.01, 'viciado deveria se afastar da distribuição justa: p = ' + chi.p);
 });
 
 test('física: 10 dados param dentro da bandeja estreita do celular (8,5 × 13,8)', () => {

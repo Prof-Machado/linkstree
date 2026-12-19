@@ -26,7 +26,7 @@ const world = new World(S.rand);
 const view = new Renderer(canvas);
 
 const state = {
-  spec: EMPTY, key: '', dist: { min: 0, p: [1] }, countsPhys: [0], countsRng: [0], src: null,
+  spec: EMPTY, key: '', dist: { min: 0, p: [1] }, countsPhys: [0], countsRng: [0], seqPhys: [], seqRng: [], src: null,
   history: [], rolls: 0, rolling: false,
   vectors: false, force: 1, surface: 'madeira',
   floats: [], drag: null, hand: null, handV: [0, 0, 0],
@@ -83,6 +83,8 @@ function setSpec(spec) {
     // Física e RNG em contagens separadas: misturá-las diluiria o teste da física
     state.countsPhys = new Array(state.dist.p.length).fill(0);
     state.countsRng = new Array(state.dist.p.length).fill(0);
+    state.seqPhys = [];           // ordem das rolagens (teste de corridas)
+    state.seqRng = [];
     state.src = null;
   }
   sync();
@@ -181,7 +183,8 @@ function finishRoll(rng = false) {
   state.history.unshift({ total, key: state.key });
   state.history.length = Math.min(state.history.length, 12);
   state.rolls++;
-  S.tally(rng ? state.countsRng : state.countsPhys, state.dist, total);
+  if (S.tally(rng ? state.countsRng : state.countsPhys, state.dist, total))
+    (rng ? state.seqRng : state.seqPhys).push(total);
   state.lastRoll = { vals, masks, total };
   $('stotal').textContent = nf(total);
   $('stotal').classList.add('is-on');
@@ -192,7 +195,7 @@ function finishRoll(rng = false) {
 
 function simulate() {
   if (!state.spec.groups.length) setSpec(S.parse('d20'));
-  S.simulate(state.spec, state.dist, 10000, state.countsRng);
+  S.simulate(state.spec, state.dist, 10000, state.countsRng, state.seqRng);
   state.src = 'rng';                             // mostra o que acabou de simular
   updatePanel();
   const btn = $('btn-sim10k');
@@ -269,10 +272,29 @@ function updatePanel() {
   $('nobs').textContent = `n = ${nf(N)}`;
   $('s-chi').textContent = ok ? `χ² ${nf(chi.stat, 2)} · p ${chi.p < 0.001 ? '< 0,001' : nf(chi.p, 3)}` : 'χ² —';
 
+  // Corridas (Wald–Wolfowitz): 2º invariante de aleatoriedade, sobre a
+  // mesma sequência (Mesa ou Simulação), acima/abaixo da mediana teórica
+  const seq = src === 'phys' ? state.seqPhys : state.seqRng;
+  const rt = state.key && seq.length ? S.runsTest(seq, S.median(d)) : null;
+  $('runs').textContent = rt ? `${nf(rt.runs)} / ${nf(rt.mu, 1)}` : '—';
+  $('runsp').textContent = rt ? (rt.p < 0.001 ? '< 0,001' : nf(rt.p, 3)) : '—';
+  const rpill = $('runsverdict');
+  rpill.className = 'ds-pill ' + (!rt ? '' : rt.p < 0.01 ? 'is-error' : 'is-ok');
+  rpill.textContent = !rt ? 'Sem dados' : rt.p < 0.01 ? 'Suspeito' : 'Compatível';
+  rpill.title = rt ? (rt.p < 0.01 ? 'Rejeita H₀ (independência) a 1%' : 'Não rejeita H₀ a 1%') : '';
+
   const dice = state.spec.groups.reduce((t, g) => t + g.n, 0);
   $('s-dice').textContent = plural(dice, 'dado', 'dados');
   $('s-rolls').textContent = plural(state.rolls, 'rolagem', 'rolagens');
+  updateCD();
   drawChart();
+}
+
+// Chance vs. CD: P(total ≥ CD) lida direto na pmf — a pergunta de mesa clássica
+function updateCD() {
+  const cd = +$('cd').value;
+  $('cd-v').textContent = nf(cd);
+  $('cdchance').textContent = state.key ? nf(S.survival(state.dist, cd) * 100, 0) + '%' : '—';
 }
 
 // Padrão: Mesa se houver rolagens físicas, senão Simulação
@@ -514,6 +536,8 @@ $('force').addEventListener('input', e => {
   state.force = +e.target.value;
   $('force-v').textContent = nf(state.force, 2) + '×';
 });
+$('cd').addEventListener('input', updateCD);
+$('loaded').addEventListener('change', e => { world.loaded = e.target.checked; });
 
 // Teclado: Espaço rola · 1–7 escolhem o dado · Backspace remove o último
 document.addEventListener('keydown', e => {

@@ -135,6 +135,20 @@ export function pmf(spec) {
 
 export const mean = d => d.p.reduce((m, p, i) => m + p * (d.min + i), 0);
 
+// Mediana teórica: menor valor em que a acumulada passa de 50%
+export function median(d) {
+  let c = 0;
+  for (let i = 0; i < d.p.length; i++) { c += d.p[i]; if (c >= 0.5) return d.min + i; }
+  return d.min + d.p.length - 1;
+}
+
+// P(total ≥ x): a pergunta clássica de mesa (d20+mod vs. CD, SRD 5e, regra de domínio aberto)
+export function survival(d, x) {
+  let s = 0;
+  for (let i = Math.max(0, x - d.min); i < d.p.length; i++) s += d.p[i];
+  return s;
+}
+
 
 /* ============================================================ */
 /* CAPÍTULO 03: QUI-QUADRADO DE ADERÊNCIA                        */
@@ -207,6 +221,44 @@ export function chiSquare(dist, counts) {
 
 
 /* ============================================================ */
+/* CAPÍTULO 03B: CORRIDAS (WALD–WOLFOWITZ)                       */
+/* ============================================================ */
+/*
+ * Wald, A.; Wolfowitz, J. (1940). "On a Test Whether Two Samples
+ * are from the Same Population". Annals of Mathematical Statistics.
+ * Classifica cada total como acima/abaixo da mediana TEÓRICA (não a
+ * amostral) e conta as corridas R (trechos seguidos do mesmo lado).
+ * Sob H₀ de independência: E[R] = 2n₁n₂/N + 1,
+ * Var[R] = 2n₁n₂(2n₁n₂ − N) / (N²(N − 1)); com n₁, n₂ grandes a
+ * aproximação normal z = (R − E[R]) / √Var[R] vale (teste bicaudal).
+ * Simplificação assumida: só esta sequência binária, não a bateria
+ * completa de testes de independência — documentado no README.
+ */
+
+// Φ(z): normal padrão por Abramowitz & Stegun 26.2.17 (erro máx. ≈ 1,5e-7)
+function normCdf(z) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  const phi = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * poly;
+  return z >= 0 ? 1 - phi : phi;
+}
+
+// Descarta empates na mediana; exige ≥ 2 valores de cada lado
+export function runsTest(values, med) {
+  const signs = values.filter(v => v !== med).map(v => v > med);
+  const n1 = signs.filter(Boolean).length, n2 = signs.length - n1;
+  if (n1 < 2 || n2 < 2) return null;
+  let runs = 1;
+  for (let i = 1; i < signs.length; i++) if (signs[i] !== signs[i - 1]) runs++;
+  const N = n1 + n2, two = 2 * n1 * n2;
+  const mu = two / N + 1;
+  const variance = two * (two - N) / (N * N * (N - 1));
+  const z = (runs - mu) / Math.sqrt(variance);
+  return { n1, n2, runs, mu, z, p: 2 * (1 - normCdf(Math.abs(z))) };
+}
+
+
+/* ============================================================ */
 /* CAPÍTULO 04: SORTEIO (crypto) E AVALIAÇÃO                     */
 /* ============================================================ */
 
@@ -240,11 +292,14 @@ export function total(spec, valuesByGroup) {
   }, spec.mod);
 }
 
-// N rolagens por RNG puro (sem física), contadas na grade da distribuição
-export function simulate(spec, dist, N, counts = new Array(dist.p.length).fill(0)) {
+// N rolagens por RNG puro (sem física), contadas na grade da distribuição;
+// se "seq" for passado, também guarda a ordem (para o teste de corridas)
+export function simulate(spec, dist, N, counts = new Array(dist.p.length).fill(0), seq) {
   for (let r = 0; r < N; r++) {
     const vals = spec.groups.map(g => Array.from({ length: g.n }, () => randInt(g.sides)));
-    counts[total(spec, vals) - dist.min]++;
+    const t = total(spec, vals);
+    counts[t - dist.min]++;
+    if (seq) seq.push(t);
   }
   return counts;
 }

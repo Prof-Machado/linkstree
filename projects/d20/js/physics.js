@@ -26,6 +26,14 @@ export const SURFACES = {
   vidro:   { e: 0.50, mu: 0.20, label: 'Vidro' },
 };
 
+// Dado viciado: deslocamento fixo (fração do raio) do centro de massa no
+// referencial do próprio dado. É uma escolha de design para testar o χ²
+// e o teste de corridas, não a medida física de um dado viciado real —
+// ver README. A inércia continua isotrópica (mesma aproximação do resto
+// do arquivo); só a gravidade passa a gerar torque τ = r × F sobre esse
+// deslocamento, como esperado de uma massa fora do centro geométrico.
+const LOADED_COM = [0, -0.3, 0];
+
 const BOUNCE  = 25;    // cm/s: abaixo disso o choque não quica (evita tremor)
 const SLEEP_D = 0.08;  // cm: deslocamento máximo na janela
 const SLEEP_Q = 5e-4;  // 1 − |q·q₀| ≈ θ²/8 → θ ≈ 0,06 rad
@@ -95,6 +103,7 @@ export class World {
     this.rng = rng;
     this.bodies = [];
     this.surface = SURFACES.madeira;
+    this.loaded = false;        // dado viciado (ver LOADED_COM)
     this.acc = 0;
     this.setTray(30, 22);
   }
@@ -126,7 +135,13 @@ export class World {
 
   substep(h) {
     const live = this.bodies.filter(b => !b.asleep && !b.held);
-    for (const b of live) b.v[1] -= G * h;
+    for (const b of live) {
+      b.v[1] -= G * h;
+      if (this.loaded) {
+        const r = mul(mv(b.M, LOADED_COM), b.die.size);
+        b.w = add(b.w, mul(cross(r, [0, -G, 0]), b.invI * h));
+      }
+    }
     this.collidePairs();
     for (const b of live) this.contacts(b);
     for (const b of live) this.integrate(b, h);

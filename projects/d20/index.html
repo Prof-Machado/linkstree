@@ -89,6 +89,15 @@
                     <p class="ds-stat-label" id="total-label">d20</p>
                 </div>
                 <div class="d20-dice" id="detail"></div>
+                <div class="lab-row d20-gap">
+                    <label for="cd">CD</label>
+                    <input class="ds-range d20-range" type="range" id="cd" min="1" max="30" step="1" value="15">
+                    <output id="cd-v">15</output>
+                </div>
+                <div class="ds-stat d20-gap">
+                    <p class="ds-stat-value" id="cdchance">—</p>
+                    <p class="ds-stat-label">P(total ≥ CD)</p>
+                </div>
                 <ol class="lab-chips d20-hist" id="hist" aria-label="Últimas rolagens" hidden></ol>
             </section>
 
@@ -111,6 +120,14 @@
                     <span class="ds-pill" id="verdict">Sem dados</span>
                     <output id="nobs">n = 0</output>
                 </div>
+                <div class="lab-grid d20-gap">
+                    <div class="ds-stat"><p class="ds-stat-value" id="runs">—</p><p class="ds-stat-label">corridas R / E[R]</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value" id="runsp">—</p><p class="ds-stat-label">p (corridas)</p></div>
+                </div>
+                <div class="lab-row">
+                    <span class="ds-pill" id="runsverdict">Sem dados</span>
+                    <span class="lab-key">Wald&#8211;Wolfowitz</span>
+                </div>
                 <div class="lab-row">
                     <button class="lab-btn" id="btn-sim10k" type="button">Simular 10&#8239;000</button>
                     <span class="lab-key d20-note">RNG puro · sem física</span>
@@ -128,6 +145,10 @@
                 <div class="lab-row d20-gap">
                     <span class="lab-key">e · μ</span>
                     <output id="emu">0,35 · 0,45</output>
+                </div>
+                <div class="lab-row">
+                    <label for="loaded">Dado viciado</label>
+                    <span class="ds-switch"><input type="checkbox" id="loaded"><span></span></span>
                 </div>
                 <div class="lab-row">
                     <label for="vec">Vetores v</label>
