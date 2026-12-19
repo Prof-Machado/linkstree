@@ -346,40 +346,57 @@ canvas.lt-profile-img {
 /* Conteúdo + pesquisa lado a lado, usando a largura inteira da tela do hero */
 .pf-middle { display: grid; grid-template-columns: 1fr minmax(280px, 340px); gap: var(--s-6); align-items: center; }
 
-/* Coluna lateral: pesquisa e trajetória, mesma receita visual do .ds-stat */
+/* Coluna lateral: 3 cartões próprios, cada um seu bloco — nunca um só amontoado */
+.pf-side { display: flex; flex-direction: column; gap: var(--s-4); }
+
 .pf-about {
   background: var(--bg-2); border: 1px solid var(--sep); border-radius: var(--r-lg);
   padding: var(--s-5);
+  transition: border-color var(--t-med) ease;
 }
+.pf-about:hover { border-color: rgba(255, 255, 255, 0.16); }
 .pf-about-title {
   margin: 0 0 var(--s-4); font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--label-2);
 }
 .pf-about-learn .ds-stat-value { font-size: 22px; }
 .pf-about-of { font-size: 13px; font-weight: 500; color: var(--label-2); }
-.pf-about-stats {
-  display: flex; gap: var(--s-4); margin: var(--s-4) 0; padding: var(--s-3) 0;
-  border-top: 1px solid var(--sep); border-bottom: 1px solid var(--sep);
+
+/* A barra enche do zero na primeira vez que o Portfolio aparece (mesmo
+   recurso de replay de @keyframes ao trocar de modo que o .lt-cascade usa) */
+.pf-about-learn .ds-progress > span {
+  width: var(--fill, 0%);
+  animation: pf-fill 0.9s var(--ease-out) 0.3s both;
 }
-.pf-about-stats > div { flex: 1; }
+@keyframes pf-fill { from { width: 0%; } to { width: var(--fill, 0%); } }
+
+.pf-about-stats { display: flex; gap: var(--s-4); }
+.pf-about-stats > div {
+  flex: 1; border-radius: var(--r-sm);
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.pf-about-stats > div:hover { transform: translateY(-2px); }
 .pf-about-stats .ds-stat-value { font-size: 20px; }
+
 /* Mesma receita visual do .lab-tag (tint + steel-2), com nome próprio:
    .lab-tag some em telas estreitas (regra do cabeçalho dos laboratórios),
    o que não serve aqui. */
 .pf-about-chip {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
   background: var(--tint); color: var(--steel-2); font-size: 12px; font-weight: 500;
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease-out);
 }
+.pf-about-chip:hover { background: var(--tint-2); transform: translateY(-1px); }
+
 @media (max-width: 600px) {
   .pf-middle { grid-template-columns: 1fr; }
 }
 
-/* Largura de leitura controlada mesmo em telas ultralargas:
-   nada de vazio nas bordas parecendo acidente */
-.pf-nav, .pf-content, .pf-bottom {
+/* Largura de leitura controlada mesmo em telas ultralargas, mas rente à
+   borda esquerda — nunca centralizado (ela pediu explicitamente) */
+.pf-nav, .pf-middle, .pf-bottom {
   width: 100%;
   max-width: var(--col-page);
-  margin-inline: auto;
   padding-inline: clamp(20px, 5vw, 80px);
 }
 
