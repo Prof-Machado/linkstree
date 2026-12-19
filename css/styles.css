@@ -331,6 +331,8 @@ canvas.lt-profile-img {
 /* CAPÍTULO 06: MODO 2 — PORTFOLIO                               */
 /* ============================================================ */
 
+#mode-portfolio { overflow: hidden; }
+
 .pf-hero {
   position: relative;
   height: 100vh;
@@ -341,20 +343,26 @@ canvas.lt-profile-img {
 }
 .pf-hero > * { position: relative; z-index: 5; }
 
-/* Seção abaixo da dobra: pesquisa e trajetória, revelada ao rolar */
+/* Conteúdo + pesquisa lado a lado, usando a largura inteira da tela do hero */
+.pf-middle { display: grid; grid-template-columns: 1fr minmax(280px, 340px); gap: var(--s-6); align-items: center; }
+
+/* Coluna lateral: pesquisa e trajetória, mesma receita visual do .ds-stat */
 .pf-about {
-  position: relative; z-index: 5;
-  width: 100%; max-width: var(--col-page); margin-inline: auto;
-  padding: var(--s-10) clamp(20px, 5vw, 80px) var(--s-12);
+  background: var(--bg-2); border: 1px solid var(--sep); border-radius: var(--r-lg);
+  padding: var(--s-5);
 }
 .pf-about-title {
-  margin: 0 0 var(--s-4); font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+  margin: 0 0 var(--s-4); font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--label-2);
 }
-.pf-about-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--s-3); margin-bottom: var(--s-3); }
-.pf-about-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-3); }
-.pf-about-of { font-size: 14px; font-weight: 500; color: var(--label-2); }
-.pf-about-tools { margin-top: var(--s-5); }
+.pf-about-learn .ds-stat-value { font-size: 22px; }
+.pf-about-of { font-size: 13px; font-weight: 500; color: var(--label-2); }
+.pf-about-stats {
+  display: flex; gap: var(--s-4); margin: var(--s-4) 0; padding: var(--s-3) 0;
+  border-top: 1px solid var(--sep); border-bottom: 1px solid var(--sep);
+}
+.pf-about-stats > div { flex: 1; }
+.pf-about-stats .ds-stat-value { font-size: 20px; }
 /* Mesma receita visual do .lab-tag (tint + steel-2), com nome próprio:
    .lab-tag some em telas estreitas (regra do cabeçalho dos laboratórios),
    o que não serve aqui. */
@@ -362,8 +370,8 @@ canvas.lt-profile-img {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
   background: var(--tint); color: var(--steel-2); font-size: 12px; font-weight: 500;
 }
-@media (max-width: 720px) {
-  .pf-about-top, .pf-about-stats { grid-template-columns: 1fr; }
+@media (max-width: 600px) {
+  .pf-middle { grid-template-columns: 1fr; }
 }
 
 /* Largura de leitura controlada mesmo em telas ultralargas:
@@ -661,6 +669,9 @@ canvas.lt-profile-img {
   .pf-links a { width: 46px; height: 46px; }
 
   .pf-hero { height: auto; min-height: 100vh; overflow: visible; gap: var(--s-6); }
+  /* A coluna lateral some aqui (.pf-middle vira 1 coluna) e o hero cresce
+     além da tela: sem isso, o resto (cards de projeto) ficava cortado. */
+  #mode-portfolio { overflow-y: auto; overflow-x: hidden; }
   .pf-user { order: 2; }
   .pf-menu-container { order: 3; width: 100%; }
   .pf-links { justify-content: space-between; }
