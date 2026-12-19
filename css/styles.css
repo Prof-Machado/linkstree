@@ -134,7 +134,8 @@ canvas.lt-profile-img {
 .lt-links {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--s-4);
+  column-gap: var(--s-4);
+  row-gap: var(--s-6);
   justify-items: center;
 }
 
@@ -195,7 +196,7 @@ canvas.lt-profile-img {
 .lt-labs {
   position: relative; overflow: hidden;
   display: inline-flex; align-items: center; gap: var(--s-2);
-  height: 44px; margin: var(--s-6) auto var(--s-1);
+  height: 44px; margin: var(--s-6) auto var(--s-4);
   padding: 0 var(--s-2) 0 var(--s-4);
   border: none; border-radius: var(--r-pill);
   background: var(--steel); color: var(--ink-900);

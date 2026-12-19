@@ -29,12 +29,12 @@ const reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /* Tópico: Cores das faces (paleta pastel da identidade visual) */
 const CUBE_COLORS = {
-  right:  'rgba(255,179,186,0.95)',   /* x = +1 */
-  left:   'rgba(255,223,186,0.95)',   /* x = -1 */
-  down:   'rgba(255,255,186,0.95)',   /* y = +1 */
-  up:     'rgba(250,250,250,0.95)',   /* y = -1 */
-  front:  'rgba(186,225,255,0.95)',   /* z = +1 */
-  back:   'rgba(186,255,201,0.95)',   /* z = -1 */
+  right:  'rgba(169,211,255,0.95)',   /* x = +1 — var(--steel-2) */
+  left:   'rgba(216,233,251,0.95)',   /* x = -1 */
+  down:   'rgba(90,168,245,0.95)',    /* y = +1 — var(--steel) */
+  up:     'rgba(243,247,252,0.95)',   /* y = -1 — var(--label) */
+  front:  'rgba(199,222,247,0.95)',   /* z = +1 */
+  back:   'rgba(61,126,196,0.95)',    /* z = -1 — var(--steel-3) */
 };
 
 const CUBIE_PX = 18;                   /* lado de cada peça; o cubo tem 54px */
