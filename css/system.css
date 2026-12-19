@@ -246,8 +246,22 @@
     inset 1px 1px 3px rgba(255, 255, 255, 0.5), inset -1px -1px 5px rgba(0, 0, 0, 0.25);
 }
 .ds-btn--filled:hover::after { transform: translateY(120%) rotate(20deg); }
-.ds-btn--bordered { background: var(--tint); color: var(--steel-2); }
-.ds-btn--bordered:hover { background: var(--tint); }
+.ds-btn--bordered {
+  position: relative; overflow: hidden;
+  background: var(--tint); color: var(--steel-2);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.18), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
+.ds-btn--bordered::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.ds-btn--bordered:hover {
+  background: var(--tint-2);
+  box-shadow: inset 1px 1px 3px rgba(255, 255, 255, 0.24), inset -1px -1px 4px rgba(0, 0, 0, 0.3);
+}
+.ds-btn--bordered:hover::after { transform: translateY(120%) rotate(20deg); }
 .ds-btn--text     { background: none; color: var(--steel-2); padding: 0 var(--s-2); }
 .ds-btn--text:hover { text-decoration: underline; }
 .ds-btn--glass {
@@ -260,9 +274,30 @@
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.2), var(--glass-light),
     inset 1px 1px 2px rgba(255, 255, 255, 0.25), inset -1px -1px 3px rgba(0, 0, 0, 0.15);
 }
+.ds-btn--glass::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
 .ds-btn--glass:hover { background: rgba(255, 255, 255, 0.22); }
-.ds-btn--destructive { background: rgba(255, 69, 58, 0.16); color: #ff8079; }
-.ds-btn--destructive:hover { background: rgba(255, 69, 58, 0.24); }
+.ds-btn--glass:hover::after { transform: translateY(120%) rotate(20deg); }
+.ds-btn--destructive {
+  position: relative; overflow: hidden;
+  background: rgba(255, 69, 58, 0.16); color: #ff8079;
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.12), inset -1px -1px 3px rgba(0, 0, 0, 0.3);
+}
+.ds-btn--destructive::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.ds-btn--destructive:hover {
+  background: rgba(255, 69, 58, 0.24);
+  box-shadow: inset 1px 1px 3px rgba(255, 255, 255, 0.16), inset -1px -1px 4px rgba(0, 0, 0, 0.35);
+}
+.ds-btn--destructive:hover::after { transform: translateY(120%) rotate(20deg); }
 
 /* Tamanhos: raio e fonte acompanham a altura */
 .ds-btn--lg { min-height: 50px; padding: 0 26px; border-radius: 14px; font-size: 17px; }
@@ -271,6 +306,7 @@
 
 /* Botão de ícone: 44 × 44, sempre com aria-label */
 .ds-icon-btn {
+  position: relative; overflow: hidden;
   appearance: none;
   width: 44px; height: 44px;
   display: inline-grid; place-items: center;
@@ -280,9 +316,20 @@
   color: var(--label);
   font: 500 17px/1 var(--font);
   cursor: pointer;
-  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.1), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.ds-icon-btn:hover { background: var(--fill-2); }
+.ds-icon-btn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.ds-icon-btn:hover {
+  background: var(--fill-2);
+  box-shadow: inset 1px 1px 3px rgba(255, 255, 255, 0.14), inset -1px -1px 4px rgba(0, 0, 0, 0.3);
+}
+.ds-icon-btn:hover::after { transform: translateY(120%) rotate(20deg); }
 .ds-icon-btn:active { transform: scale(0.92); }
 
 /* Link de continuidade: texto + chevron desenhado com borda */
@@ -336,6 +383,7 @@
   border-radius: 9px; background: var(--fill);
 }
 .ds-segment {
+  position: relative; overflow: hidden;
   appearance: none; border: 0; background: none;
   height: 28px; padding: 0 var(--s-4); border-radius: 7px;
   font: 500 13px/18px var(--font); color: var(--label-2);
@@ -343,11 +391,20 @@
   transition: background var(--t-fast) var(--ease), color var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
 .ds-segment:hover { color: var(--label); }
+.ds-segment.is-active::after, .ds-segment[aria-selected="true"]::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
 .ds-segment.is-active, .ds-segment[aria-selected="true"] {
   background: rgba(255, 255, 255, 0.16);
   color: var(--label);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.2), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
 }
+.ds-segment.is-active:hover::after, .ds-segment[aria-selected="true"]:hover::after { transform: translateY(120%) rotate(20deg); }
 
 /* --- 06.3 Barra de vidro flutuante --- */
 .ds-glassbar {
@@ -385,9 +442,14 @@
 .ds-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill-2); }
 .ds-range::-webkit-slider-thumb {
   -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%;
-  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); transition: transform var(--t-fast) var(--ease);
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 1px 1px 2px rgba(255, 255, 255, 0.6), inset -1px -1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform var(--t-fast) var(--ease);
 }
-.ds-range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+.ds-range::-moz-range-thumb {
+  width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 1px 1px 2px rgba(255, 255, 255, 0.6), inset -1px -1px 2px rgba(0, 0, 0, 0.15);
+}
 .ds-range:active::-webkit-slider-thumb { transform: scale(1.08); }
 
 /* --- 07.3 Alternador: 51 × 31, verde do sistema --- */
@@ -515,15 +577,28 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
   backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 .lab-back {
+  position: relative; overflow: hidden;
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px;
   border-radius: var(--r-pill); background: var(--fill); color: var(--label);
   font-size: 13px; font-weight: 500; text-decoration: none;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.08), inset -1px -1px 2px rgba(0, 0, 0, 0.2);
+  transition: background var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
 .lab-back::before {
   content: ""; width: 6px; height: 6px; margin-right: 2px;
   border-left: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg);
 }
-.lab-back:hover { background: var(--fill-2); }
+.lab-back::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lab-back:hover {
+  background: var(--fill-2);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.1), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
+.lab-back:hover::after { transform: translateY(120%) rotate(20deg); }
 .lab-title { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .lab-sub   { font-size: 13px; color: var(--label-2); }
 .lab-tag {
@@ -532,14 +607,25 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 }
 .lab-spacer { flex: 1; }
 .lab-btn {
+  position: relative; overflow: hidden;
   appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 32px; padding: 0 14px; border: 0; border-radius: var(--r-pill);
   background: var(--fill); color: var(--label);
   font: 500 13px/1 var(--font); white-space: nowrap; cursor: pointer;
-  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.25), inset 1px 1px 1px rgba(255, 255, 255, 0.08);
+  box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.25), inset 1px 1px 1px rgba(255, 255, 255, 0.08), inset -1px -1px 2px rgba(0, 0, 0, 0.2);
   transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.lab-btn:hover { background: var(--fill-2); box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.3), inset 1px 1px 1px rgba(255, 255, 255, 0.1); }
+.lab-btn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lab-btn:hover {
+  background: var(--fill-2);
+  box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.3), inset 1px 1px 1px rgba(255, 255, 255, 0.1), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
+.lab-btn:hover::after { transform: translateY(120%) rotate(20deg); }
 .lab-btn:active { transform: scale(0.96); }
 .lab-btn.is-primary {
   position: relative; overflow: hidden;
@@ -597,18 +683,34 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .lab-grid .ds-stat-value { font-size: 20px; }
 .lab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lab-chip {
+  position: relative; overflow: hidden;
   appearance: none; min-width: 44px; height: 32px; padding: 0 12px; border-radius: var(--r-sm);
   border: 1px solid var(--sep); background: var(--fill); color: var(--label);
   font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer;
-  transition: background var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) var(--ease);
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.06), inset -1px -1px 2px rgba(0, 0, 0, 0.18);
+  transition: background var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.lab-chip:hover { background: var(--fill-2); }
+.lab-chip::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.lab-chip:hover {
+  background: var(--fill-2);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.1), inset -1px -1px 3px rgba(0, 0, 0, 0.22);
+}
+.lab-chip:hover::after { transform: translateY(120%) rotate(20deg); }
 .lab-chip:active { transform: scale(0.95); }
-.lab-chip.is-on { background: var(--tint); border-color: var(--steel); color: #fff; }
+.lab-chip.is-on {
+  background: var(--tint); border-color: var(--steel); color: #fff;
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.2), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
 .lab-select {
   appearance: none; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--sep); border-radius: var(--r-sm);
   background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a9c6d4' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;
   color: var(--label); font: 500 13px/1 var(--font);
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.05), inset -1px -1px 2px rgba(0, 0, 0, 0.15);
 }
 .lab-select option { background: var(--ink-700); }
 

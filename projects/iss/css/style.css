@@ -105,6 +105,7 @@ button, input, select { font-family: var(--font); }
 
 .live-btn-wrap { position: absolute; top: var(--s-4); left: 50%; transform: translateX(-50%); z-index: 6; }
 .live-btn {
+  position: relative; overflow: hidden;
   display: inline-flex; align-items: center; gap: var(--s-2); height: 36px; padding: 0 var(--s-4);
   border-radius: var(--r-pill); border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
@@ -112,7 +113,14 @@ button, input, select { font-family: var(--font); }
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3), var(--glass-light);
   transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
 }
+.live-btn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
 .live-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.live-btn:hover::after { transform: translateY(120%) rotate(20deg); }
 .live-btn:active { transform: scale(0.97); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
 
@@ -125,7 +133,18 @@ button, input, select { font-family: var(--font); }
 }
 .live-panel.visible { display: flex; }
 .live-panel-header { display: flex; align-items: center; justify-content: space-between; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); font-size: 15px; font-weight: 600; }
-.live-close { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; }
+.live-close {
+  position: relative; overflow: hidden;
+  width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.08), inset -1px -1px 2px rgba(0, 0, 0, 0.2);
+}
+.live-close::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.live-close:hover::after { transform: translateY(120%) rotate(20deg); }
 .live-video-wrap { aspect-ratio: 16 / 9; background: #000; }
 .live-video-wrap iframe { display: block; width: 100%; height: 100%; }
 .live-footer { padding: var(--s-2) var(--s-4); font-size: 12px; color: var(--label-3); }
@@ -137,9 +156,23 @@ button, input, select { font-family: var(--font); }
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
 }
 .ms-label { margin-right: var(--s-2); font-size: 12px; color: var(--label-3); }
-.ms-btn { min-height: 0; height: 30px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 0; background: none; color: var(--label-2); font-size: 13px; font-weight: 500; }
+.ms-btn {
+  position: relative; overflow: hidden;
+  min-height: 0; height: 30px; padding: 0 var(--s-4); border-radius: var(--r-pill); border: 0;
+  background: none; color: var(--label-2); font-size: 13px; font-weight: 500;
+}
+.ms-btn::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
 .ms-btn:hover { background: var(--fill); color: var(--label); }
-.ms-btn.active { background: rgba(255, 255, 255, 0.16); color: var(--label); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.ms-btn.active {
+  background: rgba(255, 255, 255, 0.16); color: var(--label);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), inset 1px 1px 2px rgba(255, 255, 255, 0.2), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
+.ms-btn.active:hover::after { transform: translateY(120%) rotate(20deg); }
 
 
 /* ============================================================ */
@@ -171,10 +204,21 @@ button, input, select { font-family: var(--font); }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .cp-time { font-variant-numeric: tabular-nums; }
 .back-home {
+  position: relative; overflow: hidden;
   margin-left: auto; display: inline-flex; align-items: center; height: 28px; padding: 0 12px;
   border-radius: var(--r-pill); background: var(--steel); color: var(--ink-900);
   font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.35), inset -1px -1px 3px rgba(0, 0, 0, 0.2);
+  transition: filter var(--t-fast) ease, box-shadow var(--t-fast) ease;
 }
+.back-home::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.back-home:hover { filter: brightness(1.08); }
+.back-home:hover::after { transform: translateY(120%) rotate(20deg); }
 
 /* Abas: controle segmentado */
 .tabs {
@@ -182,11 +226,22 @@ button, input, select { font-family: var(--font); }
   margin: var(--s-3) var(--s-4) 0; border-radius: 9px; background: var(--fill);
 }
 .tab {
+  position: relative; overflow: hidden;
   min-height: 0; height: 28px; padding: 0 2px; border: 0; border-radius: 7px; background: none;
   color: var(--label-2); font-size: 11.5px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap;
 }
 .tab:hover { color: var(--label); background: none; }
-.tab.active { background: rgba(255, 255, 255, 0.16); color: var(--label); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.tab.active {
+  background: rgba(255, 255, 255, 0.16); color: var(--label);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), inset 1px 1px 2px rgba(255, 255, 255, 0.2), inset -1px -1px 3px rgba(0, 0, 0, 0.25);
+}
+.tab.active::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.3), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.tab.active:hover::after { transform: translateY(120%) rotate(20deg); }
 
 .tab-content { display: none; padding: var(--s-4); }
 .tab-content.active { display: block; animation: fade-in 0.25s var(--ease); }
@@ -231,10 +286,21 @@ button, input, select { font-family: var(--font); }
 .crew-item:first-child { border-top: 0; }
 .crew-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--steel); }
 
-.sat-item { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-top: 1px solid var(--sep); cursor: pointer; transition: background var(--t-fast) ease; }
+.sat-item {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-top: 1px solid var(--sep);
+  cursor: pointer; transition: background var(--t-fast) ease;
+}
 .sat-item:first-child { border-top: 0; }
+.sat-item::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.2), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
 .sat-item:hover { background: var(--fill); }
-.sat-item.selected { background: var(--tint); box-shadow: inset 2px 0 0 var(--steel); }
+.sat-item:hover::after { transform: translateY(120%) rotate(20deg); }
+.sat-item.selected { background: var(--tint); box-shadow: inset 2px 0 0 var(--steel), inset 1px 1px 2px rgba(255, 255, 255, 0.12); }
 .sat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .sat-name { font-size: 13px; font-weight: 600; }
 .sat-meta { font-size: 12px; color: var(--label-2); }
@@ -272,16 +338,44 @@ button, input, select { font-family: var(--font); }
 
 /* Botões do painel: com borda (o preenchido é só a ação principal) */
 .control-panel button:not(.tab):not(.sat-item) {
+  position: relative; overflow: hidden;
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
   min-height: 34px; padding: 0 var(--s-3); border: 0; border-radius: 9px;
   background: var(--fill); color: var(--label); font-size: 13px; font-weight: 500;
-  cursor: pointer; transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease);
+  cursor: pointer;
+  box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.06), inset -1px -1px 2px rgba(0, 0, 0, 0.18);
+  transition: background var(--t-fast) ease, transform var(--t-fast) var(--ease), box-shadow var(--t-fast) ease;
 }
-.control-panel button:not(.tab):hover { background: var(--fill-2); }
+.control-panel button:not(.tab):not(.sat-item)::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.25), transparent 70%);
+  transform: translateY(-120%) rotate(20deg);
+  transition: transform 0.6s;
+}
+.control-panel button:not(.tab):hover {
+  background: var(--fill-2);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.1), inset -1px -1px 3px rgba(0, 0, 0, 0.22);
+}
+.control-panel button:not(.tab):hover::after { transform: translateY(120%) rotate(20deg); }
 .control-panel button:not(.tab):active { transform: scale(0.97); }
-.control-panel button.btn-active, .control-panel button.active:not(.tab) { background: var(--tint); color: var(--steel-2); }
-.control-panel button.btn-primary { width: 100%; min-height: 44px; margin-top: var(--s-2); background: var(--steel); color: var(--ink-900); font-size: 15px; font-weight: 600; }
-.control-panel button.btn-primary:hover { background: var(--steel-2); }
+.control-panel button.btn-active, .control-panel button.active:not(.tab) {
+  background: var(--tint); color: var(--steel-2);
+  box-shadow: inset 1px 1px 2px rgba(255, 255, 255, 0.16), inset -1px -1px 3px rgba(0, 0, 0, 0.22);
+}
+.control-panel button.btn-primary {
+  width: 100%; min-height: 44px; margin-top: var(--s-2); background: var(--steel); color: var(--ink-900);
+  font-size: 15px; font-weight: 600;
+  box-shadow:
+    4px 4px 10px rgba(0, 0, 0, 0.35), -2px -2px 8px rgba(255, 255, 255, 0.04),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.4), inset -1px -1px 3px rgba(0, 0, 0, 0.2);
+}
+.control-panel button.btn-primary::after { background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%); }
+.control-panel button.btn-primary:hover {
+  background: var(--steel-2); filter: brightness(1.05);
+  box-shadow:
+    5px 5px 13px rgba(0, 0, 0, 0.4), -3px -3px 10px rgba(255, 255, 255, 0.05),
+    inset 1px 1px 2px rgba(255, 255, 255, 0.5), inset -1px -1px 4px rgba(0, 0, 0, 0.25);
+}
 .control-panel button.btn-wide { width: 100%; min-height: 40px; margin-top: var(--s-2); }
 
 .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-2); }
@@ -296,7 +390,7 @@ button, input, select { font-family: var(--font); }
   background: var(--fill); color: var(--label); font-size: 15px; color-scheme: dark;
 }
 .sim-input:focus { outline: none; border-color: var(--steel); box-shadow: 0 0 0 3px var(--tint); }
-select.sim-input { cursor: pointer; }
+select.sim-input { cursor: pointer; box-shadow: inset 1px 1px 1px rgba(255, 255, 255, 0.05), inset -1px -1px 2px rgba(0, 0, 0, 0.15); }
 
 /* Slider: trilho 4 pt + valor ao lado */
 .speed-wrap { display: flex; align-items: center; gap: var(--s-3); }
