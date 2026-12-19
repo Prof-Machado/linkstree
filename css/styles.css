@@ -381,7 +381,10 @@ canvas.lt-profile-img {
   cursor: default;
 }
 
-.pf-about-ascii .pf-side-art { height: 130px; }
+/* Com o widget "Código em ação" removido, a Assinatura ASCII é a única
+   peça viva da coluna — ganha mais altura pra ser o destaque, em vez de
+   deixar o vão sobrando vazio no fim da coluna */
+.pf-about-ascii .pf-side-art { height: 360px; }
 
 .pf-about {
   background: var(--bg-2); border: 1px solid var(--sep); border-radius: var(--r-lg);
@@ -407,7 +410,10 @@ canvas.lt-profile-img {
   .pf-side { gap: var(--s-2); }
   .pf-about { padding: var(--s-3); }
   .pf-about-title { margin-bottom: var(--s-2); }
-  .pf-side-art, .pf-about-ascii .pf-side-art { height: 76px; margin-bottom: var(--s-2); }
+  .pf-side-art { height: 76px; margin-bottom: var(--s-2); }
+  /* só 4 cartões agora (sem "Código em ação"): a ASCII, única peça viva,
+     continua grande mesmo aqui, só um pouco menor que em tela alta */
+  .pf-about-ascii .pf-side-art { height: 230px; margin-bottom: var(--s-2); }
 }
 
 /* A barra enche do zero na primeira vez que o Portfolio aparece (mesmo
@@ -443,6 +449,7 @@ canvas.lt-profile-img {
     grid-template-areas: "nav" "content" "side" "bottom";
   }
   .pf-content { align-self: start; }
+  .pf-about-ascii .pf-side-art { height: 160px; }   /* os 360px do desktop (tela única) não fazem sentido numa coluna que já rola */
 }
 
 /* --- 06.1 Navegação --- */

@@ -521,13 +521,13 @@ if (pfArts.length && pfMode) {
 
 
 /* ============================================================ */
-/* CAPÍTULO 07: WIDGET "CÓDIGO EM AÇÃO" NA COLUNA LATERAL        */
+/* CAPÍTULO 07: WIDGET "ASSINATURA ASCII" (DISCO DE ACREÇÃO)     */
 /* ============================================================ */
 /*
- * Assinatura visual do hero (fora de pfCardList, que é só os 6 cards
- * do carrossel): os mesmos 6 laboratórios, em órbitas achatadas ao
- * redor de um nó central. Dado real é só a identidade/técnica de cada
- * um — nenhuma métrica de atividade é inventada aqui.
+ * Disco em caracteres sobre uma rampa de luminância; o "buraco" central
+ * e o anel brilhante vêm só de distância normalizada, sem imagem nenhuma.
+ * LABS é só o dado real (nome/técnica) que a legenda mostra no hover —
+ * o widget "Código em ação" que também usava essa lista foi removido.
  */
 
 const LABS = [
@@ -539,78 +539,12 @@ const LABS = [
   { id: 'oefci',     name: 'OEFCI',                  tag: 'Projeto mais recente' },
 ];
 
-const pfOrbitCanvas  = document.getElementById('pf-orbit-canvas');
-const pfOrbitCaption = document.getElementById('pf-orbit-caption');
-let pfOrbitHoverId = null;
-let pfOrbitPositions = [];   // [{x, y, lab}] em px CSS, recalculado a cada quadro, p/ o hit-test do mouse
-
-function pfOrbitSetCaption(text) {
-  if (pfOrbitCaption && pfOrbitCaption.textContent !== text) pfOrbitCaption.textContent = text;
-}
-
-function orbitSide(ctx, w, h, t) {
-  const cx = w / 2, cy = h / 2, maxR = Math.min(w, h) / 2 - 10, n = LABS.length;
-  const ringR = (i) => 14 + i * (maxR - 14) / (n - 1);
-
-  ctx.strokeStyle = WHITE(0.05);
-  for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.ellipse(cx, cy, ringR(i), ringR(i) * 0.52, 0, 0, TAU); ctx.stroke(); }
-
-  ctx.fillStyle = STEEL(0.9);
-  ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, TAU); ctx.fill();
-
-  pfOrbitPositions = LABS.map((lab, i) => {
-    const dir = i % 2 ? -1 : 1, hovered = pfOrbitHoverId === lab.id;
-    const speed = hovered ? 0 : 0.12 + i * 0.015;             /* hover trava o nó p/ dar tempo de ler a legenda */
-    const angle = t * speed * dir + i * (TAU / n);
-    const r = ringR(i);
-    return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) * 0.52, lab };
-  });
-
-  pfOrbitPositions.forEach(({ x, y, lab }) => {
-    const hovered = pfOrbitHoverId === lab.id;
-    ctx.fillStyle = STEEL2(hovered ? 1 : 0.75);
-    ctx.beginPath(); ctx.arc(x, y, hovered ? 4.4 : 2.6, 0, TAU); ctx.fill();
-  });
-}
-
-if (pfOrbitCanvas) {
-  pfArts.push({ canvas: pfOrbitCanvas, draw: orbitSide });
-
-  let pfOrbitIdleTimer = 0, pfOrbitCycleI = 0;
-  const pfOrbitCycleNext = () => {
-    if (pfOrbitHoverId) return;                                /* em hover, a legenda é do nó sob o mouse */
-    pfOrbitCycleI = (pfOrbitCycleI + 1) % LABS.length;
-    const lab = LABS[pfOrbitCycleI];
-    pfOrbitSetCaption(`${lab.name} — ${lab.tag}`);
-  };
-  pfOrbitIdleTimer = setInterval(pfOrbitCycleNext, 3000);        /* legenda nunca fica muda, mesmo sem mouse */
-
-  pfOrbitCanvas.addEventListener('mousemove', (e) => {
-    const r = pfOrbitCanvas.getBoundingClientRect();
-    const mx = e.clientX - r.left, my = e.clientY - r.top;
-    let hit = null, bestD = 10;
-    pfOrbitPositions.forEach(p => { const d = Math.hypot(p.x - mx, p.y - my); if (d < bestD) { bestD = d; hit = p.lab; } });
-    pfOrbitHoverId = hit ? hit.id : null;
-    if (hit) pfOrbitSetCaption(`${hit.name} — ${hit.tag}`);
-  });
-  pfOrbitCanvas.addEventListener('mouseleave', () => { pfOrbitHoverId = null; });
-}
-
-
-/* ============================================================ */
-/* CAPÍTULO 07.1: WIDGET "ASSINATURA ASCII" (DISCO DE ACREÇÃO)   */
-/* ============================================================ */
-/*
- * Disco em caracteres sobre uma rampa de luminância; o "buraco" central
- * e o anel brilhante vêm só de distância normalizada, sem imagem nenhuma.
- */
-
 const RAMP = ' .:-=+*#%@';
 const pfAsciiCanvas  = document.getElementById('pf-ascii-canvas');
 const pfAsciiCaption = document.getElementById('pf-ascii-caption');
-const pfAsciiIdleText = 'Arte em caracteres · gravidade simulada';
+const pfAsciiIdleText = 'Gravidade simulada';
 let pfAsciiStartTime = null;  // ms (mesmo relógio do rAF) de quando o disco começou a abrir
-let pfAsciiHoverT = null;     // t travado durante o hover, igual ao truque de orbitSide
+let pfAsciiHoverT = null;     // t travado durante o hover: congela o disco pra dar tempo de ler a legenda
 
 function pfAsciiMarkStart() {
   if (pfVisible() && pfAsciiStartTime === null) pfAsciiStartTime = performance.now();
