@@ -60,7 +60,7 @@ function sharedPairs() {
 const LT_SOLO = () => [$('.lt-profile-img'), $('.lt-divider'), $('.lt-labs'), $('.lt-contact'), ...$$('#mode-linktree br')];
 const PF_SOLO = () => [
   $('.pf-user'), $('.pf-subtitle'), $('.pf-button'), $('.pf-mini'),
-  ...$$('.pf-card'), $('.pf-slider-ctrl'),
+  ...$$('.pf-about'), ...$$('.pf-card'), $('.pf-slider-ctrl'),
 ];
 
 

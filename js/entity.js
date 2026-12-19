@@ -1,7 +1,7 @@
 /* ============================================================ */
 /* TÍTULO PRINCIPAL DO ARQUIVO JAVASCRIPT                        */
 /* entity.js — Cubo Mágico flutuante (Modo 1)                   */
-/* v6: ponto fixo ao lado do cartão (não vagueia mais pela tela) */
+/* v7: vagueia pela área livre, contornando o cartão de links       */
 /* ============================================================ */
 
 
@@ -214,35 +214,165 @@ if (!reducedMotionMQ.matches) cubeLifeCycle();
 
 
 /* ============================================================ */
-/* CAPÍTULO 04: POSIÇÃO FIXA AO LADO DO CARTÃO                   */
+/* CAPÍTULO 04: VAGUEIA PELA ÁREA LIVRE, CONTORNANDO O CARTÃO     */
 /* ============================================================ */
 /*
- * O cubo não vagueia mais: fica ancorado junto do cartão, recalculado
- * a cada quadro a partir do retângulo real do cartão. Com largura
- * suficiente, fica à direita dele; em telas estreitas, dentro do seu
- * canto superior direito (o cartão ocupa a tela toda ali).
+ * O cubo passeia por toda a área livre da tela, mas nunca sobre o
+ * cartão de links: ao escolher um destino cujo caminho reto cruzaria
+ * o retângulo do cartão (com folga), o trajeto é desviado por um dos
+ * cantos desse retângulo — como se o contornasse para ir ao outro
+ * lado. Em telas estreitas (o cartão ocupa a tela toda) e com
+ * movimento reduzido, ele fica parado, ancorado junto do cartão.
  */
 
 const dockedMQ = window.matchMedia('(max-width: 760px)');
 let entityRafActive = true;
-let floatPhase = 0;   /* para a flutuação vertical de ±4px, período 3s */
 
-function anchorPoint() {
+const ENTITY_SIZE  = 60;   /* lado da caixa da entidade (#floating-entity) */
+const ROAM_MARGIN  = 40;   /* folga das bordas da tela ao sortear destino */
+const AVOID_MARGIN = 46;   /* folga ao contornar o cartão (metade do cubo + respiro) */
+const ROAM_SPEED   = 70;   /* px/s do passeio */
+
+let roamPos   = null;   /* posição atual (topo-esquerda da caixa de 60px) */
+let roamPath  = [];      /* fila de pontos-alvo até o próximo destino */
+let roamPauseUntil = 0;
+let lastTs = null;
+
+/* Tópico: ponto ancorado (telas estreitas / movimento reduzido) */
+function dockedPoint() {
   const r = containerEl ? containerEl.getBoundingClientRect() : null;
-  if (!r) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  if (dockedMQ.matches) return { x: r.right - 54, y: r.top + 30 };
-  return { x: r.right + 36, y: r.top + r.height / 2 };
+  if (!r) return { x: window.innerWidth / 2 - ENTITY_SIZE / 2, y: window.innerHeight / 2 - ENTITY_SIZE / 2 };
+  if (dockedMQ.matches) return { x: r.right - ENTITY_SIZE, y: r.top + 30 - ENTITY_SIZE / 2 };
+  return { x: r.right + 36, y: r.top + r.height / 2 - ENTITY_SIZE / 2 };
 }
+
+/* Tópico: retângulo do cartão de links, já com a folga de desvio */
+function avoidRect() {
+  const r = containerEl ? containerEl.getBoundingClientRect() : null;
+  if (!r) return null;
+  return {
+    left: r.left - AVOID_MARGIN, right: r.right + AVOID_MARGIN,
+    top: r.top - AVOID_MARGIN, bottom: r.bottom + AVOID_MARGIN,
+  };
+}
+
+/* Tópico: o segmento a→b cruza o retângulo? (interseção segmento × AABB) */
+function segmentHitsRect(a, b, rect) {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const p = [-dx, dx, -dy, dy];
+  const q = [a.x - rect.left, rect.right - a.x, a.y - rect.top, rect.bottom - a.y];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+    const t = q[i] / p[i];
+    if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+    else         { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
+/*
+ * Tópico: caminho de a até b — reto, ou contornando o retângulo por um
+ * "canal" que fica inteiramente de um dos quatro lados dele (por cima,
+ * por baixo, pela esquerda ou pela direita). Um ponto está a salvo de
+ * um canal quando ele mesmo já está fora da faixa do eixo perpendicular
+ * (então nunca cruza o retângulo ao entrar no canal) ou já está do lado
+ * certo desse canal. O canal só serve quando os dois pontos — a e b —
+ * estão a salvo nele; senão tenta o próximo lado.
+ */
+function planPath(a, b, rect) {
+  if (!rect || !segmentHitsRect(a, b, rect)) return [b];
+
+  const outX = (p) => p.x < rect.left || p.x > rect.right;
+  const outY = (p) => p.y < rect.top  || p.y > rect.bottom;
+  const safeAt = (p, side) => {
+    if (side === 'top')    return outX(p) || p.y <= rect.top;
+    if (side === 'bottom') return outX(p) || p.y >= rect.bottom;
+    if (side === 'left')   return outY(p) || p.x <= rect.left;
+    return                   outY(p) || p.x >= rect.right;   /* 'right' */
+  };
+
+  if (safeAt(a, 'top')    && safeAt(b, 'top'))
+    return [{ x: a.x, y: rect.top }, { x: b.x, y: rect.top }, b];
+  if (safeAt(a, 'bottom') && safeAt(b, 'bottom'))
+    return [{ x: a.x, y: rect.bottom }, { x: b.x, y: rect.bottom }, b];
+  if (safeAt(a, 'left')   && safeAt(b, 'left'))
+    return [{ x: rect.left, y: a.y }, { x: rect.left, y: b.y }, b];
+  if (safeAt(a, 'right')  && safeAt(b, 'right'))
+    return [{ x: rect.right, y: a.y }, { x: rect.right, y: b.y }, b];
+
+  return [{ x: rect.left, y: rect.top }, b];   /* caso raro: via o canto superior esquerdo */
+}
+
+/* Tópico: a caixa da entidade em (x,y) invade o retângulo a evitar? */
+function boxHitsRect(x, y, rect) {
+  if (!rect) return false;
+  return x < rect.right && x + ENTITY_SIZE > rect.left && y < rect.bottom && y + ENTITY_SIZE > rect.top;
+}
+
+function randomDestination() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const rect = avoidRect();
+  for (let tries = 0; tries < 20; tries++) {
+    const p = {
+      x: ROAM_MARGIN + Math.random() * Math.max(10, w - ENTITY_SIZE - ROAM_MARGIN * 2),
+      y: ROAM_MARGIN + Math.random() * Math.max(10, h - ENTITY_SIZE - ROAM_MARGIN * 2),
+    };
+    if (!boxHitsRect(p.x, p.y, rect)) return p;
+  }
+  return { x: ROAM_MARGIN, y: ROAM_MARGIN };   /* canto livre, se as tentativas falharem */
+}
+
+function stepRoam(dt) {
+  if (!roamPos) roamPos = randomDestination();
+
+  if (!roamPath.length) {
+    if (performance.now() < roamPauseUntil) return;
+    const half = ENTITY_SIZE / 2;
+    const dest = randomDestination();
+    roamPath = planPath(
+      { x: roamPos.x + half, y: roamPos.y + half },
+      { x: dest.x + half, y: dest.y + half },
+      avoidRect()
+    ).map(p => ({ x: p.x - half, y: p.y - half }));
+    return;
+  }
+
+  const target = roamPath[0];
+  const dx = target.x - roamPos.x, dy = target.y - roamPos.y;
+  const d = Math.hypot(dx, dy);
+  const step = ROAM_SPEED * dt;
+  if (d <= step || d === 0) {
+    roamPos = { ...target };
+    roamPath.shift();
+    if (!roamPath.length) roamPauseUntil = performance.now() + 1200 + Math.random() * 1800;
+  } else {
+    roamPos = { x: roamPos.x + (dx / d) * step, y: roamPos.y + (dy / d) * step };
+  }
+}
+
+const roamsFree = () => !dockedMQ.matches && !reducedMotionMQ.matches;
 
 function animateEntity(now) {
   if (!entityRafActive) return;
+  now = now || performance.now();
+  const dt = lastTs ? Math.min(0.05, (now - lastTs) / 1000) : 0;
+  lastTs = now;
 
-  const p = anchorPoint();
-  const bob = reducedMotionMQ.matches ? 0 : Math.sin((now || 0) / 1000 * (Math.PI * 2 / 3)) * 4;
+  const bob = reducedMotionMQ.matches ? 0 : Math.sin(now / 1000 * (Math.PI * 2 / 3)) * 4;
 
-  entityEl.style.transform = `translate(${p.x - 30}px, ${p.y + bob - 30}px)`;   /* -30: centraliza o cubo de 60px no ponto de ancoragem */
-  shadowEl.style.left    = p.x + 'px';
-  shadowEl.style.top     = (p.y + bob + 44) + 'px';
+  let p;
+  if (roamsFree()) {
+    stepRoam(dt);
+    p = roamPos;
+  } else {
+    p = dockedPoint();
+    roamPath = []; roamPos = null;   /* ao voltar a vaguear, recomeça do zero */
+  }
+
+  entityEl.style.transform = `translate(${p.x}px, ${p.y + bob}px)`;
+  shadowEl.style.left    = (p.x + ENTITY_SIZE / 2) + 'px';
+  shadowEl.style.top     = (p.y + ENTITY_SIZE / 2 + bob + 44) + 'px';
   shadowEl.style.opacity = '0.2';
 
   if (!reducedMotionMQ.matches) {
