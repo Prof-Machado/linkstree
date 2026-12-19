@@ -362,9 +362,22 @@ canvas.lt-profile-img {
 
 /* Coluna lateral: 3 cartões próprios, espalhados pela altura toda da coluna
    (texto + projetos juntos), nunca um só amontoado */
+/* flex-start + gap fixo, não space-between: com só 4 cartões de alturas
+   desiguais, space-between os empurrava pra posições arbitrárias ao longo
+   da coluna toda (um em cima, um no meio, um embaixo) — ela reclamou, com
+   razão, que parecia quebrado em vez de uma composição intencional */
 .pf-side {
   grid-area: side;
-  display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-4);
+  display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s-5);
+}
+
+/* Miniatura do widget "Código em ação": mesma receita visual do .pf-card-art */
+.pf-side-art {
+  display: block; width: 100%; height: 112px; margin-bottom: var(--s-3);
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--ink-700), var(--ink-900));
+  border: 1px solid var(--sep);
+  cursor: default;
 }
 
 .pf-about {
@@ -413,7 +426,6 @@ canvas.lt-profile-img {
     grid-template-areas: "nav" "content" "side" "bottom";
   }
   .pf-content { align-self: start; }
-  .pf-side { justify-content: flex-start; }
 }
 
 /* --- 06.1 Navegação --- */

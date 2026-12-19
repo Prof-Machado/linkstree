@@ -519,3 +519,109 @@ if (pfArts.length && pfMode) {
   syncLoop();
 }
 
+
+/* ============================================================ */
+/* CAPÍTULO 07: WIDGET "CÓDIGO EM AÇÃO" NA COLUNA LATERAL        */
+/* ============================================================ */
+/*
+ * Assinatura visual do hero (fora de pfCardList, que é só os 6 cards
+ * do carrossel): os mesmos 6 laboratórios, em órbitas achatadas ao
+ * redor de um nó central. Dado real é só a identidade/técnica de cada
+ * um — nenhuma métrica de atividade é inventada aqui.
+ */
+
+const LABS = [
+  { id: 'orbitas',   name: 'Astronomy Lab',          tag: 'N-body · Verlet' },
+  { id: 'elementos', name: 'Chemical Lab',           tag: 'Tabela periódica · IUPAC' },
+  { id: 'd20',       name: 'Statistical Lab',        tag: 'Probabilidade' },
+  { id: 'iss',       name: 'Orbital Mechanics Lab',  tag: 'Mecânica orbital' },
+  { id: 'kubrik',    name: 'Combinatorics Lab',      tag: 'Combinatória' },
+  { id: 'oefci',     name: 'OEFCI',                  tag: 'Projeto mais recente' },
+];
+
+const pfOrbitCanvas  = document.getElementById('pf-orbit-canvas');
+const pfOrbitCaption = document.getElementById('pf-orbit-caption');
+let pfOrbitHoverId = null;
+let pfOrbitPositions = [];   // [{x, y, lab}] em px CSS, recalculado a cada quadro, p/ o hit-test do mouse
+
+function pfOrbitSetCaption(text) {
+  if (pfOrbitCaption && pfOrbitCaption.textContent !== text) pfOrbitCaption.textContent = text;
+}
+
+function orbitSide(ctx, w, h, t) {
+  const cx = w / 2, cy = h / 2, maxR = Math.min(w, h) / 2 - 10, n = LABS.length;
+  const ringR = (i) => 14 + i * (maxR - 14) / (n - 1);
+
+  ctx.strokeStyle = WHITE(0.05);
+  for (let i = 0; i < n; i++) { ctx.beginPath(); ctx.ellipse(cx, cy, ringR(i), ringR(i) * 0.52, 0, 0, TAU); ctx.stroke(); }
+
+  ctx.fillStyle = STEEL(0.9);
+  ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, TAU); ctx.fill();
+
+  pfOrbitPositions = LABS.map((lab, i) => {
+    const dir = i % 2 ? -1 : 1, hovered = pfOrbitHoverId === lab.id;
+    const speed = hovered ? 0 : 0.12 + i * 0.015;             /* hover trava o nó p/ dar tempo de ler a legenda */
+    const angle = t * speed * dir + i * (TAU / n);
+    const r = ringR(i);
+    return { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) * 0.52, lab };
+  });
+
+  pfOrbitPositions.forEach(({ x, y, lab }) => {
+    const hovered = pfOrbitHoverId === lab.id;
+    ctx.fillStyle = STEEL2(hovered ? 1 : 0.75);
+    ctx.beginPath(); ctx.arc(x, y, hovered ? 4.4 : 2.6, 0, TAU); ctx.fill();
+  });
+}
+
+if (pfOrbitCanvas) {
+  pfArts.push({ canvas: pfOrbitCanvas, draw: orbitSide });
+
+  let pfOrbitIdleTimer = 0, pfOrbitCycleI = 0;
+  const pfOrbitCycleNext = () => {
+    if (pfOrbitHoverId) return;                                /* em hover, a legenda é do nó sob o mouse */
+    pfOrbitCycleI = (pfOrbitCycleI + 1) % LABS.length;
+    const lab = LABS[pfOrbitCycleI];
+    pfOrbitSetCaption(`${lab.name} — ${lab.tag}`);
+  };
+  pfOrbitIdleTimer = setInterval(pfOrbitCycleNext, 3000);        /* legenda nunca fica muda, mesmo sem mouse */
+
+  pfOrbitCanvas.addEventListener('mousemove', (e) => {
+    const r = pfOrbitCanvas.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    let hit = null, bestD = 10;
+    pfOrbitPositions.forEach(p => { const d = Math.hypot(p.x - mx, p.y - my); if (d < bestD) { bestD = d; hit = p.lab; } });
+    pfOrbitHoverId = hit ? hit.id : null;
+    if (hit) pfOrbitSetCaption(`${hit.name} — ${hit.tag}`);
+  });
+  pfOrbitCanvas.addEventListener('mouseleave', () => { pfOrbitHoverId = null; });
+}
+
+
+/* ============================================================ */
+/* CAPÍTULO 08: CONTAGEM DO CARTÃO "ATIVIDADE"                   */
+/* ============================================================ */
+/* Conta de 0 até o valor real toda vez que o Portfolio fica visível —
+   mesma curva de aceleração (cúbica, ease-out) do crescimento das
+   barras do OEFCI no Capítulo 05. */
+
+const pfActivityCard = document.getElementById('pf-activity-card');
+const pfActivityVals = pfActivityCard ? Array.from(pfActivityCard.querySelectorAll('[data-count]')) : [];
+
+function pfCountUp(dur = 800) {
+  const t0 = performance.now();
+  function frame(now) {
+    const x = Math.min(1, (now - t0) / dur), ease = 1 - (1 - x) ** 3;
+    pfActivityVals.forEach(el => { el.textContent = Math.round(ease * Number(el.dataset.count)).toLocaleString('pt-BR'); });
+    if (x < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+if (pfActivityVals.length && pfMode) {
+  if (pfReduce.matches) pfActivityVals.forEach(el => { el.textContent = Number(el.dataset.count).toLocaleString('pt-BR'); });
+  else {
+    new MutationObserver(() => { if (pfVisible()) pfCountUp(); }).observe(pfMode, { attributes: true, attributeFilter: ['class'] });
+    if (pfVisible()) pfCountUp();
+  }
+}
+

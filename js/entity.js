@@ -214,29 +214,45 @@ if (!reducedMotionMQ.matches) cubeLifeCycle();
 
 
 /* ============================================================ */
-/* CAPÍTULO 04: VAGUEIA PELA ÁREA LIVRE, CONTORNANDO O CARTÃO     */
+/* CAPÍTULO 04: FÍSICA, COMPORTAMENTOS E DESVIO DO CARTÃO        */
 /* ============================================================ */
 /*
- * O cubo passeia por toda a área livre da tela, mas nunca sobre o
- * cartão de links: ao escolher um destino cujo caminho reto cruzaria
- * o retângulo do cartão (com folga), o trajeto é desviado por um dos
- * cantos desse retângulo — como se o contornasse para ir ao outro
- * lado. Em telas estreitas (o cartão ocupa a tela toda) e com
- * movimento reduzido, ele fica parado, ancorado junto do cartão.
+ * Volta a física de verdade (velocidade + atrito) e os comportamentos
+ * que o cubo sempre teve — visita zonas da tela, vagueia livremente e
+ * foge quando o mouse chega perto — depois de uma rodada anterior que
+ * trocou isso por um passeio reto ponto-a-ponto (perdeu a fluidez e a
+ * fuga do mouse). A correção desta rodada continua valendo: além da
+ * repulsão suave de longe (física), uma correção rígida empurra o
+ * cubo pra fora do retângulo do cartão (com folga) caso a física o
+ * leve até lá mesmo assim — ele nunca fica de fato sobre o cartão.
+ * Em telas estreitas e com movimento reduzido, fica parado e ancorado.
  */
 
 const dockedMQ = window.matchMedia('(max-width: 760px)');
 let entityRafActive = true;
 
 const ENTITY_SIZE  = 60;   /* lado da caixa da entidade (#floating-entity) */
-const ROAM_MARGIN  = 40;   /* folga das bordas da tela ao sortear destino */
-const AVOID_MARGIN = 46;   /* folga ao contornar o cartão (metade do cubo + respiro) */
-const ROAM_SPEED   = 70;   /* px/s do passeio */
+const EDGE_MARGIN  = 20;   /* folga das bordas da tela */
+const AVOID_MARGIN = 46;   /* folga ao redor do cartão de links */
 
-let roamPos   = null;   /* posição atual (topo-esquerda da caixa de 60px) */
-let roamPath  = [];      /* fila de pontos-alvo até o próximo destino */
-let roamPauseUntil = 0;
-let lastTs = null;
+let entityX  = window.innerWidth  * 0.10;
+let entityY  = window.innerHeight * 0.50;
+let entityVX = 1.2;
+let entityVY = 0.8;
+let targetX  = entityX;
+let targetY  = entityY;
+let mouseX   = window.innerWidth  / 2;
+let mouseY   = window.innerHeight / 2;
+let entityIdle = false;
+
+let cubeRotX  = 15;
+let cubeRotY  = 25;
+let cubeRotVX = 0;
+let cubeRotVY = 0.45;
+
+document.addEventListener('mousemove', (e) => { mouseX = e.clientX; mouseY = e.clientY; });
+
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
 /* Tópico: ponto ancorado (telas estreitas / movimento reduzido) */
 function dockedPoint() {
@@ -246,137 +262,172 @@ function dockedPoint() {
   return { x: r.right + 36, y: r.top + r.height / 2 - ENTITY_SIZE / 2 };
 }
 
-/* Tópico: retângulo do cartão de links, já com a folga de desvio */
+/* Tópico: retângulo do cartão de links, com a folga de desvio, e seu
+   centro/meias-larguras (para a repulsão suave) */
 function avoidRect() {
   const r = containerEl ? containerEl.getBoundingClientRect() : null;
   if (!r) return null;
-  return {
-    left: r.left - AVOID_MARGIN, right: r.right + AVOID_MARGIN,
-    top: r.top - AVOID_MARGIN, bottom: r.bottom + AVOID_MARGIN,
-  };
+  const left = r.left - AVOID_MARGIN, right = r.right + AVOID_MARGIN;
+  const top  = r.top  - AVOID_MARGIN, bottom = r.bottom + AVOID_MARGIN;
+  return { left, right, top, bottom, cx: (left + right) / 2, cy: (top + bottom) / 2, hw: (right - left) / 2, hh: (bottom - top) / 2 };
 }
 
-/* Tópico: o segmento a→b cruza o retângulo? (interseção segmento × AABB) */
-function segmentHitsRect(a, b, rect) {
-  let t0 = 0, t1 = 1;
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const p = [-dx, dx, -dy, dy];
-  const q = [a.x - rect.left, rect.right - a.x, a.y - rect.top, rect.bottom - a.y];
-  for (let i = 0; i < 4; i++) {
-    if (p[i] === 0) { if (q[i] < 0) return false; continue; }
-    const t = q[i] / p[i];
-    if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
-    else         { if (t < t0) return false; if (t < t1) t1 = t; }
-  }
-  return true;
-}
+function insideRect(x, y, rect) { return rect && x > rect.left && x < rect.right && y > rect.top && y < rect.bottom; }
 
-/*
- * Tópico: caminho de a até b — reto, ou contornando o retângulo por um
- * "canal" que fica inteiramente de um dos quatro lados dele (por cima,
- * por baixo, pela esquerda ou pela direita). Um ponto está a salvo de
- * um canal quando ele mesmo já está fora da faixa do eixo perpendicular
- * (então nunca cruza o retângulo ao entrar no canal) ou já está do lado
- * certo desse canal. O canal só serve quando os dois pontos — a e b —
- * estão a salvo nele; senão tenta o próximo lado.
- */
-function planPath(a, b, rect) {
-  if (!rect || !segmentHitsRect(a, b, rect)) return [b];
-
-  const outX = (p) => p.x < rect.left || p.x > rect.right;
-  const outY = (p) => p.y < rect.top  || p.y > rect.bottom;
-  const safeAt = (p, side) => {
-    if (side === 'top')    return outX(p) || p.y <= rect.top;
-    if (side === 'bottom') return outX(p) || p.y >= rect.bottom;
-    if (side === 'left')   return outY(p) || p.x <= rect.left;
-    return                   outY(p) || p.x >= rect.right;   /* 'right' */
-  };
-
-  if (safeAt(a, 'top')    && safeAt(b, 'top'))
-    return [{ x: a.x, y: rect.top }, { x: b.x, y: rect.top }, b];
-  if (safeAt(a, 'bottom') && safeAt(b, 'bottom'))
-    return [{ x: a.x, y: rect.bottom }, { x: b.x, y: rect.bottom }, b];
-  if (safeAt(a, 'left')   && safeAt(b, 'left'))
-    return [{ x: rect.left, y: a.y }, { x: rect.left, y: b.y }, b];
-  if (safeAt(a, 'right')  && safeAt(b, 'right'))
-    return [{ x: rect.right, y: a.y }, { x: rect.right, y: b.y }, b];
-
-  return [{ x: rect.left, y: rect.top }, b];   /* caso raro: via o canto superior esquerdo */
-}
-
-/* Tópico: a caixa da entidade em (x,y) invade o retângulo a evitar? */
-function boxHitsRect(x, y, rect) {
-  if (!rect) return false;
-  return x < rect.right && x + ENTITY_SIZE > rect.left && y < rect.bottom && y + ENTITY_SIZE > rect.top;
-}
-
-function randomDestination() {
-  const w = window.innerWidth, h = window.innerHeight;
+/* Tópico: um ponto livre qualquer da tela, fora do cartão */
+function randomFreePoint() {
   const rect = avoidRect();
-  for (let tries = 0; tries < 20; tries++) {
-    const p = {
-      x: ROAM_MARGIN + Math.random() * Math.max(10, w - ENTITY_SIZE - ROAM_MARGIN * 2),
-      y: ROAM_MARGIN + Math.random() * Math.max(10, h - ENTITY_SIZE - ROAM_MARGIN * 2),
+  let p, tries = 0;
+  do {
+    p = {
+      x: EDGE_MARGIN + Math.random() * Math.max(10, window.innerWidth  - ENTITY_SIZE - EDGE_MARGIN * 2),
+      y: EDGE_MARGIN + Math.random() * Math.max(10, window.innerHeight - ENTITY_SIZE - EDGE_MARGIN * 2),
     };
-    if (!boxHitsRect(p.x, p.y, rect)) return p;
-  }
-  return { x: ROAM_MARGIN, y: ROAM_MARGIN };   /* canto livre, se as tentativas falharem */
+    tries++;
+  } while (rect && insideRect(p.x + ENTITY_SIZE / 2, p.y + ENTITY_SIZE / 2, rect) && tries < 20);
+  return p;
 }
 
-function stepRoam(dt) {
-  if (!roamPos) roamPos = randomDestination();
+/* Tópico: zonas favoritas (cantos, bordas, topo/fundo) — dão variedade
+   sem depender só de sorteio puro */
+const ZONES = [
+  () => ({ x: window.innerWidth * 0.06, y: window.innerHeight * 0.12 }),
+  () => ({ x: window.innerWidth * 0.90, y: window.innerHeight * 0.12 }),
+  () => ({ x: window.innerWidth * 0.06, y: window.innerHeight * 0.85 }),
+  () => ({ x: window.innerWidth * 0.90, y: window.innerHeight * 0.85 }),
+  () => ({ x: window.innerWidth * 0.48, y: window.innerHeight * 0.08 }),
+  () => ({ x: window.innerWidth * 0.48, y: window.innerHeight * 0.90 }),
+  () => ({ x: window.innerWidth * 0.03, y: window.innerHeight * 0.50 }),
+  () => ({ x: window.innerWidth * 0.93, y: window.innerHeight * 0.50 }),
+];
 
-  if (!roamPath.length) {
-    if (performance.now() < roamPauseUntil) return;
-    const half = ENTITY_SIZE / 2;
-    const dest = randomDestination();
-    roamPath = planPath(
-      { x: roamPos.x + half, y: roamPos.y + half },
-      { x: dest.x + half, y: dest.y + half },
-      avoidRect()
-    ).map(p => ({ x: p.x - half, y: p.y - half }));
-    return;
-  }
+function behaviorZone()  { const z = ZONES[Math.floor(Math.random() * ZONES.length)](); targetX = z.x; targetY = z.y; }
+function behaviorWander() { const p = randomFreePoint(); targetX = p.x; targetY = p.y; }
 
-  const target = roamPath[0];
-  const dx = target.x - roamPos.x, dy = target.y - roamPos.y;
-  const d = Math.hypot(dx, dy);
-  const step = ROAM_SPEED * dt;
-  if (d <= step || d === 0) {
-    roamPos = { ...target };
-    roamPath.shift();
-    if (!roamPath.length) roamPauseUntil = performance.now() + 1200 + Math.random() * 1800;
-  } else {
-    roamPos = { x: roamPos.x + (dx / d) * step, y: roamPos.y + (dy / d) * step };
+/* Tópico: foge quando o mouse chega perto — a "curiosidade" de sempre */
+function behaviorCuriosity() {
+  const cx = entityX + ENTITY_SIZE / 2, cy = entityY + ENTITY_SIZE / 2;
+  const dx = mouseX - cx, dy = mouseY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 220) {
+    const fx = clamp(entityX - dx * 2.2, EDGE_MARGIN, window.innerWidth  - ENTITY_SIZE - EDGE_MARGIN);
+    const fy = clamp(entityY - dy * 2.2, EDGE_MARGIN, window.innerHeight - ENTITY_SIZE - EDGE_MARGIN);
+    const rect = avoidRect();
+    if (!insideRect(fx + ENTITY_SIZE / 2, fy + ENTITY_SIZE / 2, rect)) { targetX = fx; targetY = fy; }
+    else behaviorZone();
   }
 }
+
+function chooseBehavior() {
+  if (entityIdle || dockedMQ.matches) return;
+  const r = Math.random();
+  if      (r < 0.55) behaviorZone();
+  else if (r < 0.85) behaviorWander();
+  behaviorCuriosity();
+}
+
+/* Tópico: repulsão suave de longe — dá a curva fluida ao se afastar
+   do cartão antes mesmo de chegar perto dele */
+function applyContainerRepulsion() {
+  const rect = avoidRect();
+  if (!rect) return;
+  const cx = entityX + ENTITY_SIZE / 2, cy = entityY + ENTITY_SIZE / 2;
+  const dx = cx - rect.cx, dy = cy - rect.cy;
+  const nx = dx / rect.hw, ny = dy / rect.hh;
+  const dist = Math.hypot(nx, ny);
+  if (dist < 1.0) {
+    const force = 1.0 - dist;
+    const mag   = dist > 0.001 ? dist : 0.001;
+    const boost = dist < 0.55 ? 8 : 3;
+    entityVX += (dx / mag / rect.hw) * force * boost;
+    entityVY += (dy / mag / rect.hh) * force * boost;
+  }
+}
+
+/* Tópico: correção rígida — garante que a caixa do cubo nunca fique
+   de fato sobre o retângulo, empurrando-o pra fora pelo eixo de menor
+   invasão (perto do que a física mandaria, só que sem atravessar) */
+function resolveContainerOverlap(x, y, rect) {
+  if (!rect) return { x, y };
+  const right = x + ENTITY_SIZE, bottom = y + ENTITY_SIZE;
+  const overlapX = Math.min(right, rect.right) - Math.max(x, rect.left);
+  const overlapY = Math.min(bottom, rect.bottom) - Math.max(y, rect.top);
+  if (overlapX <= 0 || overlapY <= 0) return { x, y };
+  const cx = x + ENTITY_SIZE / 2, cy = y + ENTITY_SIZE / 2;
+  if (overlapX < overlapY) x += (cx < rect.cx) ? -overlapX : overlapX;
+  else                     y += (cy < rect.cy) ? -overlapY : overlapY;
+  return { x, y };
+}
+
+/* Tópico: rastro — reaparece atrás do cubo em movimento */
+const activeTrails = new Set();
+function createTrail(cx, cy) {
+  const t = document.createElement('div');
+  t.className = 'entity-trail';
+  t.style.left = cx + 'px';
+  t.style.top  = cy + 'px';
+  document.body.appendChild(t);
+  activeTrails.add(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translate(-50%,-50%) scale(0.2)'; }, 10);
+  setTimeout(() => { t.remove(); activeTrails.delete(t); }, 650);
+}
+
+let lifeIntervalId = setInterval(() => { if (!entityIdle && !dockedMQ.matches) chooseBehavior(); }, 2200);
 
 const roamsFree = () => !dockedMQ.matches && !reducedMotionMQ.matches;
 
 function animateEntity(now) {
   if (!entityRafActive) return;
   now = now || performance.now();
-  const dt = lastTs ? Math.min(0.05, (now - lastTs) / 1000) : 0;
-  lastTs = now;
 
-  const bob = reducedMotionMQ.matches ? 0 : Math.sin(now / 1000 * (Math.PI * 2 / 3)) * 4;
-
-  let p;
-  if (roamsFree()) {
-    stepRoam(dt);
-    p = roamPos;
+  if (!roamsFree()) {
+    const p = dockedPoint();
+    entityX = p.x; entityY = p.y;
+    entityVX = 0; entityVY = 0;
   } else {
-    p = dockedPoint();
-    roamPath = []; roamPos = null;   /* ao voltar a vaguear, recomeça do zero */
+    if (entityIdle) { targetX = entityX; targetY = entityY; }
+
+    entityVX += (targetX - entityX) * 0.003;
+    entityVY += (targetY - entityY) * 0.003;
+
+    applyContainerRepulsion();
+
+    const speed = Math.hypot(entityVX, entityVY);
+    const maxSpeed = 11;
+    if (speed > maxSpeed) { entityVX = (entityVX / speed) * maxSpeed; entityVY = (entityVY / speed) * maxSpeed; }
+
+    entityVX *= 0.915;
+    entityVY *= 0.915;
+
+    entityX += entityVX;
+    entityY += entityVY;
+
+    entityX = clamp(entityX, EDGE_MARGIN, window.innerWidth  - ENTITY_SIZE - EDGE_MARGIN);
+    entityY = clamp(entityY, EDGE_MARGIN, window.innerHeight - ENTITY_SIZE - EDGE_MARGIN);
+
+    const rect = avoidRect();
+    const fixed = resolveContainerOverlap(entityX, entityY, rect);
+    if (fixed.x !== entityX) entityVX = 0;
+    if (fixed.y !== entityY) entityVY = 0;
+    entityX = fixed.x; entityY = fixed.y;
+
+    cubeRotVX += entityVY * 0.015 - cubeRotVX * 0.04;
+    cubeRotVY += entityVX * 0.015 - cubeRotVY * 0.04;
+    cubeRotVX  = clamp(cubeRotVX, -1.8, 1.8);
+    cubeRotVY  = clamp(cubeRotVY, -1.8, 1.8);
+    cubeRotX  += 0.28 + cubeRotVX;
+    cubeRotY  += 0.42 + cubeRotVY;
+
+    if (Math.random() < 0.22) createTrail(entityX + ENTITY_SIZE / 2, entityY + ENTITY_SIZE / 2 + 44);
   }
 
-  entityEl.style.transform = `translate(${p.x}px, ${p.y + bob}px)`;
-  shadowEl.style.left    = (p.x + ENTITY_SIZE / 2) + 'px';
-  shadowEl.style.top     = (p.y + ENTITY_SIZE / 2 + bob + 44) + 'px';
-  shadowEl.style.opacity = '0.2';
+  entityEl.style.transform = `translate(${entityX}px, ${entityY}px)`;
+  shadowEl.style.left    = (entityX + ENTITY_SIZE / 2) + 'px';
+  shadowEl.style.top     = (entityY + ENTITY_SIZE / 2 + 44) + 'px';
+  shadowEl.style.opacity = String(clamp(0.12 + Math.hypot(entityVX, entityVY) * 0.025, 0.05, 0.45));
 
   if (!reducedMotionMQ.matches) {
-    cubeBody.style.transform = `rotateX(${15 + bob}deg) rotateY(${25 + bob * 1.5}deg)`;
+    cubeBody.style.transform = `rotateX(${cubeRotX}deg) rotateY(${cubeRotY}deg)`;
   }
 
   requestAnimationFrame(animateEntity);
@@ -395,10 +446,17 @@ let talkTimer = null;
 
 function entityHush(delay) {
   clearTimeout(talkTimer);
-  talkTimer = setTimeout(() => speechEl.classList.remove('show'), delay);
+  talkTimer = setTimeout(() => {
+    speechEl.classList.remove('show');
+    entityIdle = false;
+    chooseBehavior();
+  }, delay);
 }
 
 function entityTalk(delay = 5000) {
+  entityIdle = true;
+  entityVX = 0;
+  entityVY = 0;
   speechEl.classList.add('show');
   entityHush(delay);
 }
