@@ -1,4 +1,4 @@
-# D20 — Dados poliédricos
+# Statistical Lab — Dados poliédricos
 
 Projeto 03 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/d20/)**
 

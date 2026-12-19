@@ -1,4 +1,4 @@
-# ÓRBITAS — Gravitação de N corpos
+# Astronomy Lab — Gravitação de N corpos
 
 Projeto 01 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/orbitas/)**
 

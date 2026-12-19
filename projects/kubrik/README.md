@@ -1,4 +1,4 @@
-# KUBRIK — Rubik's Cube Solver · Tri-Axial Visualizer
+# Combinatorics Lab — Rubik's Cube Solver · Tri-Axial Visualizer
 
 Projeto 05 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/kubrik/)**
 

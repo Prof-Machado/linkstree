@@ -1,4 +1,4 @@
-# ELEMENTOS — Tabela periódica 3D
+# Chemical Lab — Tabela periódica 3D
 
 Projeto 02 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/elementos/)**
 
