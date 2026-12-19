@@ -331,8 +331,6 @@ canvas.lt-profile-img {
 /* CAPÍTULO 06: MODO 2 — PORTFOLIO                               */
 /* ============================================================ */
 
-#mode-portfolio { overflow: hidden; }
-
 .pf-hero {
   position: relative;
   height: 100vh;
@@ -342,6 +340,31 @@ canvas.lt-profile-img {
   overflow: hidden;
 }
 .pf-hero > * { position: relative; z-index: 5; }
+
+/* Seção abaixo da dobra: pesquisa e trajetória, revelada ao rolar */
+.pf-about {
+  position: relative; z-index: 5;
+  width: 100%; max-width: var(--col-page); margin-inline: auto;
+  padding: var(--s-10) clamp(20px, 5vw, 80px) var(--s-12);
+}
+.pf-about-title {
+  margin: 0 0 var(--s-4); font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--label-2);
+}
+.pf-about-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--s-3); margin-bottom: var(--s-3); }
+.pf-about-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-3); }
+.pf-about-of { font-size: 14px; font-weight: 500; color: var(--label-2); }
+.pf-about-tools { margin-top: var(--s-5); }
+/* Mesma receita visual do .lab-tag (tint + steel-2), com nome próprio:
+   .lab-tag some em telas estreitas (regra do cabeçalho dos laboratórios),
+   o que não serve aqui. */
+.pf-about-chip {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-pill);
+  background: var(--tint); color: var(--steel-2); font-size: 12px; font-weight: 500;
+}
+@media (max-width: 720px) {
+  .pf-about-top, .pf-about-stats { grid-template-columns: 1fr; }
+}
 
 /* Largura de leitura controlada mesmo em telas ultralargas:
    nada de vazio nas bordas parecendo acidente */
