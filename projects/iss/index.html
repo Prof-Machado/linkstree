@@ -85,7 +85,7 @@
             <!-- TRACKING BADGE -->
             <div class="tracking-badge" id="trackingBadge">
                 <div class="tb-dot"></div>
-                <span>Rastreando a ISS</span>
+                <span id="trackingBadgeLabel">Rastreando a ISS</span>
             </div>
 
             <!-- LIVE VIDEO TOGGLE -->
@@ -217,6 +217,12 @@
                 <div class="section">
                     <div class="section-title">Altitude</div>
                     <canvas id="altChart" class="alt-chart"></canvas>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Rastro de solo</div>
+                    <canvas id="groundTrackChart" class="alt-chart" style="height:150px"></canvas>
+                    <div class="info-note">Trilha da órbita atual + próxima (amarelo = posição agora, verde = observador).</div>
                 </div>
 
                 <div class="section">
@@ -440,6 +446,15 @@
                 </div>
 
                 <div class="section">
+                    <div class="section-title">Doppler ao vivo (145,825 MHz ARISS/NASA)</div>
+                    <div class="tele-item">
+                        <div class="tele-label">Frequência recebida</div>
+                        <div class="tele-value cyan" id="dopplerLive">— (satélite fora de alcance)</div>
+                    </div>
+                    <div class="info-note">Desvio Doppler da voz/APRS da ISS calculado pela velocidade radial satélite↔observador, durante uma passagem com elevação acima de 10°.</div>
+                </div>
+
+                <div class="section">
                     <div class="section-title">Quando olhar</div>
                     <div class="info-note">Melhor: 1–2 h após o pôr do sol ou antes do nascer. Ponto branco, sem piscar.</div>
                 </div>
@@ -493,12 +508,8 @@
 
                 <div class="section">
                     <div class="section-title">Satélites</div>
-                    <div class="sat-list" id="satList">
-                        <div class="sat-item selected" onclick="selectSat('ISS')">
-                            <div class="sat-dot" style="background:#00d4ff"></div>
-                            <div><div class="sat-name">ISS (ZARYA)</div><div class="sat-meta">Estação Espacial · 51,6° · LEO · TLE real</div></div>
-                        </div>
-                    </div>
+                    <!-- Preenchido por renderSatList() em js/main.js a partir de KNOWN_SATELLITES (js/orbital-calc.js) -->
+                    <div class="sat-list" id="satList"></div>
                 </div>
 
                 <div class="section">

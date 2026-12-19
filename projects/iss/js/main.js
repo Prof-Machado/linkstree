@@ -32,6 +32,7 @@ const STATE = {
         tleSource: null,                 // 'celestrak' | 'fallback-url' | 'embedded'
         tleFetchedAt: null,
         syncInterval: TLE_SOURCES.syncIntervalMs,
+        selectedKey: 'ISS',              // satélite ativo (chave em KNOWN_SATELLITES); só a ISS sincroniza ao vivo
     },
     earthData: {
         extraSpinDeg: 0,   // giro cosmético acumulado (slider earthSpeedMult)
@@ -178,9 +179,42 @@ function toggleHUD() {
     huds.forEach(h => h.style.opacity = show ? '' : '0');
 }
 
-function selectSat(name) {
+// Troca o satélite ativo (STATE.issData.tle): a lógica de propagação não muda,
+// só os elementos orbitais usados — todos os outros cálculos (posição, órbita,
+// passagens, rastro de solo, Doppler) passam a usar o satélite escolhido.
+function selectSat(key) {
     document.querySelectorAll('.sat-item').forEach(el => el.classList.remove('selected'));
-    event.currentTarget.classList.add('selected');
+    if (typeof event !== 'undefined' && event.currentTarget) event.currentTarget.classList.add('selected');
+
+    const sat = KNOWN_SATELLITES[key];
+    if (!sat || !window.orbitSim) return;
+    const tle = window.orbitSim.orbitalCalc.parseTLE(sat.name, sat.tle1, sat.tle2);
+    if (!tle.valid) return;
+
+    STATE.issData.selectedKey = key;
+    STATE.issData.tle = tle;
+    const label = document.getElementById('trackingBadgeLabel');
+    if (label) label.textContent = `Rastreando ${key === 'ISS' ? 'a ISS' : 'o ' + sat.name.split(' ')[0]}`;
+    STATE.issData.tleSource = 'embedded';
+    STATE.issData.tleFetchedAt = null;
+    window.orbitSim._updateOrbitLine(simNow());
+    window.orbitSim._updateTLEStatus();
+}
+
+// Monta a lista de satélites na aba "Dados" a partir de KNOWN_SATELLITES —
+// um só ponto de verdade para os dados, a UI só reflete o que já existe lá.
+function renderSatList() {
+    const list = document.getElementById('satList');
+    if (!list) return;
+    const selected = STATE.issData.selectedKey || 'ISS';
+    list.innerHTML = Object.keys(KNOWN_SATELLITES).map(key => {
+        const s = KNOWN_SATELLITES[key];
+        return `
+            <div class="sat-item${key === selected ? ' selected' : ''}" onclick="selectSat('${key}')">
+                <div class="sat-dot" style="background:${s.color}"></div>
+                <div><div class="sat-name">${s.name}</div><div class="sat-meta">${s.type} · ${s.country} · TLE real</div></div>
+            </div>`;
+    }).join('');
 }
 
 function changeTextureQuality(quality) {
@@ -249,6 +283,8 @@ class OrbitalSimulation {
         this.fpsCounter = { value: 60, time: Date.now(), frames: 0 };
         this.altHistory = [];
         this.altChartCtx = document.getElementById('altChart').getContext('2d');
+        const gtCanvas = document.getElementById('groundTrackChart');
+        this.groundTrackCtx = gtCanvas ? gtCanvas.getContext('2d') : null;
 
         this._initScene();
         this._setupControls();
@@ -260,6 +296,7 @@ class OrbitalSimulation {
 
         window.orbitSim = this;
         updatePassesLocation();
+        renderSatList();
 
         // Inicializar datetime input
         const now = new Date();
@@ -1106,6 +1143,9 @@ class OrbitalSimulation {
     }
 
     async fetchLiveTLE() {
+        // A sincronização ao vivo só existe para a ISS (fonte Celestrak por CATNR);
+        // os demais satélites usam só o TLE embutido (ver KNOWN_SATELLITES).
+        if (STATE.issData.selectedKey && STATE.issData.selectedKey !== 'ISS') return;
         let lines = await this._fetchTleFrom(TLE_SOURCES.celestrakCatnr, text => {
             const l = text.trim().split('\n').map(s => s.trim()).filter(Boolean);
             if (l.length >= 3) return [l[0], l[1], l[2]];
@@ -1169,6 +1209,17 @@ class OrbitalSimulation {
     // =====================================================
     //  POSIÇÃO ORBITAL (mecânica de dois corpos a partir do TLE)
     // =====================================================
+
+    // Geografia ECEF (lat/lon real, corrigida pela rotação da Terra) do
+    // satélite ativo num instante t — usada por passagens, rastro de solo e Doppler.
+    _satGeoAt(t) {
+        const tle = STATE.issData.tle;
+        const pos = this.orbitalCalc.getCartesianPosition(tle, t);
+        const geoEci = this.orbitalCalc.cartesianToGeographic(pos.x, pos.y, pos.z);
+        const lonEcef = ((geoEci.longitude - gmstDeg(t)) % 360 + 540) % 360 - 180;
+        return { latitude: geoEci.latitude, longitude: lonEcef, altitude: geoEci.altitude, distance: geoEci.distance };
+    }
+
     _updateOrbitalPosition() {
         if (STATE.paused) return this._lastOrbital;
         if (!STATE.issData.tle) return this._lastOrbital;
@@ -1208,9 +1259,7 @@ class OrbitalSimulation {
         }
 
         // Converter ECI -> longitude geográfica real (ECEF), subtraindo o GMST
-        const geoEci = this.orbitalCalc.cartesianToGeographic(position.x, position.y, position.z);
-        const lonEcef = ((geoEci.longitude - gmst) % 360 + 540) % 360 - 180;
-        const geo = { latitude: geoEci.latitude, longitude: lonEcef, altitude: geoEci.altitude, distance: geoEci.distance };
+        const geo = this._satGeoAt(now);
 
         this._updateOrbitLine(now);
 
@@ -1281,6 +1330,13 @@ class OrbitalSimulation {
         document.getElementById('observerElev').textContent = elev.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
         document.getElementById('observerVisible').textContent = elev > 10 ? 'Sim' : 'Não';
         document.getElementById('hudNextPass').textContent = elev > 10 ? 'AGORA!' : this._nextPassLabel();
+        this._updateDopplerLive(elev, geo);
+
+        // Rastro de solo (recalculado só a cada poucos segundos — é caro demais para 60fps)
+        if (!this._lastGroundTrackAt || Date.now() - this._lastGroundTrackAt > 4000) {
+            this._lastGroundTrackAt = Date.now();
+            this._drawGroundTrack();
+        }
 
         // Invariante: período pela 3ª lei de Kepler vs período implícito pelo TLE
         const tle = STATE.issData.tle;
@@ -1333,6 +1389,68 @@ class OrbitalSimulation {
         const cur = this.altHistory[this.altHistory.length - 1];
         ctx.fillStyle = '#a9c6d4'; ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
         ctx.fillText(cur.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km', 4, 12);
+    }
+
+    // Doppler ao vivo (aba Passagens): só faz sentido durante uma passagem visível
+    // (elevação > 10°). Usa a frequência real de voz/APRS da ISS (ARISS/NASA).
+    _updateDopplerLive(elev, geoNow) {
+        const el = document.getElementById('dopplerLive');
+        if (!el) return;
+        if (elev <= 10) { el.textContent = '— (satélite fora de alcance)'; return; }
+        const geoNext = this._satGeoAt(simNow() + 1000);
+        const d = this.orbitalCalc.getDopplerShift(geoNow, geoNext, 1, STATE.userLat, STATE.userLon, ARISS_VOICE_FREQ_HZ);
+        const sign = d.dopplerHz >= 0 ? '+' : '';
+        el.textContent = `${(d.observedFreqHz / 1e6).toFixed(4)} MHz (${sign}${Math.round(d.dopplerHz)} Hz)`;
+    }
+
+    // Rastro de solo: mapa equirretangular simples (lat/lon) com a trilha da
+    // órbita atual + próxima, amostrada em cartesianToGeographic já existente.
+    _drawGroundTrack() {
+        const ctx = this.groundTrackCtx;
+        const canvas = document.getElementById('groundTrackChart');
+        if (!ctx || !canvas || !STATE.issData.tle) return;
+
+        const W = canvas.offsetWidth || 300, H = Math.round(W / 2);
+        canvas.width = W; canvas.height = H;
+        ctx.clearRect(0, 0, W, H);
+
+        ctx.fillStyle = '#0a1830'; ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i++) { const x = i * W / 4; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+
+        const toXY = (lat, lon) => [(lon + 180) / 360 * W, (90 - lat) / 180 * H];
+
+        const tle = STATE.issData.tle;
+        const now = simNow();
+        const periodSec = 2 * Math.PI / tle.n;
+        const totalSec = periodSec * 2; // órbita atual + próxima
+        const steps = 220;
+
+        ctx.strokeStyle = '#5aa8f5'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        let prevX = null;
+        for (let i = 0; i <= steps; i++) {
+            const t = now + (i / steps) * totalSec * 1000;
+            const geo = this._satGeoAt(t);
+            const [x, y] = toXY(geo.latitude, geo.longitude);
+            // novo traço sempre que a longitude "dá a volta" (evita risco horizontal falso)
+            if (prevX !== null && Math.abs(x - prevX) < W * 0.5) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+            prevX = x;
+        }
+        ctx.stroke();
+
+        // Posição atual do satélite
+        const geoNow = this._satGeoAt(now);
+        const [cx, cy] = toXY(geoNow.latitude, geoNow.longitude);
+        ctx.fillStyle = '#ffd24a';
+        ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+
+        // Observador
+        const [ox, oy] = toXY(STATE.userLat, STATE.userLon);
+        ctx.fillStyle = '#5ee383';
+        ctx.beginPath(); ctx.moveTo(ox, oy - 5); ctx.lineTo(ox - 4, oy + 4); ctx.lineTo(ox + 4, oy + 4); ctx.closePath(); ctx.fill();
     }
 
     _updateFPS() {
@@ -1423,12 +1541,10 @@ class OrbitalSimulation {
 
         for (let minOffset = 0; minOffset <= totalMin; minOffset += stepMin) {
             const t = baseNow + minOffset * 60000;
-            const pos = this.orbitalCalc.getCartesianPosition(tle, t);
-            const geoEci = this.orbitalCalc.cartesianToGeographic(pos.x, pos.y, pos.z);
-            const lonEcef = ((geoEci.longitude - gmstDeg(t)) % 360 + 540) % 360 - 180;
+            const geo = this._satGeoAt(t);
 
-            const elev = this.orbitalCalc.getElevationAngle(geoEci.latitude, lonEcef, geoEci.altitude, userLat, userLon);
-            const az = this._getAzimuth(geoEci.latitude, lonEcef, userLat, userLon);
+            const elev = this.orbitalCalc.getElevationAngle(geo.latitude, geo.longitude, geo.altitude, userLat, userLon);
+            const az = this._getAzimuth(geo.latitude, geo.longitude, userLat, userLon);
 
             if (elev > 10) {
                 if (!inPass) {

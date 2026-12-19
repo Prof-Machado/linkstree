@@ -220,7 +220,51 @@ class OrbitalCalculator {
         const satDist = this.haversineDistance(userLat, userLon, satLat, satLon);
         return Math.atan2(satAlt, satDist) * 180 / Math.PI;
     }
+
+    /**
+     * Converte lat/lon geográfica (graus) + altitude (km) para cartesiano
+     * ECEF (Terra fixa), usado só para a distância 3D real (slant range) do
+     * cálculo de Doppler — não precisa do referencial da cena 3D.
+     */
+    _geoToECEF(latDeg, lonDeg, altKm) {
+        const R = this.constants.EARTH.radiusKm + altKm;
+        const latR = latDeg * Math.PI / 180, lonR = lonDeg * Math.PI / 180;
+        return {
+            x: R * Math.cos(latR) * Math.cos(lonR),
+            y: R * Math.cos(latR) * Math.sin(lonR),
+            z: R * Math.sin(latR),
+        };
+    }
+
+    /**
+     * Distância em linha reta (slant range, km) entre satélite e observador,
+     * já considerando a altitude do satélite — diferente da distância de
+     * superfície usada em haversineDistance/getElevationAngle.
+     */
+    slantRange(satGeo, userLat, userLon) {
+        const sat = this._geoToECEF(satGeo.latitude, satGeo.longitude, satGeo.altitude);
+        const obs = this._geoToECEF(userLat, userLon, 0);
+        return Math.hypot(sat.x - obs.x, sat.y - obs.y, sat.z - obs.z);
+    }
+
+    /**
+     * Desvio Doppler não-relativístico: Δf = -f0·(dr/dt)/c, onde dr/dt é a
+     * velocidade radial (linha de visada) satélite↔observador, estimada por
+     * diferença finita entre duas posições geográficas próximas no tempo
+     * (satGeoNow, satGeoNext, separadas por dtSec segundos).
+     */
+    getDopplerShift(satGeoNow, satGeoNext, dtSec, userLat, userLon, freqHz) {
+        const C_KM_S = 299792.458; // velocidade da luz, km/s
+        const r1 = this.slantRange(satGeoNow, userLat, userLon);
+        const r2 = this.slantRange(satGeoNext, userLat, userLon);
+        const rangeRateKmS = (r2 - r1) / dtSec;
+        const dopplerHz = -freqHz * (rangeRateKmS / C_KM_S);
+        return { rangeRateKmS, dopplerHz, observedFreqHz: freqHz + dopplerHz };
+    }
 }
+
+// Frequência de voz/APRS ARISS/NASA da ISS, usada como referência no cálculo de Doppler.
+const ARISS_VOICE_FREQ_HZ = 145825000;
 
 // ========== TLE embutido (último recurso, usado só se a rede falhar) ==========
 // Época real mais recente disponível no momento em que este laboratório foi preparado.
@@ -235,9 +279,39 @@ const KNOWN_SATELLITES = {
         type: 'Space Station',
         color: '#00d4ff',
     },
+    // TLE real (CelesTrak, CATNR 20580), época 2026-353 (19 dez. 2026)
+    HST: {
+        name: 'HST (Hubble)',
+        tle1: '1 20580U 90037B   26353.05439417  .00002856  00000+0  80775-4 0  9997',
+        tle2: '2 20580  28.4727 255.2639 0002294  43.8294 316.2485 15.32657268816948',
+        noradId: 20580,
+        country: 'USA/ESA',
+        type: 'Telescópio Espacial',
+        color: '#ffaa00',
+    },
+    // TLE real (CelesTrak, CATNR 48274 — módulo Tianhe), época 2026-353 (19 dez. 2026)
+    CSS: {
+        name: 'Tiangong (CSS)',
+        tle1: '1 48274U 21035A   26353.26179590  .00009335  00000+0  11909-3 0  9996',
+        tle2: '2 48274  41.4699 277.2352 0005353  73.6389 286.5038 15.59329943322076',
+        noradId: 48274,
+        country: 'China',
+        type: 'Space Station',
+        color: '#ff4466',
+    },
+    // TLE real (CelesTrak, CATNR 44506 — NAVSTAR 78 / USA 293, GPS MEO), época 2026-353 (19 dez. 2026)
+    GPS: {
+        name: 'NAVSTAR 78 (GPS)',
+        tle1: '1 44506U 19056A   26353.18152815 -.00000060  00000+0  00000+0 0  9995',
+        tle2: '2 44506  55.5344 323.7734 0067400 201.9366 202.5305  2.00556892 53787',
+        noradId: 44506,
+        country: 'USA',
+        type: 'Navegação (GPS/MEO)',
+        color: '#44ff88',
+    },
 };
 
 // Exportar para uso em main.js
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { OrbitalCalculator, ORBITAL_CONSTANTS, KNOWN_SATELLITES };
+    module.exports = { OrbitalCalculator, ORBITAL_CONSTANTS, KNOWN_SATELLITES, ARISS_VOICE_FREQ_HZ };
 }

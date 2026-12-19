@@ -55,6 +55,16 @@ Se a internet cair, a simulação continua pela órbita calculada, e a aba Dados
 | Terra | Carrega o `terra.glb`; se falhar, usa a esfera com texturas |
 | Câmera | A proporção acompanha o tamanho real da área 3D (sem achatar a Terra) |
 
+## Simplificação assumida (propagação orbital)
+
+A posição de qualquer satélite (ISS e os demais em "Dados › Satélites": Hubble, Tiangong/CSS,
+GPS) vem de mecânica kepleriana pura (dois corpos) a partir do TLE, com precessão nodal J2 —
+**sem SGP4 completo e sem arrasto atmosférico**. Isso é preciso por poucos dias a partir da
+época do TLE; depois disso o erro cresce e os elementos ficam desatualizados. Os TLEs embutidos
+em `js/orbital-calc.js` (`KNOWN_SATELLITES`) têm a época anotada em comentário e precisam ser
+trocados manualmente por um TLE mais novo do [CelesTrak](https://celestrak.org) de tempos em
+tempos. A sincronização automática ao vivo (Celestrak por CATNR) só existe para a ISS.
+
 ## Rodar
 
 Precisa de um servidor local, porque o navegador bloqueia o `terra.glb` aberto direto do disco:
