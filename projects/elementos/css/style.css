@@ -237,6 +237,7 @@
 .ficha-nome .ds-pill { color: color-mix(in srgb, var(--c, var(--steel)) 55%, var(--label)); background: color-mix(in srgb, var(--c, var(--steel)) 22%, transparent); }
 .fechar { align-self: flex-start; width: 32px; height: 32px; font-size: 18px; }
 .bohr { display: block; width: 100%; height: 176px; margin: var(--s-2) 0; }
+.bohr-nota { margin: -4px 0 var(--s-2); font-size: 11px; color: var(--label-3); }
 .conf { font-size: 13px; text-align: right; letter-spacing: 0; }
 .detalhe .lab-row { min-height: 28px; }
 

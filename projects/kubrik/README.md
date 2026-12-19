@@ -17,7 +17,11 @@ kubrik/
 ├── css/
 │   └── style.css           ← Layout das janelas e painéis sobre ../../css/system.css (as cores das faces do cubo ficam no JS)
 └── js/
-    └── script.js           ← Estado do cubo, rotações rígidas, solvers, desenho em canvas e UI
+    ├── quaternion.js       ← Matemática 3D: quaternions e vistas ortográficas
+    ├── cube.js             ← Classe Cube: estado dos adesivos e giro de camadas
+    ├── solver.js           ← Algoritmos de resolução (histórico invertido, IDA*)
+    ├── render.js           ← Renderer 3D: projeção, pintura e animação de giro
+    └── app.js              ← Classe App: interface, HUD, entrada e laço de render
 ```
 
 ## Controles

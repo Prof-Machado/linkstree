@@ -81,9 +81,14 @@
 .orb-teclas { display: inline-flex; align-items: center; gap: 4px; color: var(--label-3); }
 .orb-teclas .lab-kbd + .lab-kbd { margin-left: -1px; }
 .orb-ajuda {
+  position: relative;
   display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; padding: 0;
   border-radius: 50%; border: 1px solid var(--sep); background: var(--fill);
   font: 600 10px/1 var(--mono); color: var(--label-2); cursor: pointer;
+}
+/* Alvo de toque de 44px sem aumentar o círculo visual */
+.orb-ajuda::after {
+  content: ""; position: absolute; inset: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
 }
 .orb-ajuda:hover, .orb-ajuda:focus-visible { color: var(--label); }
 
@@ -109,7 +114,8 @@
 }
 @media (pointer: coarse) {
   .lab-btn, .lab-chip, .lab-select { min-height: 44px; }
-  .ds-segment { height: 40px; }
+  .ds-segment { height: 44px; }
+  .ds-range { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .orb-massas, #corpoInfo:not([hidden]) { animation: none; }

@@ -247,13 +247,16 @@
     </div>
 
     <!-- ===================================================== -->
-    <!-- JAVASCRIPT EXTERNO                                    -->
+    <!-- JAVASCRIPT EXTERNO (scripts puros, sem bundler)        -->
+    <!-- Ordem importa: cada arquivo depende do(s) anterior(es) -->
     <!-- ===================================================== -->
-    <!-- Script da Versão 2 (mantido para compatibilidade total) -->
-    <script src="js/script.js">
+    <script src="js/quaternion.js"></script>
+    <script src="js/cube.js"></script>
+    <script src="js/solver.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/app.js"></script>
     <!-- Script: Ponto de luz seguidor de mouse (acabamento) -->
     <script src="../../js/luz.js?v=5"></script>
-    </script>
 
 </body>
 </html>

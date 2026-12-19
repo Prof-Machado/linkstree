@@ -4,6 +4,12 @@
 /* contadores, barras de resultado, progresso de leitura,       */
 /* fluxograma e downloads opcionais                             */
 /* ============================================================ */
+/* Nota: este projeto é de divulgação de pesquisa, não um        */
+/* laboratório interativo com invariante físico/matemático.      */
+/* Por isso foge do padrão dos outros 5 (LAB-PADRAO.md) e não    */
+/* precisa de uma prova de correção na tela — critério que não   */
+/* se aplica aqui.                                               */
+/* ============================================================ */
 
 (() => {
   'use strict';
