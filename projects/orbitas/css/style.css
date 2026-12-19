@@ -13,6 +13,9 @@
 .lab-stage > canvas:active { cursor: grabbing; }
 .lab-stage.is-lancar > canvas { cursor: crosshair; }
 
+/* Aba Observação: a curva de luz/RV ocupa o palco, sem arrasto nem zoom */
+#obsTela { background: var(--bg-2); cursor: default; }
+
 /* Dica: some sozinha depois de lida, volta quando o modo muda */
 .lab-hint { transition: opacity 0.6s var(--ease); }
 .lab-hint.is-oculta { opacity: 0; }

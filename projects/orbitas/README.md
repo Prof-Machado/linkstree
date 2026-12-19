@@ -27,6 +27,21 @@ Simulador gravitacional em 3D com sistemas reais. A energia total e o momento an
 | Colisões | Fusão inelástica que conserva massa e momento |
 | Órbita de cada corpo | a, e, período medido (contagem de voltas) × T de Kepler 2π√(a³/μ), e velocidade de escape |
 
+## Aba Observação
+
+Ao lado da aba 3D, mostra o que um telescópio "veria" do sistema:
+
+| Sistema | Curva |
+|---|---|
+| Sistema Solar, TRAPPIST-1 | Curva de luz: fluxo estelar relativo, com a queda geométrica da sobreposição estrela–corpo (sem escurecimento de limbo) |
+| Estrelas binárias | Velocidade radial sintética da estrela mais massiva, projetada na linha de visada |
+
+**Simplificação assumida:** a linha de visada é fixa pela inclinação de câmera do preset no instante em que o sistema é carregado — não é ajustável nesta rodada, mesmo girando a câmera na aba 3D. Para torná-la ajustável, bastaria trocar `linhaDeVisada` (js/app.js) por um ângulo controlado por um `ds-range` próprio.
+
+## Transferência de Hohmann
+
+No card "Corpo", o botão **Transferir** calcula Δv e tempo de viagem (equação vis-viva) entre o corpo selecionado e outro do mesmo primário (ex.: Terra → Marte no Sistema Solar) e desenha a elipse de transferência sobre o canvas 3D. Supõe órbitas circulares e coplanares, como o cálculo clássico de Hohmann.
+
 ## Controles
 
 | Controle | Função |

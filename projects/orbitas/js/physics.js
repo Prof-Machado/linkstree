@@ -400,3 +400,50 @@ export class Sistema {
   }
 }
 
+
+// ================================================================
+// CAPÍTULO 07: TRÂNSITO (CURVA DE LUZ)
+// ================================================================
+/*
+ * Fluxo relativo de uma estrela com um corpo opaco projetado à frente
+ * do disco dela, visto do plano do céu (distância angular, não 3D).
+ */
+
+/* Tópico: área de interseção de dois círculos de raios r1, r2 com centros a
+   distância d (geometria clássica de lente; usada por qualquer curva de
+   trânsito sem escurecimento de limbo). */
+export function areaSobreposicaoCirculos(d, r1, r2) {
+  if (!(r1 > 0) || !(r2 > 0) || d < 0) return 0;
+  if (d >= r1 + r2) return 0;
+  if (d <= Math.abs(r1 - r2)) return Math.PI * Math.min(r1, r2) ** 2;
+  const a1 = Math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1));
+  const a2 = Math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2));
+  const raiz = Math.sqrt(Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)));
+  return r1 * r1 * a1 + r2 * r2 * a2 - 0.5 * raiz;
+}
+
+/* Tópico: fluxo estelar relativo (1 = sem trânsito) com um corpo de raio
+   Rcorpo projetado a distância dCeu do centro da estrela de raio Restrela.
+   Supõe disco estelar uniforme (sem escurecimento de limbo) e corpo opaco. */
+export function fluxoTransito(dCeu, Restrela, Rcorpo) {
+  if (!(Restrela > 0)) return 1;
+  return 1 - areaSobreposicaoCirculos(dCeu, Restrela, Rcorpo) / (Math.PI * Restrela * Restrela);
+}
+
+
+// ================================================================
+// CAPÍTULO 08: TRANSFERÊNCIA DE HOHMANN
+// ================================================================
+/* Tópico: Δv e tempo de uma transferência de Hohmann entre duas órbitas
+   circulares coplanares de raios r1 (partida) e r2 (chegada), em torno de
+   mu = G·M_central, pela equação vis-viva v² = mu(2/r − 1/a). */
+export function hohmann(mu, r1, r2) {
+  if (!(mu > 0) || !(r1 > 0) || !(r2 > 0)) throw new RangeError(`hohmann: mu=${mu}, r1=${r1}, r2=${r2} precisam ser positivos`);
+  const a = (r1 + r2) / 2;
+  const v1 = Math.sqrt(mu / r1), v2 = Math.sqrt(mu / r2);
+  const vp = Math.sqrt(mu * (2 / r1 - 1 / a));   // velocidade na elipse de transferência, lado r1
+  const va = Math.sqrt(mu * (2 / r2 - 1 / a));   // idem, lado r2
+  const T = Math.PI * Math.sqrt(a * a * a / mu);  // metade do período da elipse = tempo de viagem
+  return { a, e: Math.abs(r2 - r1) / (r2 + r1), dv1: Math.abs(vp - v1), dv2: Math.abs(v2 - va), dvTotal: Math.abs(vp - v1) + Math.abs(v2 - va), T };
+}
+

@@ -41,6 +41,13 @@
             <span class="lab-sub">ÓRBITAS</span>
             <span class="lab-tag" id="tagRef">Verlet · CM</span>
             <span class="lab-spacer"></span>
+
+            <!-- ITEM: Abas irmãs — 3D (principal) e Observação (curvas sintéticas) -->
+            <div class="ds-segmented" role="tablist" aria-label="Aba" id="abas">
+                <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-aba="3d">3D</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-aba="obs">Observação</button>
+            </div>
+
             <button class="lab-btn" id="bPausar" type="button" aria-keyshortcuts="Space">Pausar</button>
             <button class="lab-btn" id="bPasso" type="button">Passo</button>
             <button class="lab-btn" id="bLimpar" type="button" aria-keyshortcuts="T">Limpar rastros</button>
@@ -58,6 +65,14 @@
             <div class="orb-massas ds-glassbar" id="massas" role="radiogroup" aria-label="Massa do corpo lançado" hidden></div>
 
             <p class="lab-hint" id="dica" aria-live="polite">Arraste para girar · role para zoom · clique num corpo</p>
+        </main>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 02B: OBSERVAÇÃO (curvas sintéticas)  -->
+        <!-- ============================================= -->
+        <main class="lab-stage" id="palco-obs" aria-label="Observação" hidden>
+            <canvas id="obsTela" role="img" aria-label="Curva de observação ao vivo"></canvas>
+            <p class="lab-hint" id="obsDica" aria-live="polite">—</p>
         </main>
 
         <!-- ============================================= -->
@@ -109,8 +124,17 @@
                         <strong id="cNome">—</strong>
                         <span class="lab-spacer"></span>
                         <button class="lab-btn" id="bSeguir" type="button" aria-pressed="false">Seguir</button>
+                        <button class="lab-btn" id="bTransferir" type="button" aria-pressed="false" hidden>Transferir</button>
+                    </div>
+                    <div class="lab-row" id="linhaDestino" hidden>
+                        <label class="lab-key" for="selDestino">Destino</label>
+                        <select class="lab-select" id="selDestino"></select>
                     </div>
                     <div id="corpoLinhas"></div>
+                    <div id="hohmannInfo" hidden>
+                        <div class="lab-row"><span class="lab-key">Δv total (Hohmann)</span><output id="oDv">—</output></div>
+                        <div class="lab-row"><span class="lab-key">Tempo de viagem</span><output id="oTviagem">—</output></div>
+                    </div>
                 </div>
             </section>
 

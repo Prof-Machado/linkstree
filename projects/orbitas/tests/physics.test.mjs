@@ -3,7 +3,7 @@
 /* Rodar: node projects/orbitas/tests/physics.test.mjs          */
 /* ============================================================ */
 
-import { resolverKepler, Sistema, elementosParaEstado } from '../js/physics.js';
+import { resolverKepler, Sistema, elementosParaEstado, areaSobreposicaoCirculos, fluxoTransito, hohmann, G_GAUSS, KMS_POR_UA_D } from '../js/physics.js';
 import { PRESETS, criarSistema } from '../js/presets.js';
 
 let falhas = 0;
@@ -168,6 +168,41 @@ const preset = id => PRESETS.find(p => p.id === id);
   let erro = '';
   try { elementosParaEstado({ a: 1, e: 1, i: 0, Omega: 0, varpi: 0, L: 10 }, 1); } catch (x) { erro = x.name; }
   verifica('e ≥ 1 recusado', erro === 'RangeError', erro || 'sem erro');
+}
+
+// ================================================================
+// CAPÍTULO 10: TRÂNSITO — SOBREPOSIÇÃO DE CÍRCULOS E CURVA DE LUZ
+// ================================================================
+{
+  // dois círculos unitários a 1 de distância: área clássica = 2π/3 − √3/2
+  const esperado = 2 * Math.PI / 3 - Math.sqrt(3) / 2;
+  const area = areaSobreposicaoCirculos(1, 1, 1);
+  verifica('Sobreposição de círculos (caso clássico)', Math.abs(area - esperado) < 1e-12, `área = ${area.toFixed(6)} (esperado ${esperado.toFixed(6)})`);
+  verifica('Sem sobreposição: área nula', areaSobreposicaoCirculos(5, 1, 1) === 0, 'd ≥ r1+r2');
+  verifica('Um dentro do outro: área = π·r_menor²', Math.abs(areaSobreposicaoCirculos(0, 2, 0.5) - Math.PI * 0.25) < 1e-12, 'd = 0, r2 < r1');
+
+  const fluxo = fluxoTransito(0, 1, 0.1);
+  verifica('Fluxo no trânsito central', Math.abs(fluxo - (1 - 0.01)) < 1e-12, `fluxo = ${fluxo} (esperado 0,99)`);
+  verifica('Sem estrela (raio 0): fluxo = 1', fluxoTransito(0, 0, 0.1) === 1, 'Restrela = 0');
+}
+
+// ================================================================
+// CAPÍTULO 11: TRANSFERÊNCIA DE HOHMANN TERRA → MARTE
+// ================================================================
+/* Valores de referência (Terra–Marte, órbitas circulares aproximadas):
+   Δv ≈ 2,95 + 2,64 km/s, tempo de viagem ≈ 258,8 dias. */
+{
+  const h = hohmann(G_GAUSS, 1, 1.52371034);
+  const dv1 = h.dv1 * KMS_POR_UA_D, dv2 = h.dv2 * KMS_POR_UA_D, Tdias = h.T;
+  verifica('Hohmann Terra→Marte: Δv de partida', Math.abs(dv1 - 2.95) < 0.05, `Δv1 = ${dv1.toFixed(3)} km/s`);
+  verifica('Hohmann Terra→Marte: Δv de chegada', Math.abs(dv2 - 2.64) < 0.05, `Δv2 = ${dv2.toFixed(3)} km/s`);
+  verifica('Hohmann Terra→Marte: tempo de viagem', Math.abs(Tdias - 258.8) < 1, `T = ${Tdias.toFixed(1)} d`);
+  // simetria: ida e volta têm o mesmo Δv total e tempo (troca r1 ↔ r2)
+  const volta = hohmann(G_GAUSS, 1.52371034, 1);
+  verifica('Hohmann simétrico (ida = volta)', Math.abs(volta.dvTotal - h.dvTotal) < 1e-12 && Math.abs(volta.T - h.T) < 1e-9, 'dvTotal e T iguais trocando r1 ↔ r2');
+  let erro = '';
+  try { hohmann(0, 1, 2); } catch (x) { erro = x.name; }
+  verifica('mu ≤ 0 recusado', erro === 'RangeError', erro || 'sem erro');
 }
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }

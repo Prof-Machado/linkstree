@@ -5,7 +5,7 @@
 
 'use strict';
 
-import { KM_POR_UA, KMS_POR_UA_D, DIAS_ANO } from './physics.js';
+import { KM_POR_UA, KMS_POR_UA_D, DIAS_ANO, elementosParaEstado, fluxoTransito, hohmann } from './physics.js';
 import { PRESETS, MASSAS, M_TERRA, criarSistema } from './presets.js';
 import { Camera, Rastros, Renderer } from './render.js';
 
@@ -27,7 +27,9 @@ const est = {
   integrador: 'verlet',
   op: { rastros: true, vetV: true, vetA: false, rotulos: true, grade: true, girante: false, fusao: true, adaptativo: true },
   lancar: false, massa: MASSAS[1], lanc: null,
-  E0: 1, serie: [], orb: [], fusoes: 0, proxAmostra: 0, p0fusao: true
+  E0: 1, serie: [], orb: [], fusoes: 0, proxAmostra: 0, p0fusao: true,
+  // Observação: linha de visada fixa pela inclinação da câmera do preset (capítulo 13)
+  sky: null, serieObs: [], hohmann: null
 };
 
 const CHAVES = [
@@ -95,6 +97,12 @@ function carregar(k) {
   rastros.limpar(); rastros.amostrar(est.sim); est.proxAmostra = p.rastroDt;
   cam.definirRaio(p.raio, true);
   cam.pitch = p.inclinacao * Math.PI / 180; cam.yaw = -0.55; cam._trig();
+  // Trânsito exige visada de cantos (quase 90°): os planetas de TRAPPIST-1 e do
+  // Sistema Solar orbitam quase no mesmo plano, mas a câmera 3D usa um ângulo
+  // bonito para visualização (ex. 55°), que nunca alinha um trânsito de verdade.
+  const pitchObs = (p.id === 'trappist' || p.id === 'solar') ? 89 : p.inclinacao;
+  est.sky = linhaDeVisada(pitchObs, -0.55);
+  est.serieObs = []; est.hohmann = null;
   definirLancar(!!p.lancar);
   est.orb = est.sim.orbitas();
   $('selPreset').value = String(k);
@@ -144,7 +152,7 @@ function quadro(ts) {
   quadros++; fpsT += dt;
   if (fpsT >= 0.5) { fps = quadros / fpsT; quadros = 0; fpsT = 0; }
   painelT += dt; serieT += dt;
-  if (serieT >= 0.2 && !est.pausado) { serieT = 0; registrarDeriva(); }
+  if (serieT >= 0.2 && !est.pausado) { serieT = 0; registrarAmostras(); }
   if (painelT >= 0.125) { painelT = 0; painel(); }
   requestAnimationFrame(quadro);
 }
@@ -165,6 +173,26 @@ function desenhar() {
       return Math.min(cap, Math.max(60, Math.ceil(o.T / p.rastroDt)));
     }
   });
+  desenharTransferencia();
+}
+
+/* Tópico: elipse de transferência de Hohmann sobre o canvas 3D, presa à posição
+   do primário agora (o corpo de origem segue se movendo; a elipse é a trajetória
+   planejada, fixa no espaço a partir do instante do cálculo). */
+function desenharTransferencia() {
+  const H = est.hohmann; if (!H) return;
+  const iP = indice(H.primId); if (iP < 0) { est.hohmann = null; return; }
+  const sim = est.sim, Ox = sim.x[3 * iP], Oy = sim.x[3 * iP + 1], Oz = sim.x[3 * iP + 2];
+  const varpi = H.dir > 0 ? H.angulo : H.angulo - 180;                 // longitude do periélio da transferência
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(169,198,212,0.85)'; ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  let aberto = false; const p = {};
+  for (let k = 0; k <= 72; k++) {
+    const L = H.angulo + H.dir * k / 72 * 180;
+    const s = elementosParaEstado({ a: H.a, e: H.e, i: 0, Omega: 0, varpi, L }, H.mu);
+    if (cam.projetar(Ox + s.x[0], Oy + s.x[1], Oz + s.x[2], p)) { aberto ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); aberto = true; } else aberto = false;
+  }
+  ctx.stroke(); ctx.setLineDash([]);
 }
 
 /* Tópico: depois de uma fusão, a energia mecânica muda: E₀ recomeça */
@@ -204,6 +232,7 @@ function painel(forcar) {
   sparkline();
   kepler(forcar);
   cardCorpo();
+  desenharObsTela();
 
   // status
   $('sN').textContent = `${sim.n} ${sim.n === 1 ? 'corpo' : 'corpos'}`;
@@ -215,11 +244,15 @@ function painel(forcar) {
   $('tagRef').textContent = `${est.integrador === 'rk4' ? 'RK4' : 'Verlet'} · ${o}${g ? ' · ' + g : ''}`;
 }
 
-/* Tópico: guarda log₁₀|ΔE/E₀| para a sparkline */
-function registrarDeriva() {
+/* Tópico: guarda log₁₀|ΔE/E₀| para a sparkline, e a amostra de observação (cap. 13) */
+function registrarAmostras() {
   const dE = Math.abs((est.sim.energia() - est.E0) / est.E0);
   est.serie.push(Math.log10(Math.max(dE, 1e-16)));
   if (est.serie.length > 150) est.serie.shift();
+  const modo = obsModo();
+  if (!modo) { est.serieObs.length = 0; return; }
+  est.serieObs.push(modo === 'rv' ? rvAtual() : fluxoAtual());
+  if (est.serieObs.length > 300) est.serieObs.shift();
 }
 
 /* Tópico: sparkline da deriva em escala log (10⁻¹⁶ a 10⁻²) com o limiar 10⁻⁵ */
@@ -283,6 +316,7 @@ function cardCorpo() {
   const seg = est.seguirId === c.id;
   $('bSeguir').textContent = seg ? 'Seguindo' : 'Seguir';
   $('bSeguir').setAttribute('aria-pressed', seg); $('bSeguir').classList.toggle('is-on', seg);
+  cardTransferencia(i, c, o);
   const prim = o.prim >= 0 ? sim.corpos[o.prim].nome || 'primário' : '';
   const ad = adim();
   const linhas = [['Massa', fmtMassa(sim.m[i])]];
@@ -307,6 +341,72 @@ function cardCorpo() {
   }
   box.querySelectorAll('output').forEach((el, k) => { el.textContent = linhas[k][1]; });
 }
+
+
+// ================================================================
+// CAPÍTULO 05B: TRANSFERÊNCIA DE HOHMANN (entre corpos do mesmo primário)
+// ================================================================
+/*
+ * Botão "Transferir" ao lado de "Seguir": escolhe outro corpo com o mesmo
+ * primário (ex. Terra → Marte, ambos em torno do Sol) e mostra Δv e tempo
+ * de viagem pela equação vis-viva. A elipse de transferência é desenhada
+ * sobre o canvas 3D (desenharTransferencia, cap. 06B), presa à posição do
+ * corpo de origem no instante do cálculo.
+ */
+
+/* Tópico: índices com o mesmo primário que i, em órbita ligada */
+function destinosPossiveis(i) {
+  const o = est.orb[i];
+  if (!o || o.prim < 0 || !o.ligado) return [];
+  const out = [];
+  for (let k = 0; k < est.sim.n; k++) {
+    const ok = est.orb[k];
+    if (k !== i && ok && ok.prim === o.prim && ok.ligado && est.sim.corpos[k].nome) out.push(k);
+  }
+  return out;
+}
+
+function cardTransferencia(i, c, o) {
+  const dest = destinosPossiveis(i), tem = dest.length > 0;
+  $('bTransferir').hidden = !tem;
+  $('linhaDestino').hidden = !tem;
+  if (!tem) { if (est.hohmann?.origId === c.id) est.hohmann = null; $('hohmannInfo').hidden = true; return; }
+  const sel = $('selDestino');
+  if (sel.dataset.origem !== String(c.id)) {
+    sel.innerHTML = dest.map(k => `<option value="${est.sim.corpos[k].id}">${est.sim.corpos[k].nome}</option>`).join('');
+    sel.dataset.origem = String(c.id);
+  }
+  const ativo = est.hohmann && est.hohmann.origId === c.id;
+  $('bTransferir').textContent = ativo ? 'Cancelar' : 'Transferir';
+  $('bTransferir').setAttribute('aria-pressed', !!ativo);
+  $('bTransferir').classList.toggle('is-on', !!ativo);
+  $('hohmannInfo').hidden = !ativo;
+  if (ativo) {
+    $('oDv').textContent = adim() ? fmt(est.hohmann.dvTotal, 3) : `${fmt(est.hohmann.dvTotal * KMS_POR_UA_D, 3)} km/s`;
+    $('oTviagem').textContent = fmtTempo(est.hohmann.T);
+  }
+}
+
+/* Tópico: calcula a elipse de transferência entre o corpo selecionado e o destino escolhido */
+function calcularHohmann() {
+  const i = indice(est.selId), destId = +$('selDestino').value, j = indice(destId);
+  if (i < 0 || j < 0) return;
+  const oi = est.orb[i], oj = est.orb[j];
+  if (oi.prim < 0 || oi.prim !== oj.prim) return;
+  const iP = oi.prim, sim = est.sim, mu = sim.G * oi.M;
+  const h = hohmann(mu, oi.r, oj.r);
+  const angulo = Math.atan2(sim.x[3 * i + 1] - sim.x[3 * iP + 1], sim.x[3 * i] - sim.x[3 * iP]) * 180 / Math.PI;
+  // indo para fora (r cresce): origem no periélio da elipse de transferência (M = 0° → 180°);
+  // indo para dentro: origem no afélio (M = 180° → 0°), por isso o sentido troca
+  const dir = oi.r <= oj.r ? 1 : -1;
+  est.hohmann = { origId: est.selId, destId, primId: sim.corpos[iP].id, mu, angulo, dir, ...h };
+}
+
+$('bTransferir').addEventListener('click', () => {
+  if (est.hohmann && est.hohmann.origId === est.selId) est.hohmann = null;
+  else calcularHohmann();
+  painel(true);
+});
 
 
 // ================================================================
@@ -612,6 +712,93 @@ function teclado(ev) {
 }
 
 function mudarVelocidade(f) { est.mult = Math.min(1000, Math.max(0.1, est.mult * f)); sincronizarUI(); }
+
+
+// ================================================================
+// CAPÍTULO 09B: ABA OBSERVAÇÃO — curva de luz e velocidade radial
+// ================================================================
+/*
+ * Simplificação assumida (documentada no README): o ângulo de observação é
+ * a linha de visada fixa pela inclinação de câmera do preset no instante em
+ * que o sistema é carregado — não é ajustável nesta rodada, mesmo girando
+ * a câmera na aba 3D.
+ */
+
+document.querySelectorAll('#abas .ds-segment').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#abas .ds-segment').forEach(o => { o.classList.remove('is-active'); o.setAttribute('aria-selected', 'false'); });
+  b.classList.add('is-active'); b.setAttribute('aria-selected', 'true');
+  const obs = b.dataset.aba === 'obs';
+  $('palco').hidden = obs; $('palco-obs').hidden = !obs;
+  if (obs) desenharObsTela();
+}));
+
+/* Tópico: rotação mundo → céu (sem perspectiva): mesma conta de Camera.projetar, congelada no preset */
+function linhaDeVisada(inclinacaoGraus, yaw) {
+  const pitch = inclinacaoGraus * Math.PI / 180;
+  const cY = Math.cos(yaw), sY = Math.sin(yaw), cP = Math.cos(pitch), sP = Math.sin(pitch);
+  return (x, y, z) => {
+    const x1 = x * cY + y * sY, y1 = -x * sY + y * cY;
+    return [x1, y1 * cP + z * sP, -y1 * sP + z * cP];                // [X do céu, Y do céu, profundidade]
+  };
+}
+
+/* Tópico: qual curva faz sentido no preset atual */
+function obsModo() {
+  const id = est.p.id;
+  if (id === 'binaria') return 'rv';
+  if (id === 'trappist' || id === 'solar') return 'transito';
+  return null;
+}
+
+/* Tópico: fluxo estelar relativo agora, com o corpo mais ocultante entre todos os planetas */
+function fluxoAtual() {
+  const sim = est.sim;
+  const iE = sim.corpos.findIndex((c, k) => c.tipo === 'estrela' && sim.R[k] > 0);
+  if (iE < 0) return 1;
+  const sE = est.sky(sim.x[3 * iE], sim.x[3 * iE + 1], sim.x[3 * iE + 2]), Rs = sim.R[iE];
+  let flux = 1;
+  for (let i = 0; i < sim.n; i++) {
+    if (i === iE || sim.corpos[i].tipo === 'estrela') continue;
+    const s = est.sky(sim.x[3 * i], sim.x[3 * i + 1], sim.x[3 * i + 2]);
+    if (s[2] <= sE[2]) continue;                                    // atrás da estrela: sem trânsito
+    flux = Math.min(flux, fluxoTransito(Math.hypot(s[0] - sE[0], s[1] - sE[1]), Rs, sim.R[i]));
+  }
+  return flux;
+}
+
+/* Tópico: velocidade radial (ao longo da visada) da estrela mais massiva */
+function rvAtual() {
+  const sim = est.sim;
+  let iE = -1, mE = 0;
+  for (let i = 0; i < sim.n; i++) if (sim.corpos[i].tipo === 'estrela' && sim.m[i] > mE) { mE = sim.m[i]; iE = i; }
+  return iE < 0 ? 0 : est.sky(sim.v[3 * iE], sim.v[3 * iE + 1], sim.v[3 * iE + 2])[2];
+}
+
+/* Tópico: desenha a curva no canvas da aba Observação, no mesmo estilo da sparkline */
+function desenharObsTela() {
+  const c = $('obsTela'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const modo = obsModo();
+  if (!modo) { $('obsDica').textContent = 'Sem curva para este sistema — escolha TRAPPIST-1, Sistema Solar ou Binárias.'; return; }
+  const titulo = modo === 'rv' ? 'Velocidade radial sintética' : 'Curva de luz do trânsito';
+  const s = est.serieObs;
+  if (s.length < 2) { $('obsDica').textContent = `${titulo} · aguardando amostras…`; return; }
+  let min = Math.min(...s), max = Math.max(...s);
+  if (modo === 'transito') max = Math.max(max, 1);
+  const folga = (max - min) * 0.18 || (modo === 'rv' ? 1e-4 : 1e-5);
+  min -= folga; max += folga;
+  const Y = v => h - 8 - (h - 16) * (v - min) / (max - min || 1);
+  g.strokeStyle = 'rgba(90,168,245,0.9)'; g.lineWidth = 1.5; g.lineJoin = 'round';
+  g.beginPath();
+  s.forEach((v, i) => { const x = i / (s.length - 1) * w; i ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); });
+  g.stroke();
+  g.fillStyle = '#a9c6d4'; g.beginPath(); g.arc(w - 3, Y(s[s.length - 1]), 2.6, 0, 7); g.fill();
+  const ultimo = modo === 'rv' ? `${fmt(s[s.length - 1] * KMS_POR_UA_D, 3)} km/s` : `${fmt(s[s.length - 1] * 100, 4)} %`;
+  $('obsDica').textContent = `${titulo} · visada fixa pela câmera do preset · agora ${ultimo}`;
+}
 
 
 // ================================================================
