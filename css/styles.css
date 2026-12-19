@@ -340,7 +340,7 @@ canvas.lt-profile-img {
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 440px);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 480px);
   grid-template-rows: auto 1fr auto;
   grid-template-areas:
     "nav     nav"
@@ -348,8 +348,9 @@ canvas.lt-profile-img {
     "bottom  side";
   gap: var(--s-6);
   width: 100%;
-  max-width: min(1760px, 94vw);   /* ela reclamou, com razão, do vazio numa tela larga */
-  padding-inline: clamp(20px, 5vw, 80px);
+  max-width: min(1880px, 99vw);   /* ela reclamou, com razão, do vazio numa tela larga */
+  padding-left: clamp(20px, 5vw, 80px);
+  padding-right: clamp(16px, 2.1vw, 40px);   /* a coluna de widgets é quem termina nesse lado — respiro menor, mais perto da borda real */
   color: var(--label);
   isolation: isolate;
   overflow: hidden;
@@ -380,6 +381,8 @@ canvas.lt-profile-img {
   cursor: default;
 }
 
+.pf-about-ascii .pf-side-art { height: 130px; }
+
 .pf-about {
   background: var(--bg-2); border: 1px solid var(--sep); border-radius: var(--r-lg);
   padding: var(--s-5);
@@ -392,6 +395,20 @@ canvas.lt-profile-img {
 }
 .pf-about-learn .ds-stat-value { font-size: 22px; }
 .pf-about-of { font-size: 13px; font-weight: 500; color: var(--label-2); }
+
+/* 5 cartões num notebook de tela baixa (1280×800, 1024×768...) passam de
+   870px de conteúdo para ~685px de coluna disponível — a .pf-hero com
+   overflow:hidden (tela única) cortava o 5º cartão de vez em quando, em
+   vez de só raspar o respiro. Aqui a coluna inteira encolhe (gap, padding,
+   título e miniaturas), não só a arte ASCII isolada como antes. Fica depois
+   das regras base de propósito: mesma especificidade, então a ordem no
+   arquivo decide quem vence, e esta precisa vencer. */
+@media (min-width: 601px) and (max-height: 900px) {
+  .pf-side { gap: var(--s-2); }
+  .pf-about { padding: var(--s-3); }
+  .pf-about-title { margin-bottom: var(--s-2); }
+  .pf-side-art, .pf-about-ascii .pf-side-art { height: 76px; margin-bottom: var(--s-2); }
+}
 
 /* A barra enche do zero na primeira vez que o Portfolio aparece (mesmo
    recurso de replay de @keyframes ao trocar de modo que o .lt-cascade usa) */

@@ -598,6 +598,84 @@ if (pfOrbitCanvas) {
 
 
 /* ============================================================ */
+/* CAPÍTULO 07.1: WIDGET "ASSINATURA ASCII" (DISCO DE ACREÇÃO)   */
+/* ============================================================ */
+/*
+ * Disco em caracteres sobre uma rampa de luminância; o "buraco" central
+ * e o anel brilhante vêm só de distância normalizada, sem imagem nenhuma.
+ */
+
+const RAMP = ' .:-=+*#%@';
+const pfAsciiCanvas  = document.getElementById('pf-ascii-canvas');
+const pfAsciiCaption = document.getElementById('pf-ascii-caption');
+const pfAsciiIdleText = 'Arte em caracteres · gravidade simulada';
+let pfAsciiStartTime = null;  // ms (mesmo relógio do rAF) de quando o disco começou a abrir
+let pfAsciiHoverT = null;     // t travado durante o hover, igual ao truque de orbitSide
+
+function pfAsciiMarkStart() {
+  if (pfVisible() && pfAsciiStartTime === null) pfAsciiStartTime = performance.now();
+  if (!pfVisible()) pfAsciiStartTime = null;    /* reseta p/ o disco sempre reabrir fechado */
+}
+
+function asciiDisk(ctx, w, h, t) {
+  pfAsciiMarkStart();
+  const tt = pfAsciiHoverT !== null ? pfAsciiHoverT : t;
+  const cellW = 6, cellH = 10;
+  const cols = Math.ceil(w / cellW), rows = Math.ceil(h / cellH);
+  const cx = w / 2, cy = h / 2;
+  const Rx = w / 2 - 4, Ry = h / 2 - 4;
+  const rh = 0.16, ri = 0.24;
+  const elapsed = pfAsciiStartTime === null ? 0 : (performance.now() - pfAsciiStartTime) / 1000;
+  const openT = Math.min(1, elapsed / 1.4);
+  const ro = 0.98 * (1 - (1 - openT) ** 3);
+
+  ctx.font = '9px monospace';
+  ctx.textBaseline = 'top';
+
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const px = i * cellW + cellW / 2, py = j * cellH + cellH / 2;
+      const dx = (px - cx) / Rx, dy = (py - cy) / Ry;
+      const r = Math.hypot(dx, dy);
+      let L;
+      if (r < rh) continue;
+      if (r <= ro) {
+        const theta = Math.atan2(dy, dx);
+        const rr = Math.max(r, ri);
+        const spiral = Math.sin(theta * 3 - (tt * 0.6) / rr ** 1.5);
+        const falloff = 1 - (r - rh) / (ro - rh);
+        L = Math.min(1, Math.max(0, falloff * (0.5 + 0.5 * spiral)));
+        if (r < ri + 0.03) L = Math.max(L, 0.85);
+      } else {
+        const hash = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1;
+        L = hash > 0.985 ? 0.4 : 0;
+        if (L === 0) continue;
+      }
+      if (L < 0.1) continue;
+      const glyph = RAMP[Math.floor(L * 9)];
+      ctx.fillStyle = L > 0.78 ? WHITE(L) : L > 0.42 ? STEEL2(L) : STEEL(L);
+      ctx.fillText(glyph, px - cellW / 2, py - cellH / 2);
+    }
+  }
+}
+
+if (pfAsciiCanvas) {
+  pfArts.push({ canvas: pfAsciiCanvas, draw: asciiDisk });
+
+  pfAsciiCanvas.addEventListener('mousemove', () => {
+    if (pfAsciiHoverT === null) pfAsciiHoverT = performance.now() / 1000;
+    if (pfAsciiCaption && pfAsciiCaption.textContent !== `${LABS[0].name} — ${LABS[0].tag}`) {
+      pfAsciiCaption.textContent = `${LABS[0].name} — ${LABS[0].tag}`;
+    }
+  });
+  pfAsciiCanvas.addEventListener('mouseleave', () => {
+    pfAsciiHoverT = null;
+    if (pfAsciiCaption) pfAsciiCaption.textContent = pfAsciiIdleText;
+  });
+}
+
+
+/* ============================================================ */
 /* CAPÍTULO 08: CONTAGEM DO CARTÃO "ATIVIDADE"                   */
 /* ============================================================ */
 /* Conta de 0 até o valor real toda vez que o Portfolio fica visível —
