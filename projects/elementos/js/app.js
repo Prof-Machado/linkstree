@@ -415,6 +415,13 @@ function soltarFolha(ev) {
 detalhe.addEventListener('pointerup', soltarFolha);
 detalhe.addEventListener('pointercancel', soltarFolha);
 
+// Linha opcional da ficha: esconde quando não há dado verificado (melhor faltar que inventar)
+function linha(idRow, valor, texto) {
+  const row = $(idRow);
+  row.hidden = valor === null;
+  if (valor !== null) row.querySelector('.lab-val').textContent = texto();
+}
+
 function ficha(e) {
   $('vazio').hidden = true;
   $('ficha').hidden = false;
@@ -428,6 +435,10 @@ function ficha(e) {
   $('f-cam').textContent = e.camadas.join(', ');
   $('f-pos').textContent = `${e.grupo ?? '—'} · ${e.periodo} · ${e.bloco}`;
   $('f-en').textContent = e.en === null ? '—' : fmt(e.en);
+  // Raio covalente, ionização e afinidade: só mostra a linha quando há valor medido confiável
+  linha('f-rcov-row', e.rcov, () => `${fmt(e.rcov, 0)} pm`);
+  linha('f-ie-row', e.ie1, () => `${fmt(e.ie1, 1)} kJ/mol`);
+  linha('f-ea-row', e.ea, () => `${fmt(e.ea, 1)} kJ/mol`);
   const kc = (k) => (k === null ? '—' : `${fmt(k)} K · ${K2C(k)} °C`);
   $('f-fus-k').textContent = 'Fusão';
   $('f-ebu-k').textContent = e.sublima ? 'Sublimação' : 'Ebulição';

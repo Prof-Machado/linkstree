@@ -81,6 +81,17 @@ for (const [s, k, v] of REF) eq(el(s)[k], v, `${s}.${k}`);
 eq(el('He').fusao, null, 'He sem fusão a 1 atm');
 
 // ================================================================
+// CAPÍTULO 03B: DADOS EXTRAS (energia de ionização, raio, afinidade)
+// ================================================================
+eq(el('Fe').ie1, 762.5, 'energia de ionização do Fe');
+eq(el('O').ea, 141.0, 'afinidade eletrônica do O');
+eq(el('He').ea, null, 'He sem afinidade eletrônica confiável');
+for (const e of ELEMENTOS) {
+  if (e.ie1 !== null) ok(e.ie1 > 300 && e.ie1 < 2500, `1ª ionização de ${e.simbolo} em faixa plausível`);
+  if (e.rcov !== null) ok(e.rcov > 20 && e.rcov < 260, `raio covalente de ${e.simbolo} em faixa plausível`);
+}
+
+// ================================================================
 // CAPÍTULO 05: ESTADO FÍSICO A 298 K
 // ================================================================
 const a298 = (s) => estado(el(s), 298);

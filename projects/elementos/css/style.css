@@ -203,6 +203,15 @@
 /* CAPÍTULO 04: PAINEL                                           */
 /* ============================================================ */
 
+/* --- 04.0 Abas Tabela/Montar: conteúdo de cada uma vira filho direto do
+   painel (display: contents), sem precisar duplicar o flex + gap daqui --- */
+.aba-conteudo { display: contents; }
+.aba-conteudo[hidden] { display: none; }
+
+/* Agrupa os controles da barra que só fazem sentido na aba Tabela */
+.lab-bar-grupo { display: inline-flex; align-items: center; gap: var(--s-2); }
+.lab-bar-grupo[hidden] { display: none; }
+
 /* --- 04.1 Busca: a ação principal (o campo em destaque) --- */
 .busca-card {
   background: color-mix(in srgb, var(--steel) 10%, transparent);
@@ -325,7 +334,8 @@
 @media (max-width: 600px) {
   .lab-app { grid-template-rows: auto minmax(56vh, 1fr) auto 28px; }
   .lab-bar { flex-wrap: wrap; row-gap: var(--s-2); padding: var(--s-2) var(--s-3); overflow: visible; }
-  #layouts { order: 10; display: flex; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
+  .lab-bar-grupo { order: 10; flex: 1 0 100%; }
+  #layouts { display: flex; flex: 1 0 auto; overflow-x: auto; scrollbar-width: none; }
   #layouts .ds-segment { flex: 1 0 auto; }
 }
 @media (max-width: 420px) {
@@ -344,7 +354,14 @@
 /* CAPÍTULO 14: CONSTRUTOR DE ÁTOMO                              */
 /* ============================================================ */
 
-#palco-montar { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-4); }
+/* Os dois palcos (Tabela e Montar) ocupam a MESMA célula da grade do lab-app,
+   nunca duas células auto-posicionadas — senão o painel lateral e o rodapé
+   são empurrados para linhas extras quando os dois <main> estão no DOM. */
+#palco, #palco-montar { grid-row: 2; grid-column: 1; }
+
+/* :not([hidden]) — nunca sobrescrever o display:none do atributo "hidden":
+   uma regra por #id teria especificidade maior que [hidden] e vazaria. */
+#palco-montar:not([hidden]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-4); }
 
 .mt-cena { position: relative; width: min(70vmin, 420px); aspect-ratio: 1; display: grid; place-items: center; }
 

@@ -30,7 +30,7 @@ function plano(e) {
 }
 
 const tabela = {
-  nome: 'Tabela',
+  nome: 'Plano',
   alvo: plano,
   camera: { pitch: 0, yaw: 0, w: 18 * PASSO + 40, h: 10.5 * PASSO + 40 },
 };

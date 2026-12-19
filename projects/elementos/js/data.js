@@ -155,6 +155,41 @@ const GASES = new Set(['H', 'He', 'N', 'O', 'F', 'Ne', 'Cl', 'Ar', 'Kr', 'Xe', '
 // Sublimam a 1 atm: a coluna "ebulição" guarda a temperatura de sublimação
 const SUBLIMA = new Set(['C', 'As']);
 
+// Dados extras, só onde há valor consensual e medido (não previsto):
+//  · ie1: 1ª energia de ionização em kJ/mol — NIST Atomic Spectra Database.
+//  · rcov: raio covalente em pm — Cordero et al., Dalton Trans. 2008.
+//  · ea: afinidade eletrônica em kJ/mol — NIST / CRC Handbook; omitida
+//    onde o valor é negativo, instável ou não medido com confiança.
+// Faltam de propósito: transurânicos e a maioria dos lantanídeos/actinídeos
+// pesados, cujos valores de referência só existem como previsão teórica.
+const EXTRA = {
+  H: { ie1: 1312.0, rcov: 31, ea: 72.8 }, He: { ie1: 2372.3, rcov: 28, ea: null },
+  Li: { ie1: 520.2, rcov: 128, ea: 59.6 }, Be: { ie1: 899.5, rcov: 96, ea: null },
+  B: { ie1: 800.6, rcov: 84, ea: 26.7 }, C: { ie1: 1086.5, rcov: 76, ea: 121.9 },
+  N: { ie1: 1402.3, rcov: 71, ea: null }, O: { ie1: 1313.9, rcov: 66, ea: 141.0 },
+  F: { ie1: 1681.0, rcov: 57, ea: 328.0 }, Ne: { ie1: 2080.7, rcov: 58, ea: null },
+  Na: { ie1: 495.8, rcov: 166, ea: 52.8 }, Mg: { ie1: 737.7, rcov: 141, ea: null },
+  Al: { ie1: 577.5, rcov: 121, ea: 42.5 }, Si: { ie1: 786.5, rcov: 111, ea: 133.6 },
+  P: { ie1: 1011.8, rcov: 107, ea: 72.0 }, S: { ie1: 999.6, rcov: 105, ea: 200.0 },
+  Cl: { ie1: 1251.2, rcov: 102, ea: 349.0 }, Ar: { ie1: 1520.6, rcov: 106, ea: null },
+  K: { ie1: 418.8, rcov: 203, ea: 48.4 }, Ca: { ie1: 589.8, rcov: 176, ea: 2.37 },
+  Sc: { ie1: 633.1, rcov: 170, ea: 18.1 }, Ti: { ie1: 658.8, rcov: 160, ea: 7.6 },
+  V: { ie1: 650.9, rcov: 153, ea: 50.6 }, Cr: { ie1: 652.9, rcov: 139, ea: 64.3 },
+  Mn: { ie1: 717.3, rcov: 161, ea: null }, Fe: { ie1: 762.5, rcov: 152, ea: 15.7 },
+  Co: { ie1: 760.4, rcov: 150, ea: 63.7 }, Ni: { ie1: 737.1, rcov: 124, ea: 112.0 },
+  Cu: { ie1: 745.5, rcov: 132, ea: 118.4 }, Zn: { ie1: 906.4, rcov: 122, ea: null },
+  Ga: { ie1: 578.8, rcov: 122, ea: 28.9 }, Ge: { ie1: 762.0, rcov: 120, ea: 119.0 },
+  As: { ie1: 947.0, rcov: 119, ea: 78.0 }, Se: { ie1: 941.0, rcov: 120, ea: 195.0 },
+  Br: { ie1: 1139.9, rcov: 120, ea: 324.6 }, Kr: { ie1: 1350.8, rcov: 116, ea: null },
+  Rb: { ie1: 403.0, rcov: 220, ea: 46.9 }, Sr: { ie1: 549.5, rcov: 195, ea: 5.03 },
+  Ag: { ie1: 731.0, rcov: 145, ea: 125.6 }, Cd: { ie1: 867.8, rcov: 144, ea: null },
+  I: { ie1: 1008.4, rcov: 139, ea: 295.2 }, Xe: { ie1: 1170.4, rcov: 140, ea: null },
+  Cs: { ie1: 375.7, rcov: 244, ea: 45.5 }, Ba: { ie1: 502.9, rcov: 215, ea: 13.95 },
+  W: { ie1: 770.0, rcov: 162, ea: 78.6 }, Pt: { ie1: 870.0, rcov: 136, ea: 205.3 },
+  Au: { ie1: 890.1, rcov: 136, ea: 222.8 }, Hg: { ie1: 1007.1, rcov: 132, ea: null },
+  Pb: { ie1: 715.6, rcov: 146, ea: 35.1 }, Rn: { ie1: 1037.0, rcov: 150, ea: null },
+};
+
 export const CATEGORIAS = {
   am: 'Metal alcalino',
   at: 'Alcalino-terroso',
@@ -293,6 +328,9 @@ export const ELEMENTOS = RAW.map((r, i) => {
     ...posicao(Z),
     config: configuracao(Z),
     camadas: camadas(Z),
+    ie1: EXTRA[simbolo]?.ie1 ?? null,
+    rcov: EXTRA[simbolo]?.rcov ?? null,
+    ea: EXTRA[simbolo]?.ea ?? null,
   };
   Object.assign(e, celula(e));
   return e;

@@ -675,6 +675,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
   letter-spacing: 0.08em; text-transform: uppercase; color: var(--label-3);
 }
 .lab-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 32px; font-size: 13px; }
+.lab-row[hidden] { display: none; }
 .lab-row + .lab-row { border-top: 1px solid var(--sep); }
 .lab-row output, .lab-val { font-variant-numeric: tabular-nums; color: var(--label); font-weight: 500; }
 .lab-row label, .lab-key { color: var(--label-2); }

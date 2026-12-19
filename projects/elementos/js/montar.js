@@ -11,23 +11,28 @@ import { ELEMENTOS, camadas as camadasPorZ } from './data.js';
 const estado = { p: 0, n: 0, e: 0 };
 
 const el = (id) => document.getElementById(id);
-const painel = el('mt-painel');
 const palcoTabela = el('palco');
 const palcoMontar = el('palco-montar');
-const btnModos = document.querySelectorAll('#modos .ds-segment');
+const painelTabela = el('aba-tabela-painel');
+const painelMontar = el('aba-montar-painel');
+const barraTabela = el('barra-tabela');
+const btnAbas = document.querySelectorAll('#abas .ds-segment');
 
 /* ---------------------------------------------------------- */
-/* CAPÍTULO 01: TROCA DE MODO                                  */
+/* CAPÍTULO 01: TROCA DE ABA — Tabela e Montar são irmãs,       */
+/* cada uma com seu próprio palco e painel (nunca dividem tela) */
 /* ---------------------------------------------------------- */
-btnModos.forEach((b) => {
+btnAbas.forEach((b) => {
   b.addEventListener('click', () => {
-    btnModos.forEach((o) => { o.classList.remove('is-active'); o.setAttribute('aria-selected', 'false'); });
+    btnAbas.forEach((o) => { o.classList.remove('is-active'); o.setAttribute('aria-selected', 'false'); });
     b.classList.add('is-active');
     b.setAttribute('aria-selected', 'true');
-    const montar = b.dataset.modo === 'montar';
+    const montar = b.dataset.aba === 'montar';
     palcoTabela.hidden = montar;
     palcoMontar.hidden = !montar;
-    painel.hidden = !montar;
+    painelTabela.hidden = montar;
+    painelMontar.hidden = !montar;
+    barraTabela.hidden = montar;
     if (montar) renderizar();
   });
 });

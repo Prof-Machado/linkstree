@@ -44,23 +44,26 @@
             <span class="lab-tag">118</span>
             <span class="lab-spacer"></span>
 
-            <!-- ITEM: Layouts (teclas 1–5) -->
-            <div class="ds-segmented" role="tablist" aria-label="Layout" id="layouts">
-                <button class="ds-segment is-active" role="tab" aria-selected="true" data-layout="0">Tabela</button>
-                <button class="ds-segment" role="tab" aria-selected="false" data-layout="1">Relevo</button>
-                <button class="ds-segment" role="tab" aria-selected="false" data-layout="2">Espiral</button>
-                <button class="ds-segment" role="tab" aria-selected="false" data-layout="3">Esfera</button>
-                <button class="ds-segment" role="tab" aria-selected="false" data-layout="4">Blocos</button>
+            <!-- ITEM: Abas irmãs — Tabela (principal, abre por padrão) e Montar átomo -->
+            <div class="ds-segmented" role="tablist" aria-label="Aba" id="abas">
+                <button class="ds-segment is-active" role="tab" aria-selected="true" data-aba="tabela">Tabela</button>
+                <button class="ds-segment" role="tab" aria-selected="false" data-aba="montar">Montar</button>
             </div>
 
-            <!-- ITEM: Giro automático (alternável, sem preenchimento) -->
-            <button class="lab-btn" id="girar" aria-pressed="false">Girar</button>
+            <!-- Controles exclusivos da aba Tabela: arranjos 3D e giro -->
+            <span class="lab-bar-grupo" id="barra-tabela">
+                <!-- ITEM: Layouts (teclas 1–5) -->
+                <div class="ds-segmented" role="tablist" aria-label="Arranjo 3D" id="layouts">
+                    <button class="ds-segment is-active" role="tab" aria-selected="true" data-layout="0">Plano</button>
+                    <button class="ds-segment" role="tab" aria-selected="false" data-layout="1">Relevo</button>
+                    <button class="ds-segment" role="tab" aria-selected="false" data-layout="2">Espiral</button>
+                    <button class="ds-segment" role="tab" aria-selected="false" data-layout="3">Esfera</button>
+                    <button class="ds-segment" role="tab" aria-selected="false" data-layout="4">Blocos</button>
+                </div>
 
-            <!-- ITEM: Modo Tabela / Montar átomo -->
-            <div class="ds-segmented" role="tablist" aria-label="Modo" id="modos">
-                <button class="ds-segment is-active" role="tab" aria-selected="true" data-modo="tabela">Tabela</button>
-                <button class="ds-segment" role="tab" aria-selected="false" data-modo="montar">Montar</button>
-            </div>
+                <!-- ITEM: Giro automático (alternável, sem preenchimento) -->
+                <button class="lab-btn" id="girar" aria-pressed="false">Girar</button>
+            </span>
         </header>
 
         <!-- ============================================= -->
@@ -95,6 +98,9 @@
         <!-- ============================================= -->
         <aside class="lab-panel" aria-label="Controles e detalhe">
 
+          <!-- Conteúdo da aba Tabela: busca, ficha, temperatura, propriedade e legenda -->
+          <div class="aba-conteudo" id="aba-tabela-painel">
+
             <!-- SESSÃO 03.1: Busca (a ação principal) -->
             <div class="lab-card busca-card">
                 <h2><label for="busca">Buscar</label></h2>
@@ -104,50 +110,6 @@
                 </span>
                 <p class="busca-msg" id="busca-msg" aria-live="polite"></p>
             </div>
-
-            <!-- SESSÃO 03.1B: Construtor de átomo (só no modo Montar) -->
-            <section class="lab-card mt-painel" id="mt-painel" aria-label="Montar átomo" hidden>
-                <h2>Partículas</h2>
-                <div class="mt-linha">
-                    <span class="mt-rotulo"><i class="mt-dot mt-p" aria-hidden="true"></i>Prótons (p⁺)</span>
-                    <div class="mt-stepper">
-                        <button class="mt-btn" id="mt-p-menos" aria-label="Remover próton">−</button>
-                        <span class="mt-val" id="mt-p-val">0</span>
-                        <button class="mt-btn" id="mt-p-mais" aria-label="Adicionar próton">+</button>
-                    </div>
-                </div>
-                <div class="mt-linha">
-                    <span class="mt-rotulo"><i class="mt-dot mt-n" aria-hidden="true"></i>Nêutrons (n⁰)</span>
-                    <div class="mt-stepper">
-                        <button class="mt-btn" id="mt-n-menos" aria-label="Remover nêutron">−</button>
-                        <span class="mt-val" id="mt-n-val">0</span>
-                        <button class="mt-btn" id="mt-n-mais" aria-label="Adicionar nêutron">+</button>
-                    </div>
-                </div>
-                <div class="mt-linha">
-                    <span class="mt-rotulo"><i class="mt-dot mt-e" aria-hidden="true"></i>Elétrons (e⁻)</span>
-                    <div class="mt-stepper">
-                        <button class="mt-btn" id="mt-e-menos" aria-label="Remover elétron">−</button>
-                        <span class="mt-val" id="mt-e-val">0</span>
-                        <button class="mt-btn" id="mt-e-mais" aria-label="Adicionar elétron">+</button>
-                    </div>
-                </div>
-                <button class="lab-btn" id="mt-limpar">Limpar tudo</button>
-
-                <div class="mt-info" id="mt-info">
-                    <div class="lab-row"><span class="lab-key">Elemento</span><span class="lab-val" id="mt-info-elemento">—</span></div>
-                    <div class="lab-row"><span class="lab-key">Massa (A)</span><span class="lab-val" id="mt-info-massa">0</span></div>
-                    <div class="lab-row"><span class="lab-key">Carga</span><span class="lab-val" id="mt-info-carga">0</span></div>
-                    <div class="lab-row"><span class="lab-key">Configuração</span><span class="lab-val conf" id="mt-info-conf"></span></div>
-                </div>
-
-                <h2 class="mt-subtitulo">Subpartículas</h2>
-                <p class="mt-sub-desc" id="mt-sub-desc">Toque num próton ou nêutron do núcleo para ver os quarks que o compõem.</p>
-                <div class="mt-quarks" id="mt-quarks" hidden>
-                    <span class="mt-quark-item"><i class="mt-dot mt-up" aria-hidden="true"></i>up (u) <b id="mt-q-up">0</b></span>
-                    <span class="mt-quark-item"><i class="mt-dot mt-down" aria-hidden="true"></i>down (d) <b id="mt-q-down">0</b></span>
-                </div>
-            </section>
 
             <!-- SESSÃO 03.2: Detalhe do elemento -->
             <!-- No celular vira bottom sheet: arrasta para baixo ou Esc fecha -->
@@ -171,6 +133,9 @@
                     <div class="lab-row"><span class="lab-key">Camadas</span><span class="lab-val" id="f-cam"></span></div>
                     <div class="lab-row"><span class="lab-key">Grupo · período · bloco</span><span class="lab-val" id="f-pos"></span></div>
                     <div class="lab-row"><span class="lab-key">Eletronegatividade</span><span class="lab-val" id="f-en"></span></div>
+                    <div class="lab-row" id="f-rcov-row"><span class="lab-key">Raio covalente</span><span class="lab-val" id="f-rcov"></span></div>
+                    <div class="lab-row" id="f-ie-row"><span class="lab-key">1ª energia de ionização</span><span class="lab-val" id="f-ie"></span></div>
+                    <div class="lab-row" id="f-ea-row"><span class="lab-key">Afinidade eletrônica</span><span class="lab-val" id="f-ea"></span></div>
                     <div class="lab-row"><span class="lab-key" id="f-fus-k">Fusão</span><span class="lab-val" id="f-fus"></span></div>
                     <div class="lab-row"><span class="lab-key" id="f-ebu-k">Ebulição</span><span class="lab-val" id="f-ebu"></span></div>
                     <div class="lab-row"><span class="lab-key">Densidade</span><span class="lab-val" id="f-den"></span></div>
@@ -238,13 +203,60 @@
                 <h2 id="leg-titulo">Categorias</h2>
                 <div class="lab-chips legenda" id="legenda" aria-labelledby="leg-titulo"></div>
             </div>
+          </div>
+
+          <!-- Conteúdo da aba Montar: só o construtor de átomo -->
+          <div class="aba-conteudo" id="aba-montar-painel" hidden>
+            <section class="lab-card mt-painel" id="mt-painel" aria-label="Montar átomo">
+                <h2>Partículas</h2>
+                <div class="mt-linha">
+                    <span class="mt-rotulo"><i class="mt-dot mt-p" aria-hidden="true"></i>Prótons (p⁺)</span>
+                    <div class="mt-stepper">
+                        <button class="mt-btn" id="mt-p-menos" aria-label="Remover próton">−</button>
+                        <span class="mt-val" id="mt-p-val">0</span>
+                        <button class="mt-btn" id="mt-p-mais" aria-label="Adicionar próton">+</button>
+                    </div>
+                </div>
+                <div class="mt-linha">
+                    <span class="mt-rotulo"><i class="mt-dot mt-n" aria-hidden="true"></i>Nêutrons (n⁰)</span>
+                    <div class="mt-stepper">
+                        <button class="mt-btn" id="mt-n-menos" aria-label="Remover nêutron">−</button>
+                        <span class="mt-val" id="mt-n-val">0</span>
+                        <button class="mt-btn" id="mt-n-mais" aria-label="Adicionar nêutron">+</button>
+                    </div>
+                </div>
+                <div class="mt-linha">
+                    <span class="mt-rotulo"><i class="mt-dot mt-e" aria-hidden="true"></i>Elétrons (e⁻)</span>
+                    <div class="mt-stepper">
+                        <button class="mt-btn" id="mt-e-menos" aria-label="Remover elétron">−</button>
+                        <span class="mt-val" id="mt-e-val">0</span>
+                        <button class="mt-btn" id="mt-e-mais" aria-label="Adicionar elétron">+</button>
+                    </div>
+                </div>
+                <button class="lab-btn" id="mt-limpar">Limpar tudo</button>
+
+                <div class="mt-info" id="mt-info">
+                    <div class="lab-row"><span class="lab-key">Elemento</span><span class="lab-val" id="mt-info-elemento">—</span></div>
+                    <div class="lab-row"><span class="lab-key">Massa (A)</span><span class="lab-val" id="mt-info-massa">0</span></div>
+                    <div class="lab-row"><span class="lab-key">Carga</span><span class="lab-val" id="mt-info-carga">0</span></div>
+                    <div class="lab-row"><span class="lab-key">Configuração</span><span class="lab-val conf" id="mt-info-conf"></span></div>
+                </div>
+
+                <h2 class="mt-subtitulo">Subpartículas</h2>
+                <p class="mt-sub-desc" id="mt-sub-desc">Toque num próton ou nêutron do núcleo para ver os quarks que o compõem.</p>
+                <div class="mt-quarks" id="mt-quarks" hidden>
+                    <span class="mt-quark-item"><i class="mt-dot mt-up" aria-hidden="true"></i>up (u) <b id="mt-q-up">0</b></span>
+                    <span class="mt-quark-item"><i class="mt-dot mt-down" aria-hidden="true"></i>down (d) <b id="mt-q-down">0</b></span>
+                </div>
+            </section>
+          </div>
         </aside>
 
         <!-- ============================================= -->
         <!-- CAPÍTULO 04: STATUS                           -->
         <!-- ============================================= -->
         <footer class="lab-status" id="status">
-            <span id="s-layout">Tabela</span><i></i>
+            <span id="s-layout">Plano</span><i></i>
             <span id="s-prop">Massa atômica</span><i></i>
             <span id="s-temp">298 K</span><i></i>
             <span id="s-vis">118 visíveis</span><i></i>
