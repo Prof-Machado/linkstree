@@ -446,6 +446,26 @@ canvas.lt-profile-img {
 .pf-cards > .pf-card:first-child { margin-left: auto; }
 .pf-cards > .pf-card:last-child  { margin-right: auto; }
 
+/* Layout por física (js/portfolio.js): cada card vira uma partícula livre,
+   posicionada por left/top; sem o módulo de física, a faixa acima continua
+   valendo (fallback). */
+.pf-cards.pf-physics {
+  overflow: visible;
+  -webkit-mask-image: none; mask-image: none;
+  position: relative;
+}
+.pf-cards.pf-physics > .pf-card {
+  position: absolute; top: 0; left: 0; margin: 0;
+  flex: none;
+  scroll-snap-align: none;
+}
+/* especificidade igual às regras de :first-child/:last-child acima, mas
+   depois delas no arquivo: o margin:auto da faixa não pode empurrar a
+   posição absoluta calculada pela física */
+.pf-cards.pf-physics > .pf-card:first-child,
+.pf-cards.pf-physics > .pf-card:last-child { margin: 0; }
+.pf-card.pf-dragging { cursor: grabbing; z-index: 2; transition: none; }
+
 /* Card: vidro do system.css + acabamento fx-* já ligado no HTML */
 .pf-card {
   flex: 0 0 206px;

@@ -37,8 +37,10 @@ function selectCard(i, scroll = true) {
   pfCardList.forEach((card, k) => card.classList.toggle('is-current', k === pfIndex));
   pfCurrentEl.textContent = pad2(pfIndex + 1);
 
-  /* A faixa rola na horizontal: traz o atual ao centro */
-  if (scroll) {
+  /* A faixa rola na horizontal: traz o atual ao centro. No layout por física
+     (CAPÍTULO 04) os 6 cards já estão todos visíveis e soltos — não é mais um
+     slider —, então rolar a página atrás do card current não faz sentido. */
+  if (scroll && !(pfStage && pfStage.classList.contains('pf-physics'))) {
     pfCardList[pfIndex].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 }
@@ -80,7 +82,185 @@ if (pfCardList.length) {
 
 
 /* ============================================================ */
-/* CAPÍTULO 04: MINIATURAS VIVAS                                 */
+/* CAPÍTULO 04: LAYOUT POR FÍSICA (reaproveita o Sistema de N     */
+/* corpos de projects/orbitas/js/physics.js)                     */
+/* ============================================================ */
+/*
+ * Os 6 cards viram partículas: repulsão mútua real (mesmo integrador
+ * Verlet do laboratório de ÓRBITAS, com G invertido) + uma mola leve
+ * de volta à posição de grade original. OEFCI fica ancorado (regra
+ * do LAB-PADRAO: é sempre o último). Arrastar um card é cinemático —
+ * empurra os vizinhos pela mesma repulsão, sem física de drag à parte.
+ * Sem o módulo (erro de rede/sintaxe) ou com movimento reduzido, os
+ * cards ficam na faixa CSS de sempre: a simulação nunca é obrigatória.
+ */
+
+const pfReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+const pfStage = document.getElementById('pf-cards');
+const PF_K = 14, PF_DAMP = 6;          // mola (1/s²) e amortecimento (1/s) da âncora de grade
+let pfSim = null, pfPhysicsStarted = false;
+
+/* Tópico: desfaz a simulação e devolve ao fallback estático (CSS) */
+function pfFallbackToCss() {
+  if (pfSim && pfSim.raf) cancelAnimationFrame(pfSim.raf);
+  pfSim = null;
+  if (!pfStage) return;
+  pfStage.classList.remove('pf-physics');
+  pfStage.style.height = '';
+  pfCardList.forEach(c => {
+    c.style.left = ''; c.style.top = ''; c.style.width = ''; c.style.height = '';
+    c.classList.remove('pf-dragging');
+  });
+}
+
+/* Tópico: mede a grade CSS atual (âncoras) e arma os 6 corpos */
+function pfMeasureAndRun(Sistema) {
+  if (pfSim && pfSim.raf) cancelAnimationFrame(pfSim.raf);
+  pfCardList.forEach(c => { c.style.left = ''; c.style.top = ''; c.style.width = ''; c.style.height = ''; });   // tira a rodada anterior antes de medir
+  pfStage.classList.remove('pf-physics');                 // devolve à grade p/ medir de novo
+  pfStage.style.height = '';
+  void pfStage.offsetHeight;
+  const stageBox = pfStage.getBoundingClientRect();
+  const cards = pfCardList.map(el => {
+    const r = el.getBoundingClientRect();
+    return { el, ax: r.left - stageBox.left, ay: r.top - stageBox.top, w: r.width, h: r.height, px: 0, py: 0 };
+  });
+  pfStage.style.height = stageBox.height + 'px';
+  // trava a largura/altura que a grade CSS (flex, breakpoints) tinha calculado:
+  // position:absolute troca `width:auto` por shrink-to-fit, que não é o mesmo card
+  cards.forEach(c => { c.el.style.width = c.w + 'px'; c.el.style.height = c.h + 'px'; });
+  pfStage.classList.add('pf-physics');
+
+  const sistema = new Sistema({ G: -3e7, eps: 15, dt: 1 / 60, adaptativo: false, fusao: false });
+  cards.forEach(c => {
+    const oefci = c.el.dataset.preview === 'oefci';
+    const jitter = oefci ? 0 : 36;                          // o OEFCI já nasce ancorado
+    sistema.adicionar({
+      m: oefci ? 3 : 1, R: Math.max(c.w, c.h) * 0.42,
+      x: [c.ax + (Math.random() * 2 - 1) * jitter, c.ay + (Math.random() * 2 - 1) * jitter, 0],
+      v: [0, 0, 0],
+    });
+  });
+  pfSim = { sistema, cards, raf: 0, last: 0, elapsed: 0, drag: -1, oefciI: cards.findIndex(c => c.el.dataset.preview === 'oefci') };
+  pfPlace();
+  pfSim.raf = requestAnimationFrame(pfLoop);
+}
+
+/* Tópico: um quadro — mola de ancoragem + passo real do integrador (repulsão) */
+function pfLoop(now) {
+  try {
+    const sim = pfSim;
+    if (!sim) return;
+    if (!pfVisible() || document.hidden) { sim.raf = requestAnimationFrame(pfLoop); return; }
+    const dt = Math.min(Math.max((now - (sim.last || now)) / 1000, 0), 1 / 30) || 1 / 60;
+    sim.last = now;
+    sim.elapsed += dt;
+    const { sistema, cards, drag, oefciI } = sim;
+    cards.forEach((c, i) => {
+      if (i === drag) return;                               // arrastado: posição vem do ponteiro
+      sistema.v[3 * i]     += (c.ax - sistema.x[3 * i])     * PF_K * dt - sistema.v[3 * i]     * PF_DAMP * dt;
+      sistema.v[3 * i + 1] += (c.ay - sistema.x[3 * i + 1]) * PF_K * dt - sistema.v[3 * i + 1] * PF_DAMP * dt;
+    });
+    sistema.dt = dt;
+    sistema.passo();                                        // integrador real (Verlet): repulsão entre os 6
+    if (drag >= 0) {                                         // arrastado: cinemático, não segue a mola
+      sistema.x[3 * drag] = cards[drag].px; sistema.x[3 * drag + 1] = cards[drag].py;
+      sistema.v[3 * drag] = sistema.v[3 * drag + 1] = 0;
+    }
+    if (oefciI >= 0 && drag !== oefciI) {                    // ancorado: nunca sai do lugar sozinho
+      sistema.x[3 * oefciI] = cards[oefciI].ax; sistema.x[3 * oefciI + 1] = cards[oefciI].ay;
+      sistema.v[3 * oefciI] = sistema.v[3 * oefciI + 1] = 0;
+    }
+    pfPlace();
+
+    let moving = drag >= 0;
+    // limiar 8 px/s: um sistema não-linear amortecido raramente chega a v = 0 exato;
+    // abaixo disso o resíduo já é imperceptível (< 0,15 px por quadro a 60 fps)
+    for (let i = 0; i < cards.length && !moving; i++) moving = Math.hypot(sistema.v[3 * i], sistema.v[3 * i + 1]) > 8;
+    if (sim.elapsed > 6) moving = drag >= 0;                 // trava de segurança: nunca roda para sempre
+    sim.raf = moving ? requestAnimationFrame(pfLoop) : 0;
+  } catch {
+    pfFallbackToCss();                                       // nunca quebra a página por causa da simulação
+  }
+}
+
+/* left/top, não transform: transition.js (PF_SOLO) anima `transform` em cada
+   .pf-card na entrada/saída do modo; as duas propriedades brigariam pelo
+   mesmo `transform` e a física perderia a disputa */
+function pfPlace() {
+  const { sistema, cards } = pfSim;
+  cards.forEach((c, i) => {
+    const x = sistema.x[3 * i], y = sistema.x[3 * i + 1];
+    console.assert(Number.isFinite(x) && Number.isFinite(y), 'pfSim: posição não finita');
+    c.el.style.left = `${x}px`;
+    c.el.style.top  = `${y}px`;
+  });
+}
+
+/* Tópico: arrastar (mouse ou toque) — vira cinemático só depois de um limiar,
+   senão o Enter/clique do link vira um "arrasto" de zero pixel */
+function pfOnPointerDown(e, i) {
+  if (!pfSim) return;
+  const card = pfCardList[i];
+  const startX = e.clientX, startY = e.clientY;
+  let dragging = false;
+  const onMove = (ev) => {
+    if (!pfSim) return;
+    const dx = ev.clientX - startX, dy = ev.clientY - startY;
+    if (!dragging && Math.hypot(dx, dy) < 6) return;
+    const stageBox = pfStage.getBoundingClientRect();
+    if (!dragging) { dragging = true; pfSim.drag = i; pfSim.elapsed = 0; card.classList.add('pf-dragging'); }
+    pfSim.cards[i].px = ev.clientX - stageBox.left;
+    pfSim.cards[i].py = ev.clientY - stageBox.top;
+    if (!pfSim.raf) pfSim.raf = requestAnimationFrame(pfLoop);
+  };
+  const onUp = (ev) => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    if (dragging) {
+      card.classList.remove('pf-dragging');
+      if (pfSim) { pfSim.drag = -1; pfSim.elapsed = 0; }
+      if (pfSim && !pfSim.raf) pfSim.raf = requestAnimationFrame(pfLoop);
+      const cancelClick = (ev2) => ev2.preventDefault();     // foi um arrasto, não um clique no link
+      card.addEventListener('click', cancelClick, { once: true });
+    }
+  };
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+}
+
+if (pfStage) pfCardList.forEach((card, i) => card.addEventListener('pointerdown', (e) => pfOnPointerDown(e, i)));
+
+/* Tópico: entra em cena só quando o Portfolio aparece de verdade (senão os
+   cards ainda estão com display:none e a medida da grade sairia zerada) */
+async function pfStartPhysics() {
+  if (!pfStage || pfCardList.length < 2 || pfReduce.matches) return;
+  try {
+    const { Sistema } = await import('projects/orbitas/js/physics.js');
+    pfMeasureAndRun(Sistema);
+    window.addEventListener('resize', pfDebounce(() => pfSim && pfMeasureAndRun(Sistema), 200));
+  } catch {
+    pfFallbackToCss();                                       // import falhou: segue na grade CSS
+  }
+}
+
+function pfDebounce(fn, ms) {
+  let h;
+  return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); };
+}
+
+function pfMaybeStartPhysics() {
+  if (pfVisible() && !pfPhysicsStarted) { pfPhysicsStarted = true; pfStartPhysics(); }
+}
+if (pfStage && pfMode) {
+  new MutationObserver(pfMaybeStartPhysics).observe(pfMode, { attributes: true, attributeFilter: ['class'] });
+  pfMaybeStartPhysics();                                     // cobre o link direto index.html#projects
+}
+pfReduce.addEventListener('change', () => { if (pfReduce.matches) pfFallbackToCss(); });
+
+
+/* ============================================================ */
+/* CAPÍTULO 05: MINIATURAS VIVAS                                 */
 /* ============================================================ */
 /*
  * Cada função desenha um quadro no tempo t (segundos) numa área
@@ -291,7 +471,7 @@ const PREVIEWS = {
 
 
 /* ============================================================ */
-/* CAPÍTULO 05: LAÇO DE DESENHO                                  */
+/* CAPÍTULO 06: LAÇO DE DESENHO                                  */
 /* ============================================================ */
 /*
  * Um único requestAnimationFrame para todas as miniaturas.
@@ -304,7 +484,6 @@ const pfArts = pfCardList.map(card => ({
   draw:   PREVIEWS[card.dataset.preview],
 })).filter(a => a.canvas && a.draw);
 
-const pfReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 let pfRaf = 0;
 
 function drawArts(t) {
