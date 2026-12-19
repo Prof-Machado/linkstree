@@ -20,7 +20,7 @@
 const STATE = {
     simOffset: 0,           // ms offset da simulação
     simSpeed: 1,            // multiplicador de velocidade
-    earthSpeedMult: 1,      // mult rotação Terra
+    earthSpeedMult: 1,      // mult rotação Terra (efeito visual, não afeta a física orbital)
     paused: false,
     issModel: 'simple',     // 'simple' | 'detailed'
     userLat: -1.455,
@@ -28,16 +28,14 @@ const STATE = {
     userLocName: 'Belém, Brasil',
     altHistory: [],
     issData: {
-        angleStart: 0,
-        syncTime: Date.now(),
-        lastSyncTime: null,
-        syncInterval: 3600000,
-        realLat: 0,
-        realLon: 0,
+        tle: null,                       // elementos orbitais (parseTLE), fonte da verdade
+        tleSource: null,                 // 'celestrak' | 'fallback-url' | 'embedded'
+        tleFetchedAt: null,
+        syncInterval: TLE_SOURCES.syncIntervalMs,
     },
     earthData: {
-        rotationStart: 0,
-        syncTime: Date.now(),
+        extraSpinDeg: 0,   // giro cosmético acumulado (slider earthSpeedMult)
+        _lastRealMs: null,
     },
     visibility: {
         orbit: true, stars: true, atmosphere: true,
@@ -66,6 +64,17 @@ function formatTime(date) {
 function formatDate(date) {
     return date.toLocaleDateString('pt-BR', { timeZone:'UTC' });
 }
+
+// Tempo sideral médio de Greenwich (graus), usado para converter a posição
+// inercial (ECI) do satélite em longitude geográfica real (ECEF).
+function gmstDeg(ms) {
+    const JD = ms / 86400000 + 2440587.5;
+    const T = (JD - 2451545.0) / 36525;
+    let g = 280.46061837 + 360.98564736629 * (JD - 2451545.0) + 0.000387933 * T * T - (T * T * T) / 38710000;
+    g = ((g % 360) + 360) % 360;
+    return g;
+}
+console.assert(Math.abs(gmstDeg(Date.UTC(2000,0,1,12,0,0)) - 280.4606) < 0.01, 'gmstDeg: referência J2000 incorreta');
 
 // =====================================================
 //  PAINEL DE CONTROLES GLOBAIS (fora da classe)
@@ -188,7 +197,7 @@ function calculatePasses() {
     }
     container.innerHTML = passes.map(p => `
         <div class="pass-item">
-            <div class="pass-time">🛰️ ${p.timeStr}</div>
+            <div class="pass-time">${p.timeStr}</div>
             <div class="pass-detail">Elevação máx: ${p.maxElev.toFixed(1)}° · Duração: ~${p.duration}min</div>
             <div class="pass-detail">Az. entrada: ${p.azIn}° → Az. saída: ${p.azOut}°</div>
             <div class="pass-quality ${p.quality}">${p.qualityLabel}</div>
@@ -215,6 +224,13 @@ class OrbitalSimulation {
         this.renderer.toneMappingExposure = 1.0;
 
         this.orbitalCalc = new OrbitalCalculator();
+
+        // TLE embutido disponível na hora (último recurso); a busca ao vivo
+        // em fetchLiveTLE() substitui por um mais novo quando a rede permite.
+        const embedded = KNOWN_SATELLITES.ISS;
+        STATE.issData.tle = this.orbitalCalc.parseTLE(embedded.name, embedded.tle1, embedded.tle2);
+        STATE.issData.tleSource = 'embedded';
+
         this.cameraMode = 'follow';
         this.cameraDistance = 900;             // entra com zoom na ISS, não na Terra inteira
         this.cameraRotation = { x: 0.4, y: 0 };
@@ -231,12 +247,12 @@ class OrbitalSimulation {
         };
 
         this.fpsCounter = { value: 60, time: Date.now(), frames: 0 };
-        this.status = { apiConnected: false };
         this.altHistory = [];
         this.altChartCtx = document.getElementById('altChart').getContext('2d');
 
         this._initScene();
         this._setupControls();
+        this._updateTLEStatus();
         this._loadInitialData();
         this._animate();
         this._setupSync();
@@ -437,7 +453,7 @@ class OrbitalSimulation {
                 this.objects.earth.visible = false;
             }
 
-            console.log("🌍 Terra 3D GLB carregada com sucesso!");
+            console.log("Terra 3D GLB carregada com sucesso.");
         },
         (progress) => {
             console.log(`Carregando Terra: ${(progress.loaded / progress.total * 100).toFixed(1)}%`);
@@ -893,21 +909,20 @@ class OrbitalSimulation {
     //  ÓRBITA
     // =====================================================
     _createOrbitLine() {
-        const points = [];
-        const inc = 51.6 * Math.PI / 180;
-        const r = 6791;
-        for (let i = 0; i <= 720; i++) {
-            const theta = (i / 720) * Math.PI * 2;
-            points.push(new THREE.Vector3(
-                r * Math.cos(theta),
-                r * Math.sin(theta) * Math.sin(inc),
-                r * Math.sin(theta) * Math.cos(inc)
-            ));
-        }
-        const geo = new THREE.BufferGeometry().setFromPoints(points);
         const mat = new THREE.LineBasicMaterial({ color: 0x5aa8f5, transparent: true, opacity: 0.6 });
-        this.objects.orbitLine = new THREE.Line(geo, mat);
+        this.objects.orbitLine = new THREE.Line(new THREE.BufferGeometry(), mat);
         this.scene.add(this.objects.orbitLine);
+        this._updateOrbitLine(simNow());
+    }
+
+    // Reconstrói a elipse orbital real (excêntrica, com o plano já precessado
+    // por J2 no instante t), para que a linha acompanhe a deriva do RAAN.
+    _updateOrbitLine(nowMs) {
+        if (!STATE.issData.tle || !this.objects.orbitLine) return;
+        const pts = this.orbitalCalc.getOrbitShapePoints(STATE.issData.tle, nowMs, 180)
+            .map(p => new THREE.Vector3(p.x, p.y, p.z));
+        this.objects.orbitLine.geometry.dispose();
+        this.objects.orbitLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
     }
 
     // =====================================================
@@ -1068,73 +1083,113 @@ class OrbitalSimulation {
     }
 
     // =====================================================
-    //  SINCRONIZAÇÃO API
+    //  TLE AO VIVO
     // =====================================================
-    _loadInitialData() { this.syncWithAPI(); }
+    _loadInitialData() { this.fetchLiveTLE(); }
 
-    async syncWithAPI() {
+    // Busca um TLE atual (Celestrak); a resposta é tratada só como texto TLE,
+    // nunca executada. Em falha de rede/CORS (esperado ao abrir local), cai
+    // graciosamente para a URL alternativa e depois para o TLE embutido.
+    async _fetchTleFrom(url, extract) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), TLE_SOURCES.requestTimeoutMs);
         try {
-            const res = await fetch('https://api.wheretheiss.at/v1/satellites/25544');
-            if (!res.ok) throw new Error(res.status);
-            const d = await res.json();
-            if (d.latitude !== undefined) {
-                STATE.issData.realLat = d.latitude;
-                STATE.issData.realLon = d.longitude;
-                STATE.issData.angleStart = this.orbitalCalc.geographicToOrbitalAngle(d.latitude, d.longitude);
-                STATE.issData.syncTime = Date.now();
-                STATE.issData.lastSyncTime = new Date();
-                STATE.earthData.rotationStart = (-d.longitude) % 360;
-                STATE.earthData.syncTime = Date.now();
-                this.status.apiConnected = true;
-                this._updateUISync();
-            }
-        } catch(e) {
-            this.status.apiConnected = false;
-            if (!STATE.issData.lastSyncTime) {
-                STATE.issData.angleStart = 0;
-                STATE.earthData.rotationStart = 0;
-                STATE.issData.syncTime = Date.now();
+            const res = await fetch(url, { signal: ctrl.signal });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const text = await res.text();
+            return extract(text);
+        } catch (e) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async fetchLiveTLE() {
+        let lines = await this._fetchTleFrom(TLE_SOURCES.celestrakCatnr, text => {
+            const l = text.trim().split('\n').map(s => s.trim()).filter(Boolean);
+            if (l.length >= 3) return [l[0], l[1], l[2]];
+            if (l.length === 2) return ['ISS (ZARYA)', l[0], l[1]];
+            return null;
+        });
+        let source = 'celestrak';
+
+        if (!lines) {
+            lines = await this._fetchTleFrom(TLE_SOURCES.celestrakStations, text => {
+                const all = text.split('\n').map(s => s.trim());
+                const idx = all.findIndex(l => l.toUpperCase().includes('ISS (ZARYA)'));
+                if (idx < 0 || !all[idx + 1] || !all[idx + 2]) return null;
+                return [all[idx], all[idx + 1], all[idx + 2]];
+            });
+            source = 'fallback-url';
+        }
+
+        if (lines && this.orbitalCalc.validateTLE(lines[1], lines[2])) {
+            const tle = this.orbitalCalc.parseTLE(lines[0], lines[1], lines[2]);
+            if (tle.valid) {
+                STATE.issData.tle = tle;
+                STATE.issData.tleSource = source;
+                STATE.issData.tleFetchedAt = new Date();
+                this._updateOrbitLine(simNow());
             }
         }
-        this._updateAPIStatus();
+        this._updateTLEStatus();
     }
 
     _setupSync() {
-        setInterval(() => this.syncWithAPI(), STATE.issData.syncInterval);
+        setInterval(() => this.fetchLiveTLE(), STATE.issData.syncInterval);
+    }
+
+    _updateTLEStatus() {
+        const el = document.getElementById('apiStatus');
+        const tle = STATE.issData.tle;
+        if (!el || !tle) return;
+        const epochStr = new Date(tle.epochMs).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+        if (STATE.issData.tleSource === 'embedded') {
+            el.textContent = `TLE de ${epochStr}, offline`;
+            el.className = 'val-yellow';
+        } else {
+            el.textContent = 'TLE ao vivo';
+            el.className = 'val-green';
+        }
+        const syncStatus = document.getElementById('syncStatus');
+        if (syncStatus) syncStatus.textContent = el.textContent;
+
+        const lastSync = document.getElementById('lastSync');
+        if (lastSync) lastSync.textContent = (STATE.issData.tleFetchedAt || new Date(tle.epochMs)).toLocaleTimeString('en-US', { hour12: false });
+
+        const nextSync = document.getElementById('nextSync');
+        if (nextSync) {
+            const base = STATE.issData.tleFetchedAt ? STATE.issData.tleFetchedAt.getTime() : Date.now();
+            const min = Math.max(0, Math.round((base + STATE.issData.syncInterval - Date.now()) / 60000));
+            nextSync.textContent = `em ${min}m`;
+        }
     }
 
     // =====================================================
-    //  POSIÇÃO ORBITAL
+    //  POSIÇÃO ORBITAL (mecânica de dois corpos a partir do TLE)
     // =====================================================
     _updateOrbitalPosition() {
         if (STATE.paused) return this._lastOrbital;
+        if (!STATE.issData.tle) return this._lastOrbital;
 
-        const now = Date.now() + STATE.simOffset;
-        const baseElapsedMS = now - STATE.issData.syncTime;
-        const baseElapsedMin = baseElapsedMS / 60000 * STATE.simSpeed;
-
-        const issAngle = this.orbitalCalc.getAnomalyAtTime(
-            STATE.issData.angleStart, baseElapsedMin, 92.68
-        );
-
-        const earthElapsed = (now - STATE.earthData.syncTime) / 60000 * STATE.earthSpeedMult;
-        const earthRotation = this.orbitalCalc.getEarthRotationAtTime(
-            STATE.earthData.rotationStart, earthElapsed
-        );
-
-        const position = this.orbitalCalc.getCartesianPosition(
-            issAngle * Math.PI / 180,
-            51.6 * Math.PI / 180
-        );
-
+        const now = simNow();
+        const position = this.orbitalCalc.getCartesianPosition(STATE.issData.tle, now);
         this.objects.iss.position.set(position.x, position.y, position.z);
 
         // Orientar ISS para a Terra
         this.objects.iss.lookAt(0, 0, 0);
 
-        // Rotação da Terra
+        // Rotação real da Terra (GMST) + giro cosmético opcional do slider
+        const realMs = Date.now();
+        if (STATE.earthData._lastRealMs != null) {
+            const dtMs = realMs - STATE.earthData._lastRealMs;
+            STATE.earthData.extraSpinDeg += (STATE.earthSpeedMult - 1) * (360 / (23.934 * 3600 * 1000)) * dtMs;
+        }
+        STATE.earthData._lastRealMs = realMs;
+        const gmst = gmstDeg(now);
         if (this.objects.earth) {
-            this.objects.earth.rotation.y = earthRotation * Math.PI / 180;
+            this.objects.earth.rotation.y = (gmst + STATE.earthData.extraSpinDeg) * Math.PI / 180;
         }
 
         // Terminator: posicionar lado noturno oposto ao sol
@@ -1152,23 +1207,27 @@ class OrbitalSimulation {
             this.objects.clouds.rotation.y += 0.000003 * STATE.earthSpeedMult;
         }
 
-        const geo = this.orbitalCalc.cartesianToGeographic(position.x, position.y, position.z);
-        this._lastOrbital = { issAngle, earthRotation, position, geo };
+        // Converter ECI -> longitude geográfica real (ECEF), subtraindo o GMST
+        const geoEci = this.orbitalCalc.cartesianToGeographic(position.x, position.y, position.z);
+        const lonEcef = ((geoEci.longitude - gmst) % 360 + 540) % 360 - 180;
+        const geo = { latitude: geoEci.latitude, longitude: lonEcef, altitude: geoEci.altitude, distance: geoEci.distance };
+
+        this._updateOrbitLine(now);
+
+        this._lastOrbital = { position, geo };
         return this._lastOrbital;
     }
 
     _updateTrajectory() {
         if (this.objects.trajectoryLine) { this.scene.remove(this.objects.trajectoryLine); this.objects.trajectoryLine = null; }
-        if (!STATE.visibility.trajectory) return;
+        if (!STATE.visibility.trajectory || !STATE.issData.tle) return;
 
+        const tle = STATE.issData.tle;
+        const now = simNow();
+        const periodMin = (2 * Math.PI / tle.n) / 60;
         const points = [];
-        for (let min = 0; min <= 90; min++) {
-            const angle = this.orbitalCalc.getAnomalyAtTime(
-                STATE.issData.angleStart,
-                (Date.now() + STATE.simOffset - STATE.issData.syncTime) / 60000 * STATE.simSpeed + min,
-                92.68
-            );
-            const p = this.orbitalCalc.getCartesianPosition(angle * Math.PI/180, 51.6 * Math.PI/180);
+        for (let min = 0; min <= periodMin; min++) {
+            const p = this.orbitalCalc.getCartesianPosition(tle, now + min * 60000);
             points.push(new THREE.Vector3(p.x, p.y, p.z));
         }
         const geo = new THREE.BufferGeometry().setFromPoints(points);
@@ -1223,6 +1282,20 @@ class OrbitalSimulation {
         document.getElementById('observerVisible').textContent = elev > 10 ? 'Sim' : 'Não';
         document.getElementById('hudNextPass').textContent = elev > 10 ? 'AGORA!' : this._nextPassLabel();
 
+        // Invariante: período pela 3ª lei de Kepler vs período implícito pelo TLE
+        const tle = STATE.issData.tle;
+        if (tle) {
+            const pc = this.orbitalCalc.getPeriodCheck(tle);
+            const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            setTxt('hudPeriod', br(pc.tKeplerMin, 2) + ' min');
+            setTxt('hudPeriodCheck', 'Δ ' + pc.deviationPct.toExponential(2) + '%');
+            setTxt('hudIncl', br(tle.inclinationDeg, 2) + '°');
+            setTxt('issPeriod', br(pc.tKeplerMin, 2) + ' min');
+            setTxt('issInc', br(tle.inclinationDeg, 2) + '°');
+            setTxt('issOrbits', br(tle.meanMotionRevDay, 2));
+            setTxt('issRadius', Math.round(tle.a).toLocaleString('pt-BR') + ' km');
+        }
+
         // FPS
         this._updateFPS();
 
@@ -1271,22 +1344,6 @@ class OrbitalSimulation {
             this.fpsCounter.time = now;
             document.getElementById('fpsCounter').textContent = this.fpsCounter.value;
         }
-    }
-
-    _updateUISync() {
-        if (STATE.issData.lastSyncTime) {
-            document.getElementById('lastSync').textContent = STATE.issData.lastSyncTime.toLocaleTimeString('en-US', { hour12: false });
-            const next = new Date(STATE.issData.syncTime + STATE.issData.syncInterval);
-            const min = Math.round((next - new Date()) / 60000);
-            document.getElementById('nextSync').textContent = `em ${Math.max(0,min)}m`;
-        }
-    }
-
-    _updateAPIStatus() {
-        const el = document.getElementById('apiStatus');
-        el.textContent = this.status.apiConnected ? 'Conectada' : 'Offline';
-        el.className = this.status.apiConnected ? 'val-green' : 'val-error';
-        document.getElementById('syncStatus').textContent = this.status.apiConnected ? 'Sincronizado' : 'Modo offline';
     }
 
     // =====================================================
@@ -1355,23 +1412,23 @@ class OrbitalSimulation {
     //  CÁLCULO DE PASSAGENS
     // =====================================================
     computeNextPasses(userLat, userLon, hoursAhead = 24) {
+        if (!STATE.issData.tle) return [];
+        const tle = STATE.issData.tle;
         const passes = [];
         const stepMin = 1;
         const totalMin = hoursAhead * 60;
+        const baseNow = simNow();
         let inPass = false;
         let passStart = null, maxElev = 0, azIn = 0, azOut = 0;
 
         for (let minOffset = 0; minOffset <= totalMin; minOffset += stepMin) {
-            const baseElapsed = (Date.now() + STATE.simOffset - STATE.issData.syncTime) / 60000;
-            const angle = this.orbitalCalc.getAnomalyAtTime(STATE.issData.angleStart, baseElapsed + minOffset, 92.68);
+            const t = baseNow + minOffset * 60000;
+            const pos = this.orbitalCalc.getCartesianPosition(tle, t);
+            const geoEci = this.orbitalCalc.cartesianToGeographic(pos.x, pos.y, pos.z);
+            const lonEcef = ((geoEci.longitude - gmstDeg(t)) % 360 + 540) % 360 - 180;
 
-            const earthRot = this.orbitalCalc.getEarthRotationAtTime(STATE.earthData.rotationStart, minOffset);
-            const pos = this.orbitalCalc.getCartesianPosition(angle * Math.PI/180, 51.6 * Math.PI/180);
-            const geo = this.orbitalCalc.cartesianToGeographic(pos.x, pos.y, pos.z);
-
-            const adjLon = ((geo.longitude - earthRot) % 360 + 540) % 360 - 180;
-            const elev = this.orbitalCalc.getElevationAngle(geo.latitude, adjLon, geo.altitude, userLat, userLon);
-            const az = this._getAzimuth(geo.latitude, adjLon, userLat, userLon);
+            const elev = this.orbitalCalc.getElevationAngle(geoEci.latitude, lonEcef, geoEci.altitude, userLat, userLon);
+            const az = this._getAzimuth(geoEci.latitude, lonEcef, userLat, userLon);
 
             if (elev > 10) {
                 if (!inPass) {
@@ -1384,7 +1441,7 @@ class OrbitalSimulation {
                 azOut = Math.round(az);
             } else if (inPass) {
                 inPass = false;
-                const passTime = new Date(Date.now() + STATE.simOffset + passStart * 60000);
+                const passTime = new Date(baseNow + passStart * 60000);
                 const dur = minOffset - passStart;
                 const q = maxElev > 60 ? 'excellent' : maxElev > 30 ? 'good' : 'poor';
                 passes.push({
@@ -1392,7 +1449,7 @@ class OrbitalSimulation {
                     timeStr: passTime.toLocaleString('pt-BR'),
                     maxElev, duration: dur, azIn, azOut,
                     quality: q,
-                    qualityLabel: q === 'excellent' ? '⭐ Excelente - Visibilidade máxima' : q === 'good' ? '✓ Boa passagem' : '△ Baixa no horizonte',
+                    qualityLabel: q === 'excellent' ? 'Excelente - visibilidade máxima' : q === 'good' ? 'Boa passagem' : 'Baixa no horizonte',
                 });
                 if (passes.length >= 6) break;
             }
@@ -1403,8 +1460,8 @@ class OrbitalSimulation {
     // Contagem regressiva até a próxima passagem real sobre o observador.
     // A previsão é refeita a cada minuto ou quando o observador/tempo mudam.
     _nextPassLabel() {
-        const now = Date.now() + STATE.simOffset;
-        const key = `${STATE.userLat},${STATE.userLon},${STATE.issData.syncTime}`;
+        const now = simNow();
+        const key = `${STATE.userLat},${STATE.userLon},${STATE.issData.tle && STATE.issData.tle.epochMs}`;
         const c = this._passCache;
         if (!c || c.key !== key || now - c.at > 60000 || now < c.at || (c.startMs && c.startMs < now)) {
             const next = this.computeNextPasses(STATE.userLat, STATE.userLon, 24)[0];
@@ -1469,14 +1526,14 @@ class OrbitalSimulation {
 
     _getCountry(lat, lon) {
         const countries = [
-            { n: 'Brasil 🇧🇷', lat:[-34,5], lon:[-75,-35] },
-            { n: 'EUA 🇺🇸', lat:[24,50], lon:[-125,-65] },
-            { n: 'Rússia 🇷🇺', lat:[50,72], lon:[30,180] },
-            { n: 'China 🇨🇳', lat:[18,53], lon:[73,135] },
-            { n: 'Austrália 🇦🇺', lat:[-44,-10], lon:[113,154] },
-            { n: 'Canadá 🇨🇦', lat:[48,72], lon:[-141,-53] },
-            { n: 'Índia 🇮🇳', lat:[8,37], lon:[68,97] },
-            { n: 'Argentina 🇦🇷', lat:[-55,-22], lon:[-74,-53] },
+            { n: 'Brasil', lat:[-34,5], lon:[-75,-35] },
+            { n: 'EUA', lat:[24,50], lon:[-125,-65] },
+            { n: 'Rússia', lat:[50,72], lon:[30,180] },
+            { n: 'China', lat:[18,53], lon:[73,135] },
+            { n: 'Austrália', lat:[-44,-10], lon:[113,154] },
+            { n: 'Canadá', lat:[48,72], lon:[-141,-53] },
+            { n: 'Índia', lat:[8,37], lon:[68,97] },
+            { n: 'Argentina', lat:[-55,-22], lon:[-74,-53] },
         ];
         for (const c of countries) {
             if (lat >= c.lat[0] && lat <= c.lat[1] && lon >= c.lon[0] && lon <= c.lon[1]) return c.n;
@@ -1527,9 +1584,9 @@ class OrbitalSimulation {
 //  INICIALIZAÇÃO
 // =====================================================
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('🚀 ISS ORBITAL COMMAND v4.0 — Iniciando...');
+    console.log('ISS ORBITAL COMMAND v4.0 — Iniciando...');
     const sim = new OrbitalSimulation();
-    console.log('✅ Sistema pronto.');
+    console.log('Sistema pronto.');
 });
 
 

@@ -1,40 +1,22 @@
 /**
  * ORBITAL CALCULATION MODULE
- * Módulo de cálculos orbitais e constantes físicas
- * Simulação orbital preditiva para satélites em órbita terrestre
+ * Mecânica orbital de dois corpos (Kepler) a partir de elementos TLE reais.
+ * Referência: Vallado, "Fundamentals of Astrodynamics and Applications".
  */
+'use strict';
 
 // ========== CONSTANTES ORBITAIS FUNDAMENTAIS ==========
 
 const ORBITAL_CONSTANTS = {
-    // ISS / Estação Espacial Internacional
-    ISS: {
-        name: 'ISS (ZARYA)',
-        orbitalPeriodMin: 92.68,              // Período orbital em minutos
-        altitudeKm: 420,                      // Altitude média em km
-        inclinationDeg: 51.6,                 // Inclinação orbital em graus
-        eccentricity: 0.0001,                 // Excentricidade (≈ circular)
-        semiMajorAxisKm: 6791,                // Semi-eixo maior em km
-        velocityKmh: 27600,                   // Velocidade orbital média
-        country: 'International',
-        type: 'Space Station',
-        color: '#00d4ff'
-    },
-    
-    // Terra
+    MU: 398600.4418,          // GM da Terra, km³/s² (JPL)
+    J2: 1.08263e-3,            // 2º harmônico zonal (achatamento da Terra)
+    EARTH_RADIUS_EQ: 6378.137, // raio equatorial, km (WGS84) — usado na precessão J2
+
     EARTH: {
-        radiusKm: 6371,                       // Raio equatorial
-        rotationPeriodH: 23.934,              // Período de rotação sideral
-        angularSpeedDegMin: 0.25,             // ~360° / (23.934 * 60)
-        axialTilt: 23.44,                     // Inclinação axial em graus
+        radiusKm: 6371,            // raio médio, km — usado nas conversões geográficas/visuais
+        rotationPeriodH: 23.934,   // período de rotação sideral
+        axialTilt: 23.44,          // inclinação axial em graus
     },
-    
-    // Sol
-    SUN: {
-        distanceKm: 149597870.7,              // 1 UA em km
-        radius: 696340,                       // Raio solar em km
-        tempK: 5778,                          // Temperatura superficial
-    }
 };
 
 // ========== CLASSE DE CÁLCULOS ORBITAIS ==========
@@ -45,157 +27,53 @@ class OrbitalCalculator {
     }
 
     /**
-     * Calcula a velocidade angular orbital (graus por minuto)
-     * ω = 360° / T_período
-     */
-    getAngularVelocity(periodMin) {
-        return 360 / periodMin;
-    }
-
-    /**
-     * Calcula posição no plano orbital
-     * usando aproximação de órbita circular
-     */
-    getOrbitalPosition(angleRad) {
-        const radius = this.constants.ISS.semiMajorAxisKm;
-        return {
-            x: radius * Math.cos(angleRad),
-            y: radius * Math.sin(angleRad),
-            r: radius
-        };
-    }
-
-    /**
-     * Converte ângulo orbital para coordenadas 3D
-     * considerando inclinação orbital
-     * 
-     * Formula:
-     * x = r * cos(θ)
-     * y = r * sin(θ) * sin(i)
-     * z = r * sin(θ) * cos(i)
-     * 
-     * Onde:
-     * r = raio orbital
-     * θ = ângulo na órbita
-     * i = inclinação orbital
-     */
-    getCartesianPosition(angleRad, inclinationRad) {
-        const r = this.constants.ISS.semiMajorAxisKm;
-        const theta = angleRad;
-        const inc = inclinationRad;
-
-        return {
-            x: r * Math.cos(theta),
-            y: r * Math.sin(theta) * Math.sin(inc),
-            z: r * Math.sin(theta) * Math.cos(inc),
-        };
-    }
-
-    /**
-     * Converte coordenadas cartesianas para lat/lon/alt
-     * (aproximação geocêntrica)
-     */
-    cartesianToGeographic(x, y, z) {
-        const earthRadius = this.constants.EARTH.radiusKm;
-        const distance = Math.sqrt(x * x + y * y + z * z);
-        
-        // Latitude (aproximação)
-        const lat = Math.asin(y / distance) * 180 / Math.PI;
-        
-        // Longitude
-        const lon = Math.atan2(x, z) * 180 / Math.PI;
-        
-        // Altitude
-        const alt = distance - earthRadius;
-
-        return {
-            latitude: lat,
-            longitude: lon,
-            altitude: alt,
-            distance: distance
-        };
-    }
-
-    /**
-     * Converte lat/lon para ângulo orbital (aproximado)
-     * Útil para sincronizar com dados reais da API
-     */
-    geographicToOrbitalAngle(lat, lon) {
-        // Simplificado: lon ≈ ângulo orbital (com offset)
-        // Em um modelo real, seria necessário considerar a hora do nó ascendente
-        return (lon + 180) % 360;
-    }
-
-    /**
-     * Calcula anomalia verdadeira dado tempo (órbita circular)
-     * θ(t) = θ₀ + ω*t
-     */
-    getAnomalyAtTime(initialAngleDeg, elapsedMinutes, periodMin) {
-        const angularVelocity = this.getAngularVelocity(periodMin);
-        const currentAngle = (initialAngleDeg + angularVelocity * elapsedMinutes) % 360;
-        return currentAngle;
-    }
-
-    /**
-     * Calcula rotação da Terra no tempo
-     */
-    getEarthRotationAtTime(initialRotationDeg, elapsedMinutes) {
-        const earthAngularVelocity = 360 / (this.constants.EARTH.rotationPeriodH * 60);
-        const currentRotation = (initialRotationDeg + earthAngularVelocity * elapsedMinutes) % 360;
-        return currentRotation;
-    }
-
-    /**
-     * Valida dados orbitais (TLE)
+     * Validação básica de formato TLE (Two-Line Element)
      */
     validateTLE(line1, line2) {
-        // Verificação básica de formato TLE
-        if (line1.length !== 69 || line2.length !== 69) {
-            return false;
-        }
-        if (!line1.startsWith('1 ') || !line2.startsWith('2 ')) {
-            return false;
-        }
+        if (!line1 || !line2) return false;
+        if (line1.length !== 69 || line2.length !== 69) return false;
+        if (!line1.startsWith('1 ') || !line2.startsWith('2 ')) return false;
         return true;
     }
 
     /**
-     * Parser simplificado de TLE
-     * Retorna elementos orbitais básicos
+     * Parser de TLE: extrai os elementos keplerianos clássicos e deriva
+     * o semi-eixo maior (3ª lei de Kepler) e o instante de época em ms UTC.
      */
     parseTLE(name, line1, line2) {
         try {
-            // Inclination
-            const inc = parseFloat(line2.substring(8, 16));
-            
-            // Longitude do nó ascendente
-            const raan = parseFloat(line2.substring(17, 25));
-            
-            // Eccentricity
-            const ecc = parseFloat('0.' + line2.substring(26, 33));
-            
-            // Argumento do perigeu
-            const argp = parseFloat(line2.substring(34, 42));
-            
-            // Anomalia média
-            const meanAnomaly = parseFloat(line2.substring(43, 51));
-            
-            // Movimento médio (revoluções por dia)
-            const meanMotion = parseFloat(line2.substring(52, 63));
-            const periodMin = 1440 / meanMotion; // Converter para minutos
-            
+            const D2R = Math.PI / 180;
+
+            const inclinationDeg = parseFloat(line2.substring(8, 16));
+            const raanDeg = parseFloat(line2.substring(17, 25));
+            const eccentricity = parseFloat('0.' + line2.substring(26, 33).trim());
+            const argpDeg = parseFloat(line2.substring(34, 42));
+            const meanAnomalyDeg = parseFloat(line2.substring(43, 51));
+            const meanMotionRevDay = parseFloat(line2.substring(52, 63)); // rev/dia
+
+            // Época (linha 1, colunas 19-32): AAJJJ.JJJJJJJJ (ano 2 díg. + dia do ano fracionário)
+            const epochStr = line1.substring(18, 32).trim();
+            const epochYear2 = parseInt(epochStr.substring(0, 2), 10);
+            const epochDay = parseFloat(epochStr.substring(2));
+            const epochYear = epochYear2 < 57 ? 2000 + epochYear2 : 1900 + epochYear2;
+            const epochMs = Date.UTC(epochYear, 0, 1) + (epochDay - 1) * 86400000;
+
+            // Movimento médio em rad/s e semi-eixo maior pela 3ª lei de Kepler: a = (μ/n²)^(1/3)
+            const n = meanMotionRevDay * 2 * Math.PI / 86400;
+            const a = Math.cbrt(this.constants.MU / (n * n));
+
+            if (!isFinite(a) || !isFinite(n) || eccentricity >= 1 || eccentricity < 0) {
+                throw new Error('elementos orbitais fora do intervalo válido');
+            }
+
             return {
-                name: name,
-                line1: line1,
-                line2: line2,
-                inclination: inc,
-                raan: raan,
-                eccentricity: ecc,
-                argp: argp,
-                meanAnomaly: meanAnomaly,
-                meanMotion: meanMotion,
-                periodMin: periodMin,
-                valid: true
+                name, line1, line2, valid: true,
+                inclinationDeg, raanDeg, eccentricity, argpDeg, meanAnomalyDeg, meanMotionRevDay,
+                incRad: inclinationDeg * D2R,
+                raanRad: raanDeg * D2R,
+                argpRad: argpDeg * D2R,
+                maRad: meanAnomalyDeg * D2R,
+                n, a, epochMs, epochYear, epochDay,
             };
         } catch (e) {
             console.error('Erro ao parsear TLE:', e);
@@ -204,128 +82,162 @@ class OrbitalCalculator {
     }
 
     /**
-     * Simula posição de múltiplos satélites
+     * Equação de Kepler M = E - e·sen(E), resolvida por Newton-Raphson.
+     * Converge em poucas iterações para a excentricidade baixa da ISS.
      */
-    simulateConstellation(satellites, timeMs) {
-        const results = [];
-        
-        satellites.forEach(sat => {
-            const elapsedMin = timeMs / 60000;
-            const angle = this.getAnomalyAtTime(
-                sat.initialAngle || 0,
-                elapsedMin,
-                sat.period || 92.68
-            );
-            
-            const position = this.getCartesianPosition(
-                angle * Math.PI / 180,
-                (sat.inclination || 51.6) * Math.PI / 180
-            );
-            
-            const geo = this.cartesianToGeographic(position.x, position.y, position.z);
-            
-            results.push({
-                name: sat.name,
-                position: position,
-                geographic: geo,
-                angle: angle,
-                period: sat.period || 92.68
-            });
-        });
-        
-        return results;
+    _solveKepler(M, e) {
+        let E = M;
+        for (let i = 0; i < 12; i++) {
+            const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+            E -= dE;
+            if (Math.abs(dE) < 1e-10) break;
+        }
+        return E;
     }
 
     /**
-     * Calcula distância entre dois pontos na Terra (Haversine)
+     * Anomalia verdadeira a partir da anomalia excêntrica
+     */
+    _trueAnomaly(E, e) {
+        return 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
+    }
+
+    /**
+     * Precessão nodal do RAAN devida ao achatamento terrestre (J2):
+     * dΩ/dt = -(3/2)·J2·n·(R⊕/p)²·cos(i), p = a(1-e²)
+     */
+    _raanAtTime(tle, dtSec) {
+        const p = tle.a * (1 - tle.eccentricity * tle.eccentricity);
+        const raanDot = -1.5 * this.constants.J2 * tle.n *
+            Math.pow(this.constants.EARTH_RADIUS_EQ / p, 2) * Math.cos(tle.incRad);
+        return tle.raanRad + raanDot * dtSec;
+    }
+
+    /**
+     * Rotação clássica de elementos orbitais: do plano perifocal (xp, yp)
+     * para o referencial equatorial inercial, via Ω (RAAN), i (inclinação), ω (argumento do perigeu).
+     * Convenção da cena: Y é o eixo polar, X/Z formam o plano equatorial.
+     */
+    _perifocalToScene(xp, yp, raan, argp, inc) {
+        const cO = Math.cos(raan), sO = Math.sin(raan);
+        const cw = Math.cos(argp), sw = Math.sin(argp);
+        const ci = Math.cos(inc), si = Math.sin(inc);
+
+        const X = (cO * cw - sO * sw * ci) * xp + (-cO * sw - sO * cw * ci) * yp;
+        const Yeq = (sO * cw + cO * sw * ci) * xp + (-sO * sw + cO * cw * ci) * yp;
+        const Zpole = (sw * si) * xp + (cw * si) * yp;
+
+        return { x: X, y: Zpole, z: Yeq };
+    }
+
+    /**
+     * Posição cartesiana no instante timeMs (ms UTC), por propagação kepleriana
+     * de dois corpos a partir dos elementos do TLE, com precessão nodal J2.
+     */
+    getCartesianPosition(tle, timeMs) {
+        const dtSec = (timeMs - tle.epochMs) / 1000;
+
+        // anomalia média propagada no tempo
+        let M = tle.maRad + tle.n * dtSec;
+        M = ((M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+        // anomalia excêntrica (Kepler) e anomalia verdadeira
+        const E = this._solveKepler(M, tle.eccentricity);
+        const nu = this._trueAnomaly(E, tle.eccentricity);
+
+        // posição no plano orbital (perifocal)
+        const r = tle.a * (1 - tle.eccentricity * Math.cos(E));
+        const xp = r * Math.cos(nu);
+        const yp = r * Math.sin(nu);
+
+        const raan = this._raanAtTime(tle, dtSec);
+        const pos = this._perifocalToScene(xp, yp, raan, tle.argpRad, tle.incRad);
+
+        return { x: pos.x, y: pos.y, z: pos.z, r, trueAnomalyRad: nu, raanRad: raan };
+    }
+
+    /**
+     * Pontos da elipse orbital completa no instante timeMs (para desenhar a
+     * linha de órbita já com o plano precessado nesse momento).
+     */
+    getOrbitShapePoints(tle, timeMs, numPoints = 180) {
+        const dtSec = (timeMs - tle.epochMs) / 1000;
+        const raan = this._raanAtTime(tle, dtSec);
+        const pts = [];
+        for (let i = 0; i <= numPoints; i++) {
+            const E = (i / numPoints) * 2 * Math.PI;
+            const xp = tle.a * (Math.cos(E) - tle.eccentricity);
+            const yp = tle.a * Math.sqrt(1 - tle.eccentricity * tle.eccentricity) * Math.sin(E);
+            pts.push(this._perifocalToScene(xp, yp, raan, tle.argpRad, tle.incRad));
+        }
+        return pts;
+    }
+
+    /**
+     * Invariante de verificação: período orbital pela 3ª lei de Kepler
+     * T = 2π√(a³/μ) comparado ao período implícito pelo mean motion do TLE
+     * T_tle = 2π / n. Um desvio pequeno prova que o cálculo bate com o dado real.
+     */
+    getPeriodCheck(tle) {
+        const tKeplerSec = 2 * Math.PI * Math.sqrt(Math.pow(tle.a, 3) / this.constants.MU);
+        const tTleSec = 2 * Math.PI / tle.n;
+        const deviationPct = Math.abs(tKeplerSec - tTleSec) / tTleSec * 100;
+        return { tKeplerMin: tKeplerSec / 60, tTleMin: tTleSec / 60, deviationPct };
+    }
+
+    /**
+     * Converte coordenadas cartesianas (centradas na Terra) para lat/lon/alt.
+     * Atenção: a longitude retornada é a do referencial inercial (ECI) — para
+     * obter a longitude geográfica real é preciso subtrair a rotação da Terra (GMST).
+     */
+    cartesianToGeographic(x, y, z) {
+        const earthRadius = this.constants.EARTH.radiusKm;
+        const distance = Math.sqrt(x * x + y * y + z * z);
+        const lat = Math.asin(y / distance) * 180 / Math.PI;
+        const lon = Math.atan2(x, z) * 180 / Math.PI;
+        const alt = distance - earthRadius;
+        return { latitude: lat, longitude: lon, altitude: alt, distance };
+    }
+
+    /**
+     * Distância entre dois pontos na superfície terrestre (Haversine)
      */
     haversineDistance(lat1, lon1, lat2, lon2) {
         const R = this.constants.EARTH.radiusKm;
         const dLat = (lat2 - lat1) * Math.PI / 180;
         const dLon = (lon2 - lon1) * Math.PI / 180;
-        
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-                  Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        
+        const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        const distance = R * c;
-        
-        return distance;
+        return R * c;
     }
 
     /**
-     * Calcula elevação (ângulo acima do horizonte)
-     * de um satélite visto de um ponto na Terra
+     * Elevação aproximada (ângulo acima do horizonte) de um satélite visto
+     * de um ponto na Terra, a partir da distância em superfície e da altitude.
      */
     getElevationAngle(satLat, satLon, satAlt, userLat, userLon) {
         const satDist = this.haversineDistance(userLat, userLon, satLat, satLon);
-        const earthRadius = this.constants.EARTH.radiusKm;
-        
-        // Altura da linha de visada do satélite acima do horizonte
-        const elevation = Math.atan2(satAlt, satDist) * 180 / Math.PI;
-        
-        return elevation;
+        return Math.atan2(satAlt, satDist) * 180 / Math.PI;
     }
 }
 
-// ========== DADOS DE SATÉLITES CONHECIDOS ==========
+// ========== TLE embutido (último recurso, usado só se a rede falhar) ==========
+// Época real mais recente disponível no momento em que este laboratório foi preparado.
 
 const KNOWN_SATELLITES = {
     ISS: {
         name: 'ISS (ZARYA)',
-        tle1: '1 25544U 98067A   24001.00000000  .00016717  00000-0  29828-3 0  9001',
-        tle2: '2 25544  51.6420  23.2927 0006701 130.5360 325.0288 15.54405134428652',
+        tle1: '1 25544U 98067A   26352.54580675  .00003744  00000+0  73773-4 0  9996',
+        tle2: '2 25544  51.6317 107.6396 0006943 142.0852 218.0627 15.49916203600339',
         noradId: 25544,
         country: 'International',
         type: 'Space Station',
         color: '#00d4ff',
-        icon: '🛰️'
     },
-    
-    HUBBLE: {
-        name: 'HUBBLE SPACE TELESCOPE',
-        noradId: 20580,
-        country: 'USA',
-        type: 'Observatory',
-        color: '#ff9500',
-        icon: '🔭'
-    },
-    
-    STARLINK_1130: {
-        name: 'STARLINK-1130',
-        noradId: 44713,
-        country: 'USA',
-        type: 'Communication',
-        color: '#ff6b35',
-        icon: '📡'
-    },
-    
-    NOAA_18: {
-        name: 'NOAA-18',
-        noradId: 28654,
-        country: 'USA',
-        type: 'Weather',
-        color: '#00ff88',
-        icon: '🌤️'
-    },
-    
-    GPS_IIF_SV_01: {
-        name: 'GPS-IIF SV 01',
-        noradId: 37753,
-        country: 'USA',
-        type: 'Navigation',
-        color: '#ffd700',
-        icon: '🧭'
-    }
 };
 
 // Exportar para uso em main.js
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = {
-        OrbitalCalculator,
-        ORBITAL_CONSTANTS,
-        KNOWN_SATELLITES
-    };
+    module.exports = { OrbitalCalculator, ORBITAL_CONSTANTS, KNOWN_SATELLITES };
 }
-

@@ -50,8 +50,8 @@
             <div class="hud hud-tr">
                 <div class="hud-time" id="timeUTC">00:00:00 UTC</div>
                 <div class="hud-row">Data <span id="dateDisplay" class="val-cyan">--/--/----</span></div>
-                <div class="hud-row">API <span id="apiStatus" class="val-error">Conectando…</span></div>
-                <div class="hud-row">Satélites <span id="activeSats" class="val-yellow">5</span></div>
+                <div class="hud-row">TLE <span id="apiStatus" class="val-error">Carregando…</span></div>
+                <div class="hud-row">Satélites <span id="activeSats" class="val-yellow">1</span></div>
             </div>
 
             <!-- HUD INFERIOR ESQUERDO - TELEMETRIA RÁPIDA -->
@@ -68,9 +68,10 @@
             <div class="hud hud-br">
                 <div class="hud-section-title">Estado orbital</div>
                 <div class="hud-row">Período <span id="hudPeriod" class="val-cyan">92,68 min</span></div>
-                <div class="hud-row">Inclinação <span class="val-cyan">51,6°</span></div>
+                <div class="hud-row">Inclinação <span id="hudIncl" class="val-cyan">51,6°</span></div>
                 <div class="hud-row">Região <span id="hudRegion" class="val-white">Calculando...</span></div>
                 <div class="hud-row">Próxima passagem <span id="hudNextPass" class="val-orange">--</span></div>
+                <div class="hud-row">T Kepler vs TLE <span id="hudPeriodCheck" class="val-green">--</span></div>
             </div>
 
             <!-- CROSSHAIR -->
@@ -182,11 +183,11 @@
                         </div>
                         <div class="tele-item">
                             <div class="tele-label">Órbitas/dia</div>
-                            <div class="tele-value purple">15,54</div>
+                            <div class="tele-value purple" id="issOrbits">15,54</div>
                         </div>
                         <div class="tele-item">
                             <div class="tele-label">Raio orbital</div>
-                            <div class="tele-value">6.791 km</div>
+                            <div class="tele-value" id="issRadius">6.791 km</div>
                         </div>
                     </div>
                 </div>
@@ -495,23 +496,7 @@
                     <div class="sat-list" id="satList">
                         <div class="sat-item selected" onclick="selectSat('ISS')">
                             <div class="sat-dot" style="background:#00d4ff"></div>
-                            <div><div class="sat-name">ISS (ZARYA)</div><div class="sat-meta">Estação Espacial · 51,6° · LEO</div></div>
-                        </div>
-                        <div class="sat-item" onclick="selectSat('HUBBLE')">
-                            <div class="sat-dot" style="background:#ff9500"></div>
-                            <div><div class="sat-name">HUBBLE TELESCOPE</div><div class="sat-meta">Observatório · 28,5° · LEO</div></div>
-                        </div>
-                        <div class="sat-item" onclick="selectSat('STARLINK')">
-                            <div class="sat-dot" style="background:#ff6b35"></div>
-                            <div><div class="sat-name">STARLINK-1130</div><div class="sat-meta">Constelação · 53,0° · LEO</div></div>
-                        </div>
-                        <div class="sat-item" onclick="selectSat('NOAA')">
-                            <div class="sat-dot" style="background:#00ff88"></div>
-                            <div><div class="sat-name">NOAA-18</div><div class="sat-meta">Meteorológico · 99,0° · LEO</div></div>
-                        </div>
-                        <div class="sat-item" onclick="selectSat('GPS')">
-                            <div class="sat-dot" style="background:#ffd700"></div>
-                            <div><div class="sat-name">GPS-IIF SV 01</div><div class="sat-meta">Navegação · 55,0° · MEO</div></div>
+                            <div><div class="sat-name">ISS (ZARYA)</div><div class="sat-meta">Estação Espacial · 51,6° · LEO · TLE real</div></div>
                         </div>
                     </div>
                 </div>
