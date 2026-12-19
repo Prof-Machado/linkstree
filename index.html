@@ -55,7 +55,7 @@
     <!-- CSS PRINCIPAL                                         -->
     <!-- ===================================================== -->
     <link rel="stylesheet" href="css/system.css?v=8">
-    <link rel="stylesheet" href="css/styles.css?v=34">
+    <link rel="stylesheet" href="css/styles.css?v=35">
 
 </head>
 
@@ -305,26 +305,33 @@
                         <p class="ds-stat-label">Nível 12 · 150 badges · 13 troféus</p>
                     </div>
 
-                    <!-- Cartão 2: atividade (GitHub + Even3) -->
-                    <div class="pf-about">
+                    <!-- Cartão 2: assinatura visual — os 6 laboratórios reais, desenhados ao vivo -->
+                    <div class="pf-about pf-about-orbit">
+                        <p class="pf-about-title">Código em ação</p>
+                        <canvas class="pf-side-art" id="pf-orbit-canvas" aria-hidden="true"></canvas>
+                        <p class="ds-stat-label" id="pf-orbit-caption" aria-live="polite">6 laboratórios interativos</p>
+                    </div>
+
+                    <!-- Cartão 3: atividade (GitHub + Even3) -->
+                    <div class="pf-about" id="pf-activity-card">
                         <p class="pf-about-title">Atividade</p>
                         <div class="pf-about-stats">
                             <div>
-                                <p class="ds-stat-value">11</p>
+                                <p class="ds-stat-value" data-count="11">0</p>
                                 <p class="ds-stat-label">Repositórios · GitHub</p>
                             </div>
                             <div>
-                                <p class="ds-stat-value">299</p>
+                                <p class="ds-stat-value" data-count="299">0</p>
                                 <p class="ds-stat-label">Contrib./ano</p>
                             </div>
                             <div>
-                                <p class="ds-stat-value">29</p>
+                                <p class="ds-stat-value" data-count="29">0</p>
                                 <p class="ds-stat-label">Certificados · Even3</p>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Cartão 3: linguagens e ferramentas -->
+                    <!-- Cartão 4: linguagens e ferramentas -->
                     <div class="pf-about">
                         <p class="pf-about-title">Linguagens &amp; ferramentas</p>
                         <div class="lab-chips pf-about-tools">
@@ -413,13 +420,13 @@
     <script src="js/form.js?v=5"></script>
 
     <!-- Script: Animação da Entidade Flutuante -->
-    <script src="js/entity.js?v=8"></script>
+    <script src="js/entity.js?v=9"></script>
 
     <!-- Script: Transição entre Modos -->
     <script src="js/transition.js?v=8"></script>
 
     <!-- Script: Slider de projetos do Portfolio -->
-    <script src="js/portfolio.js?v=6"></script>
+    <script src="js/portfolio.js?v=7"></script>
 
     <!-- Script: Ponto de luz seguidor de mouse (acabamento) -->
     <script src="js/luz.js?v=5"></script>
