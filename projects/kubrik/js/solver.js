@@ -58,7 +58,9 @@ function solveIDA(cube,maxD,budgetMs){
 // Devolve { moves, how } — how explica ao usuário qual método produziu a solução
 function getSolution(cube,algo){
   if(cube.solved())return{moves:[],how:'já resolvido'};
-  if(algo==='idastar'){
+  // IDA* usa cube.n e a métrica de camadas — só faz sentido pro Cubo N×N;
+  // Pyraminx/Skewb sempre resolvem por inversão do histórico (ver README).
+  if(algo==='idastar'&&cube.kind==='cube'){
     const r=solveIDA(cube,20,1500);
     if(r)return{moves:r,how:'IDA* — caminho mais curto'};
     return{moves:solveHistory(cube),how:'IDA* não achou em 1,5 s → inversão de histórico'};

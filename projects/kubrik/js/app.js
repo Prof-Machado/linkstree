@@ -13,6 +13,7 @@
 // ─────────────────── APP ───────────────────
 class App {
   constructor(){
+    this.shape='cube';
     this.cube=new Cube(3);
     this.ren=new Renderer();
     this.mq=Q.norm(Q.mul(Q.aa(0,1,0,0.55),Q.aa(1,0,0,0.38)));
@@ -40,9 +41,14 @@ class App {
   }
 
   _controls(){
-    // N slider
+    // Formato (Cubo / Pyraminx / Skewb)
+    const shapeSel=document.getElementById('shape-sel');
+    shapeSel.addEventListener('change',()=>this._switchShape(shapeSel.value));
+
+    // N slider (só vale pro Cubo)
     const ns=document.getElementById('cube-n');
     ns.addEventListener('input',()=>{
+      if(this.shape!=='cube')return;
       const n=parseInt(ns.value);
       document.getElementById('cube-n-v').textContent=n;
       document.getElementById('cube-n-desc').textContent=this._nDesc(n);
@@ -61,7 +67,7 @@ class App {
       if(this.animBusy)return;
       this.sol=[];this.solIdx=0;this.cube.hist=[];this.cube.mc=0;
       const n=this.cube.n;
-      const k=n===2?11:n===3?20:25;
+      const k=this.shape==='cube'?(n===2?11:n===3?20:25):this.shape==='pyraminx'?8:15;
       const seq=this.cube.scramble(k);
       this._refreshSolUI();this._updateHUD();
       this._status('Embaralhado · '+k,'ready');
@@ -127,11 +133,8 @@ class App {
 
     // Reset
     document.getElementById('btn-reset').onclick=()=>{
-      const n=parseInt(document.getElementById('cube-n').value);
-      this.cube=new Cube(n);this.sol=[];this.solIdx=0;
-      this.animQ=[];this.animBusy=false;this.ren.slice=null;
-      this.playing=false;clearTimeout(this.playTmr);
-      this._refreshSolUI();this._updateHUD();this._status('Reiniciado','ready');
+      this._switchShape(this.shape);
+      this._status('Reiniciado','ready');
     };
 
     // Undo
@@ -156,13 +159,7 @@ class App {
     };
 
     // Move buttons
-    const mg=document.getElementById('mgrid');
-    const mvs=["U","U'","D","D'","F","F'","B","B'","R","R'","L","L'","U2","D2","R2","L2","F2","B2"];
-    for(const mv of mvs){
-      const b=document.createElement('button');b.className='mbtn';b.textContent=mv;
-      b.onclick=()=>{if(!this.animBusy)this._queueMov(mv);};
-      mg.appendChild(b);
-    }
+    this._rebuildMgrid();
 
     // Drag on main canvas
     const mc=this.cvs.main;
@@ -189,6 +186,40 @@ class App {
 
   _nDesc(n){return{2:'3,7 × 10⁶ estados',3:'4,3 × 10¹⁹ estados',4:'7,4 × 10⁴⁵ estados',5:'2,8 × 10⁷⁴ estados'}[n]||`${n}×${n}×${n}`;}
 
+  // Monta os botões de movimento certos pro formato ativo (eixos do
+  // cubo são diferentes dos vértices do Pyraminx/Skewb)
+  _rebuildMgrid(){
+    const mg=document.getElementById('mgrid');
+    mg.innerHTML='';
+    let mvs;
+    if(this.shape==='pyraminx')mvs=Pyraminx.VLABEL.flatMap(v=>[v,v+"'"]);
+    else if(this.shape==='skewb')mvs=Skewb.VLABEL.flatMap(v=>[v,v+"'"]);
+    else mvs=["U","U'","D","D'","F","F'","B","B'","R","R'","L","L'","U2","D2","R2","L2","F2","B2"];
+    for(const mv of mvs){
+      const b=document.createElement('button');b.className='mbtn';b.textContent=mv;
+      b.onclick=()=>{if(!this.animBusy)this._queueMov(mv);};
+      mg.appendChild(b);
+    }
+  }
+
+  // Troca o formato ativo (ou reinicia o atual, se chamado com o mesmo valor)
+  _switchShape(kind){
+    this.shape=kind;
+    if(kind==='pyraminx')this.cube=new Pyraminx();
+    else if(kind==='skewb')this.cube=new Skewb();
+    else this.cube=new Cube(parseInt(document.getElementById('cube-n').value));
+    this.sol=[];this.solIdx=0;this.animQ=[];this.animBusy=false;this.ren.slice=null;
+    this.playing=false;clearTimeout(this.playTmr);
+    document.getElementById('cube-n-wrap').style.display=kind==='cube'?'':'none';
+    const algoSel=document.getElementById('algo-sel');
+    algoSel.querySelector('option[value="idastar"]').disabled=kind!=='cube';
+    if(kind!=='cube')algoSel.value='history';
+    document.getElementById('hbadge').textContent=kind==='cube'?'N×N':kind.toUpperCase();
+    document.getElementById('shape-sel').value=kind;
+    this._rebuildMgrid();
+    this._refreshSolUI();this._updateHUD();
+  }
+
   _queueMov(mv){this.animQ.push(mv);if(!this.animBusy)this._pump();}
 
   _pump(){
@@ -209,6 +240,14 @@ class App {
   }
 
   _animMove(mv,done){
+    // Pyraminx/Skewb: giro instantâneo, sem fatia animada (ver README —
+    // simplificação deliberada; só o Cubo N×N anima a camada girando).
+    if(this.cube.kind!=='cube'){
+      this.cube.applyMove(mv);
+      this.lastMov=mv;this.lastRotQ=Q.id();this.lastRotM=null;
+      setTimeout(done,10);
+      return;
+    }
     const base=mv.replace(/[2'w]/g,'').toUpperCase();
     const inv=mv.includes("'");const dbl=mv.includes('2');
     const fmap={U:0,D:1,F:2,B:3,R:4,L:5};
@@ -301,7 +340,7 @@ class App {
   }
 
   _updateHUD(){
-    const c=this.cube,n=c.n,solved=c.solved();
+    const c=this.cube,solved=c.solved();
     const mm=c.mismatch(),cyc=c.cycleNotation(),ord=c.cycleOrder();
     const m=this.lastRotM||[[1,0,0],[0,1,0],[0,0,1]];
     const fr=r=>r.map(v=>(v<0?'':' ')+v.toFixed(0)).join('  ');
@@ -311,7 +350,7 @@ class App {
   <div class="hpanel-title">Estado</div>
   <span class="pbadge ${solved?'psolved':'pg1'}">${solved?'Resolvido':'Embaralhado'}</span>
   <div class="hgrid">
-    <div class="hitem"><div class="hl">Fora do lugar</div><div class="hv">${mm}/${6*n*n}</div></div>
+    <div class="hitem"><div class="hl">Fora do lugar</div><div class="hv">${mm}/${c.s.length}</div></div>
     <div class="hitem"><div class="hl">Movimentos</div><div class="hv">${c.mc}</div></div>
     <div class="hitem"><div class="hl">Solução</div><div class="hv">${this.sol.length?this.solIdx+'/'+this.sol.length:'—'}</div></div>
     <div class="hitem"><div class="hl">Ordem de σ</div><div class="hv">${ord}</div></div>

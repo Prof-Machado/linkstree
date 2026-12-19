@@ -33,16 +33,20 @@ class Renderer {
     return [cx+v[0]*sc, cy-v[1]*sc, v[2]];
   }
 
+  // Generalizado para qualquer polígono (3 pontos = triângulo do Pyraminx/Skewb,
+  // 4 = quadrado do Cubo/Skewb); o cubo sempre chama com 4 pontos, então o
+  // comportamento dele não muda.
   drawQuad(ctx,pts,color,lit){
     ctx.save();
     const isDark=color==='#111827'||color==='#111';
-    const cx2=(pts[0][0]+pts[1][0]+pts[2][0]+pts[3][0])/4;
-    const cy2=(pts[0][1]+pts[1][1]+pts[2][1]+pts[3][1])/4;
+    const np=pts.length;
+    const cx2=pts.reduce((s,p)=>s+p[0],0)/np;
+    const cy2=pts.reduce((s,p)=>s+p[1],0)/np;
 
     // Outer cubie face (dark plastic frame)
     ctx.beginPath();
     ctx.moveTo(pts[0][0],pts[0][1]);
-    for(let i=1;i<4;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+    for(let i=1;i<np;i++)ctx.lineTo(pts[i][0],pts[i][1]);
     ctx.closePath();
     ctx.fillStyle=isDark?'#1a1e2e':'#14182a';
     ctx.fill();
@@ -53,7 +57,7 @@ class Renderer {
       const spts=pts.map(p=>[cx2+(p[0]-cx2)*f,cy2+(p[1]-cy2)*f]);
       ctx.beginPath();
       ctx.moveTo(spts[0][0],spts[0][1]);
-      for(let i=1;i<4;i++)ctx.lineTo(spts[i][0],spts[i][1]);
+      for(let i=1;i<np;i++)ctx.lineTo(spts[i][0],spts[i][1]);
       ctx.closePath();
       ctx.fillStyle=color;ctx.fill();
 
@@ -85,7 +89,16 @@ class Renderer {
     return [[1,0,0],[0,1,0],[0,0,1]];
   }
 
-  render(canvas,cube,viewMat,isOrtho,orthoKey){
+  // Ponto de entrada único: despacha pro desenho certo conforme o formato
+  // ativo (cubo N×N, pyraminx ou skewb têm geometrias diferentes demais
+  // pra caber no mesmo laço de cubinhos).
+  render(canvas,model,viewMat,isOrtho,orthoKey){
+    if(model.kind==='pyraminx')return this.renderPyraminx(canvas,model,viewMat,isOrtho,orthoKey);
+    if(model.kind==='skewb')return this.renderSkewb(canvas,model,viewMat,isOrtho,orthoKey);
+    return this._renderCube(canvas,model,viewMat,isOrtho,orthoKey);
+  }
+
+  _renderCube(canvas,cube,viewMat,isOrtho,orthoKey){
     const w=canvas.width,h=canvas.height;
     if(w===0||h===0)return;
     const ctx=canvas.getContext('2d');
@@ -175,6 +188,95 @@ class Renderer {
     if(!isOrtho)this.drawGizmo(ctx,vm,sc*0.28,52,h-52);
     // Grid overlay for ortho
     if(isOrtho)this.drawOrthoGrid(ctx,w,h,n);
+  }
+
+  // ─────────────────── PYRAMINX ───────────────────
+  // 4 faces triangulares; cada uma se divide em 3 cantos (ponta) + 1
+  // centro invertido (subdivisão clássica "triforce"). Sem animação de
+  // giro — o giro de vértice é instantâneo (ver README/limitações).
+  renderPyraminx(canvas,model,viewMat,isOrtho,orthoKey){
+    const w=canvas.width,h=canvas.height;
+    if(w===0||h===0)return;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,w,h);
+    const zf=isOrtho?1:(this.zoomFactor||1);
+    const sc=Math.min(w,h)*(isOrtho?0.38:0.35)*zf;
+    const cx=w/2,cy=h/2;
+    const vm=isOrtho&&orthoKey?ORTHO[orthoKey]:viewMat;
+    const V=Pyraminx.VERTS,FV=Pyraminx.FACE_VERTS,FC2=Pyraminx.FC;
+    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+    const polys=[];
+    for(let f=0;f<4;f++){
+      const [p,q,r]=FV[f].map(vi=>V[vi]);
+      const mpq=mid(p,q),mqr=mid(q,r),mpr=mid(p,r);
+      let n=[(q[1]-p[1])*(r[2]-p[2])-(q[2]-p[2])*(r[1]-p[1]),
+             (q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]),
+             (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])];
+      const nl=Math.hypot(n[0],n[1],n[2])||1; n=[n[0]/nl,n[1]/nl,n[2]/nl];
+      if(n[0]*(-V[f][0])+n[1]*(-V[f][1])+n[2]*(-V[f][2])<0)n=[-n[0],-n[1],-n[2]];
+      const tn=this.applyM(vm,n);
+      if(tn[2]<=0.02)continue;
+      const ldot=Math.max(0,0.5+tn[0]*0.25+tn[1]*0.4+tn[2]*0.35);
+      const tris=[[p,mpq,mpr,f*4+0],[mpq,q,mqr,f*4+1],[mpr,mqr,r,f*4+2],[mpq,mqr,mpr,f*4+3]];
+      for(const [a,b,c,slot] of tris){
+        const pts2=[a,b,c].map(pt=>this.proj(pt[0],pt[1],pt[2],vm,sc,cx,cy));
+        const depth=(pts2[0][2]+pts2[1][2]+pts2[2][2])/3;
+        polys.push({pts:pts2.map(pp=>[pp[0],pp[1]]),depth,color:FC2[model.s[slot]],lit:ldot>0.5});
+      }
+    }
+    polys.sort((a,b)=>a.depth-b.depth);
+    for(const pl of polys)this.drawQuad(ctx,pl.pts,pl.color,pl.lit);
+    if(!isOrtho)this.drawGizmo(ctx,vm,sc*0.28,52,h-52);
+  }
+
+  // ─────────────────── SKEWB ───────────────────
+  // 6 faces quadradas; cada uma = 1 diamante central (peça fixa, nunca
+  // troca de face) + 4 triângulos de canto (peças que giram pelos
+  // vértices). Sem animação — giro instantâneo.
+  renderSkewb(canvas,model,viewMat,isOrtho,orthoKey){
+    const w=canvas.width,h=canvas.height;
+    if(w===0||h===0)return;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,w,h);
+    const zf=isOrtho?1:(this.zoomFactor||1);
+    const sc=Math.min(w,h)*(isOrtho?0.34:0.31)*zf;
+    const cx=w/2,cy=h/2;
+    const vm=isOrtho&&orthoKey?ORTHO[orthoKey]:viewMat;
+    const FACES=[
+      {n:[0,1,0],u:[1,0,0],v:[0,0,-1],axis:1},
+      {n:[0,-1,0],u:[1,0,0],v:[0,0,1],axis:1},
+      {n:[0,0,1],u:[1,0,0],v:[0,1,0],axis:2},
+      {n:[0,0,-1],u:[-1,0,0],v:[0,1,0],axis:2},
+      {n:[1,0,0],u:[0,0,-1],v:[0,1,0],axis:0},
+      {n:[-1,0,0],u:[0,0,1],v:[0,1,0],axis:0},
+    ];
+    const corners2d=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const polys=[];
+    for(let fi=0;fi<6;fi++){
+      const {n,u,v,axis}=FACES[fi];
+      const pt=(lx,ly)=>[n[0]+u[0]*lx+v[0]*ly,n[1]+u[1]*lx+v[1]*ly,n[2]+u[2]*lx+v[2]*ly];
+      const C=corners2d.map(([lx,ly])=>pt(lx,ly));
+      const E=[0,1,2,3].map(i=>{const a=C[i],b=C[(i+1)%4];return[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];});
+      const tn=this.applyM(vm,n);
+      if(tn[2]<=0.02)continue;
+      const ldot=Math.max(0,0.5+tn[0]*0.25+tn[1]*0.4+tn[2]*0.35);
+      const regions=[[C[0],E[3],E[0]],[C[1],E[0],E[1]],[C[2],E[1],E[2]],[C[3],E[2],E[3]]];
+      for(const reg of regions){
+        const corner=reg[0];
+        const cIdx=(corner[0]>0?1:0)|(corner[1]>0?2:0)|(corner[2]>0?4:0);
+        const color=FC[model.s[cIdx*3+axis]];
+        const pts2=reg.map(p=>this.proj(p[0],p[1],p[2],vm,sc,cx,cy));
+        const depth=(pts2[0][2]+pts2[1][2]+pts2[2][2])/3;
+        polys.push({pts:pts2.map(p=>[p[0],p[1]]),depth,color,lit:ldot>0.5});
+      }
+      const colorC=FC[model.s[24+fi]];
+      const ptsD=E.map(p=>this.proj(p[0],p[1],p[2],vm,sc,cx,cy));
+      const depthD=ptsD.reduce((s,p)=>s+p[2],0)/4;
+      polys.push({pts:ptsD.map(p=>[p[0],p[1]]),depth:depthD,color:colorC,lit:ldot>0.5});
+    }
+    polys.sort((a,b)=>a.depth-b.depth);
+    for(const pl of polys)this.drawQuad(ctx,pl.pts,pl.color,pl.lit);
+    if(!isOrtho)this.drawGizmo(ctx,vm,sc*0.28,52,h-52);
   }
 
   drawGizmo(ctx,m,len,ox,oy){

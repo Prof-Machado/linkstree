@@ -13,8 +13,8 @@
     <!-- TÍTULO DO DOCUMENTO -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Combinatorics Lab · Cubo N×N</title>
-    <meta name="description" content="Resolvedor do cubo N×N com vistas ortogonais, passo a passo e a teoria de grupos por trás de cada giro.">
+    <title>Combinatorics Lab · Cubo, Pyraminx, Skewb</title>
+    <meta name="description" content="Resolvedor do cubo N×N, Pyraminx e Skewb com vistas ortogonais, passo a passo e a teoria de grupos por trás de cada giro.">
 
     <!-- ===================================================== -->
     <!-- CSS EXTERNO                                           -->
@@ -49,7 +49,7 @@
             <span class="logo-sub">KUBRIK</span>
             
             <!-- ITEM: Badge de Funcionalidade -->
-            <span class="hbadge">N×N</span>
+            <span class="hbadge" id="hbadge">N×N</span>
             
             <!-- Espaçador flexível -->
             <div class="hsp"></div>
@@ -141,10 +141,20 @@
         <div id="sidebar">
 
             <!-- ========================================= -->
-            <!-- TÓPICO 04.1: Geometria do Cubo             -->
+            <!-- TÓPICO 04.1: Formato e Geometria            -->
             <!-- ========================================= -->
-            <!-- CUBE SIZE -->
+            <!-- SHAPE -->
             <div class="glass-s">
+                <div class="stitle">Formato</div>
+                <select id="shape-sel">
+                    <option value="cube">Cubo N×N</option>
+                    <option value="pyraminx">Pyraminx</option>
+                    <option value="skewb">Skewb</option>
+                </select>
+            </div>
+
+            <!-- CUBE SIZE (só ativo com o formato Cubo) -->
+            <div class="glass-s" id="cube-n-wrap">
                 <div class="stitle">Tamanho</div>
                 <div class="srow">
                     <label>N =</label>
@@ -252,6 +262,7 @@
     <!-- ===================================================== -->
     <script src="js/quaternion.js"></script>
     <script src="js/cube.js"></script>
+    <script src="js/shapes.js"></script>
     <script src="js/solver.js"></script>
     <script src="js/render.js"></script>
     <script src="js/app.js"></script>

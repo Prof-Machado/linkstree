@@ -54,7 +54,7 @@ function movePerm(n,fi,cw){
 }
 
 class Cube {
-  constructor(n=3){this.n=n;this.reset();}
+  constructor(n=3){this.kind='cube';this.n=n;this.reset();}
   reset(){
     const n=this.n;
     this.s=new Uint8Array(6*n*n);
