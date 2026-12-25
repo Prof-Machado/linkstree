@@ -10,6 +10,9 @@
 <img src="https://img.shields.io/badge/GitHub-Pages-222222?style=for-the-badge&logo=github" />
 <img src="https://img.shields.io/badge/PWA-Offline-5A0FC8?style=for-the-badge" />
 </p>
+<p align="center">
+<a href="https://github.com/Prof-Machado/linkstree/actions/workflows/link-check.yml"><img src="https://github.com/Prof-Machado/linkstree/actions/workflows/link-check.yml/badge.svg" /></a>
+</p>
 
 
 Site pessoal e portfólio de **Manuela Yasmin Menezes Machado**, publicado pelo GitHub Pages em
