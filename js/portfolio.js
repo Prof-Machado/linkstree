@@ -580,6 +580,13 @@ function asciiDisk(ctx, w, h, t) {
         const falloff = 1 - (r - rh) / (ro - rh);
         L = Math.min(1, Math.max(0, falloff * (0.5 + 0.5 * spiral)));
         if (r < ri + 0.03) L = Math.max(L, 0.85);
+
+        /* ponto quente: clump orbitando com a mesma lei de Kepler ω ∝ r^-1.5
+           do resto do disco (fenômeno real, associado às QPOs observadas em
+           discos de acreção) — dá vida extra sem inventar física nova */
+        const rHot = 0.55, hsAngle = (tt * 0.6) / rHot ** 1.5;
+        const dTheta = theta - hsAngle, dr = r - rHot;
+        L = Math.min(1, L + 0.85 * Math.exp(-(dr * dr) / 0.006 - (Math.sin(dTheta / 2) ** 2) / 0.02));
       } else {
         const hash = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1;
         L = hash > 0.985 ? 0.4 : 0;
