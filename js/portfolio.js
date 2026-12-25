@@ -557,7 +557,8 @@ function asciiDisk(ctx, w, h, t) {
   const cellW = 6, cellH = 10;
   const cols = Math.ceil(w / cellW), rows = Math.ceil(h / cellH);
   const cx = w / 2, cy = h / 2;
-  const Rx = w / 2 - 4, Ry = h / 2 - 4;
+  const R = Math.min(w, h) / 2 - 4;
+  const Rx = R, Ry = R;
   const rh = 0.16, ri = 0.24;
   const elapsed = pfAsciiStartTime === null ? 0 : (performance.now() - pfAsciiStartTime) / 1000;
   const openT = Math.min(1, elapsed / 1.4);
