@@ -16,7 +16,12 @@ class App {
     this.shape='cube';
     this.cube=new Cube(3);
     this.ren=new Renderer();
-    this.mq=Q.norm(Q.mul(Q.aa(0,1,0,0.55),Q.aa(1,0,0,0.38)));
+    // Ângulo padrão calibrado pro Cubo (mostra 3 faces em perspectiva). Pyraminx
+    // e Skewb usam outro ângulo (ver _switchShape): com este mesmo ângulo, o
+    // tetraedro fica quase de frente pra câmera e só mostra 1 face.
+    this.CUBE_VIEW=Q.norm(Q.mul(Q.aa(0,1,0,0.55),Q.aa(1,0,0,0.38)));
+    this.TETRA_VIEW=Q.norm(Q.mul(Q.aa(0,1,0,0.7),Q.aa(1,0,0,-0.9)));
+    this.mq=this.CUBE_VIEW;
     this.sol=[];this.solIdx=0;
     this.stepMode=false;this.playing=false;this.playTmr=null;
     this.animQ=[];this.animBusy=false;
@@ -208,6 +213,7 @@ class App {
     if(kind==='pyraminx')this.cube=new Pyraminx();
     else if(kind==='skewb')this.cube=new Skewb();
     else this.cube=new Cube(parseInt(document.getElementById('cube-n').value));
+    this.mq=kind==='cube'?this.CUBE_VIEW:this.TETRA_VIEW;
     this.sol=[];this.solIdx=0;this.animQ=[];this.animBusy=false;this.ren.slice=null;
     this.playing=false;clearTimeout(this.playTmr);
     document.getElementById('cube-n-wrap').style.display=kind==='cube'?'':'none';
