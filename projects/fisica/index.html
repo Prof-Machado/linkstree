@@ -3,8 +3,10 @@
 
 <!-- ============================================================ -->
 <!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
-<!-- FÍSICA — Mecânica · Linha (prova de conceito)                 -->
-<!-- MRUV e queda livre: arrasta pra lançar, o gráfico prova.      -->
+<!-- FÍSICA — Mecânica                                             -->
+<!-- 7 módulos (Linha, Projétil/Circular, Forças, Plano-Atrito-   -->
+<!-- Mola, Montanha-russa, Momento/Foguete, Colisões), cada um com -->
+<!-- vetores na cena e invariante numérico × analítico.            -->
 <!-- ============================================================ -->
 <head>
 
@@ -13,8 +15,8 @@
     <!-- ===================================================== -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Physics Lab — Mecânica · Linha</title>
-    <meta name="description" content="Laboratório de mecânica: MRUV e queda livre com gráficos x(t), v(t), a(t) ao vivo e o erro entre a posição numérica e a fórmula analítica.">
+    <title>Physics Lab — Mecânica</title>
+    <meta name="description" content="Laboratório de mecânica clássica: 7 módulos (MRUV/queda livre, projétil/circular, forças/Atwood, plano com atrito e mola, montanha-russa, momento/foguete, colisões) com vetores na cena e invariante numérico × analítico ao vivo.">
     <meta name="theme-color" content="#0a111c">
     <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
@@ -39,7 +41,6 @@
             <a class="lab-back" href="../../#projects">Portfólio</a>
             <span class="lab-title">Physics Lab</span>
             <span class="lab-sub">Mecânica</span>
-            <span class="lab-tag">POC</span>
             <span class="lab-spacer"></span>
 
             <!-- ITEM: 4 abas-tema fixas; só Mecânica tem conteúdo agora -->
@@ -51,7 +52,8 @@
             </div>
 
             <button class="lab-btn" id="bPausar" type="button" aria-keyshortcuts="Space">Pausar</button>
-            <button class="lab-btn is-primary" id="bReset" type="button" aria-keyshortcuts="R">Reiniciar</button>
+            <button class="lab-btn" id="bReset" type="button" aria-keyshortcuts="R">Reiniciar</button>
+            <button class="lab-btn is-primary" id="bLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>
         </header>
 
         <!-- ============================================= -->
@@ -60,12 +62,12 @@
         <nav class="lab-subbar" aria-label="Módulo de Mecânica">
             <div class="ds-segmented" role="tablist" aria-label="Módulo" id="moduloTabs">
                 <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-modulo="linha">Linha</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Projétil/Circular</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Forças</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Plano·Atrito·Mola</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Montanha-russa</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Momento/Foguete</button>
-                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Colisões</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="projetil-circular">Projétil/Circular</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="forcas">Forças</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="plano-atrito-mola">Plano·Atrito·Mola</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="montanha-russa">Montanha-russa</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="momento-foguete">Momento/Foguete</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="colisoes">Colisões</button>
             </div>
         </nav>
 
@@ -75,19 +77,26 @@
         <main class="lab-stage fx-cena" id="palco">
             <span class="fx-luz" aria-hidden="true"></span>
             <canvas id="tela" tabindex="0" role="img"
-                aria-label="Linha de posição. Arraste o objeto para lançar; setas ajustam velocidade e aceleração; Enter lança."></canvas>
-            <p class="lab-hint" id="dica" aria-live="polite">Arraste o objeto para lançar</p>
+                aria-label="Linha de posição. Arraste o objeto para ajustar v₀; botão Lançar ou Enter lança; setas ajustam o controle com foco."></canvas>
+            <p class="lab-hint" id="dica" aria-live="polite">Arraste o objeto ou use o slider v₀ — Lançar para soltar</p>
         </main>
+
+        <!-- CAPÍTULO 02B: PALCO GENÉRICO — módulos isolados montados via montar() -->
+        <div id="palcoGenerico" style="display:none;"></div>
 
         <!-- ============================================= -->
         <!-- CAPÍTULO 03: PAINEL                           -->
         <!-- ============================================= -->
-        <aside class="lab-panel" aria-label="Controles e medidas">
+        <aside class="lab-panel" id="linhaPainel" aria-label="Controles e medidas">
 
             <!-- SESSÃO 03.1: Lançamento -->
             <section class="lab-card">
                 <h2>Lançamento</h2>
-                <div class="lab-row"><span class="lab-key">v₀</span><output id="oV0">0,0 m/s</output></div>
+                <div class="lab-row">
+                    <label class="lab-key" for="rV0">v₀</label>
+                    <output id="oV0">0,0 m/s</output>
+                </div>
+                <input class="ds-range" id="rV0" type="range" min="-30" max="30" step="0.5" value="0" aria-describedby="oV0">
                 <div class="lab-row">
                     <label class="lab-key" for="rAcel">Aceleração</label>
                     <output id="oAcel">0,0 m/s²</output>
@@ -96,6 +105,10 @@
                 <div class="lab-row">
                     <label class="lab-key" for="swQueda">Queda livre (g)</label>
                     <label class="ds-switch"><input type="checkbox" id="swQueda"><span></span></label>
+                </div>
+                <div class="lab-row">
+                    <label class="lab-key" for="swSubida">Subida e descida</label>
+                    <label class="ds-switch"><input type="checkbox" id="swSubida"><span></span></label>
                 </div>
             </section>
 
@@ -108,6 +121,8 @@
                 </div>
                 <div class="lab-row"><span class="lab-key">a</span><output id="oA">0,0 m/s²</output></div>
                 <div class="lab-row"><span class="lab-key">t</span><output id="oT">0,00 s</output></div>
+                <div class="lab-row"><span class="lab-key">distância percorrida</span><output id="oDist">0,0 m</output></div>
+                <div class="lab-row"><span class="lab-key">tempo até parar</span><output id="oTParar">∞</output></div>
             </section>
 
             <!-- SESSÃO 03.3: Invariante -->
@@ -139,8 +154,7 @@
             <span id="sFps">— fps</span>
             <span class="lab-spacer"></span>
             <span class="fis-teclas">
-                <span class="lab-kbd">←→</span> v₀
-                <span class="lab-kbd">↑↓</span> a
+                <span class="lab-kbd">←→</span> controle
                 <span class="lab-kbd">Enter</span> lança
                 <span class="lab-kbd">Espaço</span> pausa
                 <span class="lab-kbd">R</span> reinicia
@@ -151,6 +165,7 @@
 
     <script src="js/linha.js"></script>
     <script src="js/app.js"></script>
+    <script type="module" src="js/shell.js"></script>
     <script src="../../js/luz.js"></script>
 </body>
 </html>

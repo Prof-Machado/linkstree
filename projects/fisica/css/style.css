@@ -9,6 +9,12 @@
 #palco { background: radial-gradient(120% 120% at 20% -10%, var(--bg-3), var(--bg) 60%); }
 #tela:focus-visible { outline: 2px solid var(--steel); outline-offset: -2px; }
 
+/* Container genérico dos 6 módulos isolados (js/shell.js): precisa
+   ocupar as duas colunas da grade de .lab-app. Fica em classe, não em
+   style inline, porque cada módulo sobrescreve container.style por
+   completo ao montar sua própria cena. */
+#palcoGenerico { grid-column: 1 / -1; min-height: 0; overflow: hidden; }
+
 /* ---------------------------------------------------------- */
 /* CAPÍTULO 02: PAINEL — pares valor+estado e rótulos de gráfico */
 /* ---------------------------------------------------------- */
