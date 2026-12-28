@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<!-- ============================================================ -->
+<!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
+<!-- FÍSICA — Mecânica · Linha (prova de conceito)                 -->
+<!-- MRUV e queda livre: arrasta pra lançar, o gráfico prova.      -->
+<!-- ============================================================ -->
+<head>
+
+    <!-- ===================================================== -->
+    <!-- META E CONFIGURAÇÕES BÁSICAS                          -->
+    <!-- ===================================================== -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Physics Lab — Mecânica · Linha</title>
+    <meta name="description" content="Laboratório de mecânica: MRUV e queda livre com gráficos x(t), v(t), a(t) ao vivo e o erro entre a posição numérica e a fórmula analítica.">
+    <meta name="theme-color" content="#0a111c">
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
+
+    <!-- ===================================================== -->
+    <!-- CSS: sistema visual + ajustes do projeto              -->
+    <!-- ===================================================== -->
+    <link rel="stylesheet" href="../../css/system.css">
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body class="ds-body lab">
+
+    <div class="ds-backdrop" aria-hidden="true"></div>
+
+    <div class="lab-app has-subbar">
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 01: BARRA — abas de tema             -->
+        <!-- ============================================= -->
+        <header class="lab-bar">
+            <a class="lab-back" href="../../#projects">Portfólio</a>
+            <span class="lab-title">Physics Lab</span>
+            <span class="lab-sub">Mecânica</span>
+            <span class="lab-tag">POC</span>
+            <span class="lab-spacer"></span>
+
+            <!-- ITEM: 4 abas-tema fixas; só Mecânica tem conteúdo agora -->
+            <div class="ds-segmented" role="tablist" aria-label="Tema" id="temaTabs">
+                <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-tema="mecanica">Mecânica</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Ondas/Óptica</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Termodinâmica</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Eletromagnetismo</button>
+            </div>
+
+            <button class="lab-btn" id="bPausar" type="button" aria-keyshortcuts="Space">Pausar</button>
+            <button class="lab-btn is-primary" id="bReset" type="button" aria-keyshortcuts="R">Reiniciar</button>
+        </header>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 01B: SUBBARRA — abas de módulo       -->
+        <!-- ============================================= -->
+        <nav class="lab-subbar" aria-label="Módulo de Mecânica">
+            <div class="ds-segmented" role="tablist" aria-label="Módulo" id="moduloTabs">
+                <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-modulo="linha">Linha</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Projétil/Circular</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Forças</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Plano·Atrito·Mola</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Montanha-russa</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Momento/Foguete</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Colisões</button>
+            </div>
+        </nav>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 02: PALCO — módulo Linha             -->
+        <!-- ============================================= -->
+        <main class="lab-stage fx-cena" id="palco">
+            <span class="fx-luz" aria-hidden="true"></span>
+            <canvas id="tela" tabindex="0" role="img"
+                aria-label="Linha de posição. Arraste o objeto para lançar; setas ajustam velocidade e aceleração; Enter lança."></canvas>
+            <p class="lab-hint" id="dica" aria-live="polite">Arraste o objeto para lançar</p>
+        </main>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 03: PAINEL                           -->
+        <!-- ============================================= -->
+        <aside class="lab-panel" aria-label="Controles e medidas">
+
+            <!-- SESSÃO 03.1: Lançamento -->
+            <section class="lab-card">
+                <h2>Lançamento</h2>
+                <div class="lab-row"><span class="lab-key">v₀</span><output id="oV0">0,0 m/s</output></div>
+                <div class="lab-row">
+                    <label class="lab-key" for="rAcel">Aceleração</label>
+                    <output id="oAcel">0,0 m/s²</output>
+                </div>
+                <input class="ds-range" id="rAcel" type="range" min="-20" max="20" step="0.1" value="0" aria-describedby="oAcel">
+                <div class="lab-row">
+                    <label class="lab-key" for="swQueda">Queda livre (g)</label>
+                    <label class="ds-switch"><input type="checkbox" id="swQueda"><span></span></label>
+                </div>
+            </section>
+
+            <!-- SESSÃO 03.2: Leituras -->
+            <section class="lab-card">
+                <h2>Leituras</h2>
+                <div class="lab-grid">
+                    <div class="ds-stat"><p class="ds-stat-value" id="oX">0,0</p><p class="ds-stat-label">x (m)</p></div>
+                    <div class="ds-stat"><p class="ds-stat-value" id="oV">0,0</p><p class="ds-stat-label">v (m/s)</p></div>
+                </div>
+                <div class="lab-row"><span class="lab-key">a</span><output id="oA">0,0 m/s²</output></div>
+                <div class="lab-row"><span class="lab-key">t</span><output id="oT">0,00 s</output></div>
+            </section>
+
+            <!-- SESSÃO 03.3: Invariante -->
+            <section class="lab-card">
+                <h2>Invariante: numérico × analítico</h2>
+                <div class="lab-row"><span class="lab-key">x numérico</span><output id="oXNum">—</output></div>
+                <div class="lab-row"><span class="lab-key">x = x₀+v₀t+at²/2</span><output id="oXAn">—</output></div>
+                <div class="lab-row">
+                    <span class="lab-key">|Δx|</span>
+                    <span class="fis-par"><output id="oErro">—</output><span class="ds-pill is-ok" id="pErro">Confere</span></span>
+                </div>
+
+                <p class="fis-rotulo">x(t) — numérico e analítico</p>
+                <canvas class="fis-spark" id="spX" role="img" aria-label="Gráfico de posição pelo tempo"></canvas>
+                <p class="fis-rotulo">v(t)</p>
+                <canvas class="fis-spark" id="spV" role="img" aria-label="Gráfico de velocidade pelo tempo"></canvas>
+                <p class="fis-rotulo">a(t)</p>
+                <canvas class="fis-spark" id="spA" role="img" aria-label="Gráfico de aceleração pelo tempo"></canvas>
+            </section>
+
+        </aside>
+
+        <!-- ============================================= -->
+        <!-- CAPÍTULO 04: STATUS                           -->
+        <!-- ============================================= -->
+        <footer class="lab-status">
+            <span id="sEstado">Pronto</span><i></i>
+            <span id="sDt">dt —</span><i></i>
+            <span id="sFps">— fps</span>
+            <span class="lab-spacer"></span>
+            <span class="fis-teclas">
+                <span class="lab-kbd">←→</span> v₀
+                <span class="lab-kbd">↑↓</span> a
+                <span class="lab-kbd">Enter</span> lança
+                <span class="lab-kbd">Espaço</span> pausa
+                <span class="lab-kbd">R</span> reinicia
+            </span>
+        </footer>
+
+    </div>
+
+    <script src="js/linha.js"></script>
+    <script src="js/app.js"></script>
+    <script src="../../js/luz.js"></script>
+</body>
+</html>

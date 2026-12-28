@@ -1,0 +1,22 @@
+/* ============================================================ */
+/* FÍSICA — Mecânica · Linha                                     */
+/* Ajustes locais: só tokens e componentes de css/system.css.    */
+/* ============================================================ */
+
+/* ---------------------------------------------------------- */
+/* CAPÍTULO 01: PALCO — fundo da linha de posição               */
+/* ---------------------------------------------------------- */
+#palco { background: radial-gradient(120% 120% at 20% -10%, var(--bg-3), var(--bg) 60%); }
+#tela:focus-visible { outline: 2px solid var(--steel); outline-offset: -2px; }
+
+/* ---------------------------------------------------------- */
+/* CAPÍTULO 02: PAINEL — pares valor+estado e rótulos de gráfico */
+/* ---------------------------------------------------------- */
+.fis-par { display: inline-flex; align-items: center; gap: var(--s-2); }
+.fis-rotulo { margin: var(--s-2) 0 2px; font-size: 11px; color: var(--label-3); }
+.fis-spark { display: block; width: 100%; height: 48px; margin-bottom: 2px; border-radius: var(--r-xs); background: var(--bg-2); }
+
+/* ---------------------------------------------------------- */
+/* CAPÍTULO 03: STATUS — lista de atalhos                       */
+/* ---------------------------------------------------------- */
+.fis-teclas { display: inline-flex; align-items: center; gap: 6px; }

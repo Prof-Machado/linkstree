@@ -444,6 +444,22 @@ const PREVIEWS = {
     });
   },
 
+  /* FÍSICA: trajetória de projétil em arco, com rastro — prévia do módulo "Linha" */
+  fisica(ctx, w, h, t) {
+    const pad = 18, groundY = h - 14, v0 = Math.min(w, h) * 0.9, g = v0 * 1.1;
+    const cycle = t % 2.6, dur = Math.min(cycle, (2 * v0 * 0.7) / g);
+    ctx.strokeStyle = STEEL(0.18); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(pad, groundY); ctx.lineTo(w - pad, groundY); ctx.stroke();
+    const vx = (w - pad * 2) / 1.6, vy0 = v0 * 0.7;
+    const pos = (u) => [pad + vx * u, groundY - (vy0 * u - 0.5 * g * u * u)];
+    for (let j = 20; j >= 0; j--) {
+      const u = Math.max(0, dur - j * 0.03);
+      const [x, y] = pos(u);
+      ctx.fillStyle = STEEL2(0.5 * (1 - j / 20));
+      ctx.beginPath(); ctx.arc(x, y, 3 * (1 - j / 26), 0, TAU); ctx.fill();
+    }
+  },
+
   /* OEFCI: dados reais da pesquisa (projects/oefci/index.html) — acertos e erros, sem tendência inventada */
   oefci(ctx, w, h, t) {
     const n = 9, pad = 16, bw = (w - pad * 2) / n, base = h - 16;
@@ -536,6 +552,7 @@ const LABS = [
   { id: 'd20',       name: 'Statistical Lab',        tag: 'Probabilidade' },
   { id: 'iss',       name: 'Orbital Mechanics Lab',  tag: 'Mecânica orbital' },
   { id: 'kubrik',    name: 'Combinatorics Lab',      tag: 'Combinatória' },
+  { id: 'fisica',    name: 'Physics Lab',            tag: 'Mecânica clássica' },
   { id: 'oefci',     name: 'OEFCI',                  tag: 'Projeto mais recente' },
 ];
 
