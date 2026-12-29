@@ -198,6 +198,7 @@ class App {
     mg.innerHTML='';
     let mvs;
     if(this.shape==='pyraminx')mvs=Pyraminx.VLABEL.flatMap(v=>[v,v+"'"]);
+    else if(this.shape==='pyraminxduo')mvs=PyraminxDuo.VLABEL.flatMap(v=>[v,v+"'"]);
     else if(this.shape==='skewb')mvs=Skewb.VLABEL.flatMap(v=>[v,v+"'"]);
     else mvs=["U","U'","D","D'","F","F'","B","B'","R","R'","L","L'","U2","D2","R2","L2","F2","B2"];
     for(const mv of mvs){
@@ -211,16 +212,17 @@ class App {
   _switchShape(kind){
     this.shape=kind;
     if(kind==='pyraminx')this.cube=new Pyraminx();
+    else if(kind==='pyraminxduo')this.cube=new PyraminxDuo();
     else if(kind==='skewb')this.cube=new Skewb();
     else this.cube=new Cube(parseInt(document.getElementById('cube-n').value));
     this.mq=kind==='cube'?this.CUBE_VIEW:this.TETRA_VIEW;
-    this.sol=[];this.solIdx=0;this.animQ=[];this.animBusy=false;this.ren.slice=null;
+    this.sol=[];this.solIdx=0;this.animQ=[];this.animBusy=false;this.ren.slice=null;this.ren.tip=null;
     this.playing=false;clearTimeout(this.playTmr);
     document.getElementById('cube-n-wrap').style.display=kind==='cube'?'':'none';
     const algoSel=document.getElementById('algo-sel');
     algoSel.querySelector('option[value="idastar"]').disabled=kind!=='cube';
     if(kind!=='cube')algoSel.value='history';
-    document.getElementById('hbadge').textContent=kind==='cube'?'N×N':kind.toUpperCase();
+    document.getElementById('hbadge').textContent=kind==='cube'?'N×N':kind==='pyraminxduo'?'PYRAMINX DUO':kind.toUpperCase();
     document.getElementById('shape-sel').value=kind;
     this._rebuildMgrid();
     this._refreshSolUI();this._updateHUD();
@@ -246,14 +248,9 @@ class App {
   }
 
   _animMove(mv,done){
-    // Pyraminx/Skewb: giro instantâneo, sem fatia animada (ver README —
-    // simplificação deliberada; só o Cubo N×N anima a camada girando).
-    if(this.cube.kind!=='cube'){
-      this.cube.applyMove(mv);
-      this.lastMov=mv;this.lastRotQ=Q.id();this.lastRotM=null;
-      setTimeout(done,10);
-      return;
-    }
+    if(this.cube.kind==='pyraminx')return this._animTipMove(mv,done,'pyraminx');
+    if(this.cube.kind==='pyraminxduo')return this._animTipMove(mv,done,'pyraminxduo');
+    if(this.cube.kind==='skewb')return this._animTipMove(mv,done,'skewb');
     const base=mv.replace(/[2'w]/g,'').toUpperCase();
     const inv=mv.includes("'");const dbl=mv.includes('2');
     const fmap={U:0,D:1,F:2,B:3,R:4,L:5};
@@ -293,6 +290,39 @@ class App {
     } else {
       doOne(true,done);
     }
+  }
+
+  // Giro animado de ponta (Pyraminx) ou vértice (Skewb): gira a peça em
+  // torno do eixo do vértice (igual à fatia do Cubo, mas eixo = vértice)
+  // e só aplica o estado novo quando a animação termina.
+  _animTipMove(mv,done,kind){
+    const m=mv.trim();
+    const label=m.replace("'",'');
+    const sign=m.includes("'")?-1:1;
+    let axis,key;
+    if(kind==='pyraminx'){
+      const a=Pyraminx.VLABEL.indexOf(label);
+      axis=Pyraminx.VERTS[a];key={vertex:a};
+    } else if(kind==='pyraminxduo'){
+      const a=PyraminxDuo.VLABEL.indexOf(label);
+      axis=PyraminxDuo.APEX[a];key={vertex:a};
+    } else {
+      const cIdx=Skewb.VLABEL.indexOf(label);
+      axis=skSignVec(cIdx);key={corner:cIdx};
+    }
+    const target=2*Math.PI/3;
+    const durBase=Math.max(80,420/this.speed);
+    this.lastRotQ=Q.aa(axis[0],axis[1],axis[2],sign*target);
+    this.lastRotM=Q.toMat(this.lastRotQ);
+    this.lastMov=mv;
+    this.ren.startTip({kind,axis,dir:sign,target,dur:durBase,...key});
+    const wait=()=>{
+      if(!this.ren.tip){
+        this.cube.applyMove(mv);
+        done();
+      } else setTimeout(wait,18);
+    };
+    setTimeout(wait,20);
   }
 
   _playAll(){
@@ -388,12 +418,8 @@ class App {
       this.ren.render(this.cvs.main,this.cube,vm,false,null);
 
       // Update slice animation
-      if(this.ren.slice){
-        const done=this.ren.updateSlice(ts);
-        if(done){
-          // Slice done callback handled in pump
-        }
-      }
+      if(this.ren.slice)this.ren.updateSlice(ts);
+      if(this.ren.tip)this.ren.updateTip(ts);
 
       requestAnimationFrame(loop);
     };

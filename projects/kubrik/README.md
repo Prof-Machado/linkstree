@@ -2,7 +2,7 @@
 
 Projeto 05 do portfólio · **[abrir no navegador](https://prof-machado.github.io/linkstree/projects/kubrik/)**
 
-Três quebra-cabeças de giro vistos por quatro janelas ao mesmo tempo: uma para cada eixo (X, Y e Z) e uma
+Quatro quebra-cabeças de giro vistos por quatro janelas ao mesmo tempo: uma para cada eixo (X, Y e Z) e uma
 perspectiva principal que gira com o mouse. O seletor **Formato** troca entre:
 
 - **Cubo N×N** (2×2 a 5×5) — camadas completas, com animação de giro.
@@ -11,6 +11,11 @@ perspectiva principal que gira com o mouse. O seletor **Formato** troca entre:
 - **Skewb** — cubo cortado pelas 4 diagonais (sem camada do meio); cada um dos 8 vértices gira 120° o canto
   mais próximo + os 3 cantos vizinhos por aresta + os 3 centros de face que o tocam; os 6 centros nunca trocam
   de face (só giram no lugar, sem efeito visual — sticker de cor única).
+- **Pyraminx Duo** — bipirâmide triangular (um Pyraminx "cortado ao meio"); só as 2 pontas (topo/base) giram,
+  a faixa do equador fica sempre parada.
+
+Pyraminx, Skewb e Pyraminx Duo giram a ponta/vértice animada (mesma ideia do `startSlice` do Cubo, só que em
+torno do eixo do vértice em vez do eixo de uma face).
 
 Cada movimento também aparece como matemática: a permutação das peças, o ciclo que ela forma e a rotação em
 quaternion.
@@ -52,7 +57,7 @@ kubrik/
 
 | Opção no menu | Método |
 |---------------|-------------------|
-| Inversão de Histórico | Desfaz o embaralhamento e os giros manuais na ordem contrária. É o único método usado no Pyraminx e no Skewb |
+| Inversão de Histórico | Desfaz o embaralhamento e os giros manuais na ordem contrária. É o único método usado no Pyraminx, no Skewb e no Pyraminx Duo |
 | IDA* — caminho mais curto | Busca em profundidade iterativa pela menor sequência (só disponível no Cubo N×N — a opção fica desabilitada nos outros formatos). Se a busca passar de 1,5 s, usa a inversão de histórico |
 
 O painel mostra o estado (resolvido ou não, adesivos fora do lugar, movimentos), a permutação σ em ciclos e a última rotação (matriz e quaternion).
@@ -64,15 +69,13 @@ O painel mostra o estado (resolvido ou não, adesivos fora do lugar, movimentos)
 | Estado (Cubo) | 6·N² adesivos; cada movimento é uma permutação calculada da geometria 3D: gira a posição e a normal de cada adesivo da camada 90° em torno do eixo da face |
 | Estado (Pyraminx) | 16 adesivos (4 faces × 4: 3 cantos + 1 centro). Cada vértice gira os 3 adesivos de canto das 3 faces vizinhas; o centro nunca se move |
 | Estado (Skewb) | 30 adesivos (8 cantos × 3 + 6 centros). Cada vértice gira 120° em torno da diagonal que passa por ele, usando a fórmula fechada R = D·P·D (D = sinais do vértice, P = permutação cíclica x→y→z→x) — sem casar pontos por aproximação |
+| Estado (Pyraminx Duo) | 12 adesivos (6 faces × 2: canto + resto). Só as 2 pontas (topo/base) giram; o resto de cada face nunca se move |
 | Rotação | Quaternions, para girar sem acumular erro e sem travar eixos |
 | Desenho | Canvas 2D com o algoritmo do pintor (desenha do fundo para a frente) |
 | Matemática | A permutação de cada movimento é escrita como produto de ciclos |
 
 ## Limitações conhecidas (Pyraminx e Skewb)
 
-- **Sem animação de giro**: o Cubo N×N anima a camada girando; Pyraminx e Skewb aplicam o movimento
-  instantaneamente. Generalizar a animação de fatia pras geometrias de vértice ficou fora do escopo desta
-  rodada.
 - **Pyraminx simplificado**: só tem os giros de ponta (4 vértices), igual ao Pyraminx real nesse detalhe —
   mas o Pyraminx real também tem um giro de camada maior (que mistura as 3 faces inteiras, não só o canto)
   que não foi implementado aqui. O corpo central de cada face fica sempre correto.

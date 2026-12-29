@@ -13,6 +13,7 @@
 class Renderer {
   constructor(){
     this.slice=null;
+    this.tip=null; // giro animado de ponta do Pyraminx/Skewb (ver startTip)
     this.zoomFactor=1.0;
   }
 
@@ -94,6 +95,7 @@ class Renderer {
   // pra caber no mesmo laço de cubinhos).
   render(canvas,model,viewMat,isOrtho,orthoKey){
     if(model.kind==='pyraminx')return this.renderPyraminx(canvas,model,viewMat,isOrtho,orthoKey);
+    if(model.kind==='pyraminxduo')return this.renderPyraminxDuo(canvas,model,viewMat,isOrtho,orthoKey);
     if(model.kind==='skewb')return this.renderSkewb(canvas,model,viewMat,isOrtho,orthoKey);
     return this._renderCube(canvas,model,viewMat,isOrtho,orthoKey);
   }
@@ -192,8 +194,9 @@ class Renderer {
 
   // ─────────────────── PYRAMINX ───────────────────
   // 4 faces triangulares; cada uma se divide em 3 cantos (ponta) + 1
-  // centro invertido (subdivisão clássica "triforce"). Sem animação de
-  // giro — o giro de vértice é instantâneo (ver README/limitações).
+  // centro invertido (subdivisão clássica "triforce"). Giro de vértice
+  // animado via this.tip (ver startTip/updateTip): os 3 triângulos de
+  // canto que tocam o vértice ativo giram em torno do eixo do vértice.
   renderPyraminx(canvas,model,viewMat,isOrtho,orthoKey){
     const w=canvas.width,h=canvas.height;
     if(w===0||h===0)return;
@@ -205,6 +208,8 @@ class Renderer {
     const vm=isOrtho&&orthoKey?ORTHO[orthoKey]:viewMat;
     const V=Pyraminx.VERTS,FV=Pyraminx.FACE_VERTS,FC2=Pyraminx.FC;
     const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+    const tip=(!isOrtho&&this.tip&&this.tip.kind==='pyraminx')?this.tip:null;
+    const tipM=tip?this.mulMM(vm,Q.toMat(Q.aa(tip.axis[0],tip.axis[1],tip.axis[2],tip.angle))):null;
     const polys=[];
     for(let f=0;f<4;f++){
       const [p,q,r]=FV[f].map(vi=>V[vi]);
@@ -219,7 +224,10 @@ class Renderer {
       const ldot=Math.max(0,0.5+tn[0]*0.25+tn[1]*0.4+tn[2]*0.35);
       const tris=[[p,mpq,mpr,f*4+0],[mpq,q,mqr,f*4+1],[mpr,mqr,r,f*4+2],[mpq,mqr,mpr,f*4+3]];
       for(const [a,b,c,slot] of tris){
-        const pts2=[a,b,c].map(pt=>this.proj(pt[0],pt[1],pt[2],vm,sc,cx,cy));
+        const k=slot%4;
+        const moving=tip&&k<3&&FV[f][k]===tip.vertex;
+        const M=moving?tipM:vm;
+        const pts2=[a,b,c].map(pt=>this.proj(pt[0],pt[1],pt[2],M,sc,cx,cy));
         const depth=(pts2[0][2]+pts2[1][2]+pts2[2][2])/3;
         polys.push({pts:pts2.map(pp=>[pp[0],pp[1]]),depth,color:FC2[model.s[slot]],lit:ldot>0.5});
       }
@@ -229,10 +237,60 @@ class Renderer {
     if(!isOrtho)this.drawGizmo(ctx,vm,sc*0.28,52,h-52);
   }
 
+  // ─────────────────── PYRAMINX DUO ───────────────────
+  // Bipirâmide triangular: 2 vértices livres (topo/base) + 3 vértices
+  // do equador fixos. Cada face se divide em canto (gira com a ponta) +
+  // resto (nunca se move, igual à faixa fixa do Pyraminx Duo real).
+  renderPyraminxDuo(canvas,model,viewMat,isOrtho,orthoKey){
+    const w=canvas.width,h=canvas.height;
+    if(w===0||h===0)return;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,w,h);
+    const zf=isOrtho?1:(this.zoomFactor||1);
+    const sc=Math.min(w,h)*(isOrtho?0.34:0.31)*zf;
+    const cx=w/2,cy=h/2;
+    const vm=isOrtho&&orthoKey?ORTHO[orthoKey]:viewMat;
+    const APEX=PyraminxDuo.APEX,FC2=PyraminxDuo.FC;
+    const EQ=[0,1,2].map(k=>{const a=k*2*Math.PI/3;return[Math.cos(a),0,Math.sin(a)];});
+    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+    const tip=(!isOrtho&&this.tip&&this.tip.kind==='pyraminxduo')?this.tip:null;
+    const tipM=tip?this.mulMM(vm,Q.toMat(Q.aa(tip.axis[0],tip.axis[1],tip.axis[2],tip.angle))):null;
+    const polys=[];
+    for(let f=0;f<6;f++){
+      const half=f<3?0:1,k=f%3;
+      const apex=APEX[half];
+      const [q,r]=half===0?[EQ[k],EQ[(k+1)%3]]:[EQ[(k+1)%3],EQ[k]];
+      const mpq=mid(apex,q),mpr=mid(apex,r);
+      let n=[(q[1]-apex[1])*(r[2]-apex[2])-(q[2]-apex[2])*(r[1]-apex[1]),
+             (q[2]-apex[2])*(r[0]-apex[0])-(q[0]-apex[0])*(r[2]-apex[2]),
+             (q[0]-apex[0])*(r[1]-apex[1])-(q[1]-apex[1])*(r[0]-apex[0])];
+      const nl=Math.hypot(n[0],n[1],n[2])||1; n=[n[0]/nl,n[1]/nl,n[2]/nl];
+      const centroid=[(apex[0]+q[0]+r[0])/3,(apex[1]+q[1]+r[1])/3,(apex[2]+q[2]+r[2])/3];
+      if(n[0]*centroid[0]+n[1]*centroid[1]+n[2]*centroid[2]<0)n=[-n[0],-n[1],-n[2]];
+      const tn=this.applyM(vm,n);
+      if(tn[2]<=0.02)continue;
+      const ldot=Math.max(0,0.5+tn[0]*0.25+tn[1]*0.4+tn[2]*0.35);
+      const moving=tip&&tip.vertex===half;
+      const M=moving?tipM:vm;
+      const corner=[apex,mpq,mpr].map(pt=>this.proj(pt[0],pt[1],pt[2],M,sc,cx,cy));
+      const cd=(corner[0][2]+corner[1][2]+corner[2][2])/3;
+      polys.push({pts:corner.map(p=>[p[0],p[1]]),depth:cd,color:FC2[model.s[f*2]],lit:ldot>0.5});
+      const rest=[mpq,q,r,mpr].map(pt=>this.proj(pt[0],pt[1],pt[2],vm,sc,cx,cy));
+      const rd=rest.reduce((s,p)=>s+p[2],0)/4;
+      polys.push({pts:rest.map(p=>[p[0],p[1]]),depth:rd,color:FC2[model.s[f*2+1]],lit:ldot>0.5});
+    }
+    polys.sort((a,b)=>a.depth-b.depth);
+    for(const pl of polys)this.drawQuad(ctx,pl.pts,pl.color,pl.lit);
+    if(!isOrtho)this.drawGizmo(ctx,vm,sc*0.28,52,h-52);
+  }
+
   // ─────────────────── SKEWB ───────────────────
   // 6 faces quadradas; cada uma = 1 diamante central (peça fixa, nunca
   // troca de face) + 4 triângulos de canto (peças que giram pelos
-  // vértices). Sem animação — giro instantâneo.
+  // vértices). Giro animado via this.tip: os triângulos de canto que
+  // pertencem ao vértice ativo (e seus 3 vizinhos por aresta) giram em
+  // torno do eixo diagonal. Os diamantes centrais ficam de fora pois
+  // são de cor única — girar no lugar não muda a imagem.
   renderSkewb(canvas,model,viewMat,isOrtho,orthoKey){
     const w=canvas.width,h=canvas.height;
     if(w===0||h===0)return;
@@ -251,6 +309,9 @@ class Renderer {
       {n:[-1,0,0],u:[0,0,1],v:[0,1,0],axis:0},
     ];
     const corners2d=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    const tip=(!isOrtho&&this.tip&&this.tip.kind==='skewb')?this.tip:null;
+    const moving=tip?[tip.corner,tip.corner^1,tip.corner^2,tip.corner^4]:null;
+    const tipM=tip?this.mulMM(vm,Q.toMat(Q.aa(tip.axis[0],tip.axis[1],tip.axis[2],tip.angle))):null;
     const polys=[];
     for(let fi=0;fi<6;fi++){
       const {n,u,v,axis}=FACES[fi];
@@ -265,7 +326,8 @@ class Renderer {
         const corner=reg[0];
         const cIdx=(corner[0]>0?1:0)|(corner[1]>0?2:0)|(corner[2]>0?4:0);
         const color=FC[model.s[cIdx*3+axis]];
-        const pts2=reg.map(p=>this.proj(p[0],p[1],p[2],vm,sc,cx,cy));
+        const M=moving&&moving.includes(cIdx)?tipM:vm;
+        const pts2=reg.map(p=>this.proj(p[0],p[1],p[2],M,sc,cx,cy));
         const depth=(pts2[0][2]+pts2[1][2]+pts2[2][2])/3;
         polys.push({pts:pts2.map(p=>[p[0],p[1]]),depth,color,lit:ldot>0.5});
       }
@@ -314,6 +376,22 @@ class Renderer {
     const e=t<0.5?4*t*t*t:(t-1)*(2*t-2)*(2*t-2)+1;
     this.slice.angle=this.slice.target*e*this.slice.dir;
     if(t>=1){const was=this.slice;this.slice=null;return was;}
+    return null;
+  }
+
+  // Giro de ponta (Pyraminx) ou vértice (Skewb): mesma easing do startSlice,
+  // mas em torno do eixo do vértice/canto em vez de um eixo de face do cubo.
+  startTip(opts){
+    this.tip={...opts,angle:0,startTs:null};
+  }
+  updateTip(ts){
+    if(!this.tip)return false;
+    if(!this.tip.startTs)this.tip.startTs=ts;
+    const elapsed=ts-this.tip.startTs;
+    const t=Math.min(1,elapsed/this.tip.dur);
+    const e=t<0.5?4*t*t*t:(t-1)*(2*t-2)*(2*t-2)+1;
+    this.tip.angle=this.tip.target*e*this.tip.dir;
+    if(t>=1){const was=this.tip;this.tip=null;return was;}
     return null;
   }
 }
