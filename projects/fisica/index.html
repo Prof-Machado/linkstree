@@ -4,9 +4,13 @@
 <!-- ============================================================ -->
 <!-- TÍTULO PRINCIPAL DO PROJETO                                   -->
 <!-- FÍSICA — Mecânica                                             -->
-<!-- 7 módulos (Linha, Projétil/Circular, Forças, Plano-Atrito-   -->
-<!-- Mola, Montanha-russa, Momento/Foguete, Colisões), cada um com -->
-<!-- vetores na cena e invariante numérico × analítico.            -->
+<!-- 17 módulos, um por capítulo do Moysés vol.1 (Mecânica):       -->
+<!-- Introdução/Fermi, Linha, Vetores&Referenciais, Projétil/     -->
+<!-- Circular, Forças, Impacto, Queda+Arrasto, Plano-Atrito-Mola, -->
+<!-- Trabalho, Energia Potencial, Montanha-russa, Momento/Foguete,-->
+<!-- Colisões, Gravitação, Rotações, Corpos Rígidos, Forças de    -->
+<!-- Inércia — cada um com vetores na cena e invariante numérico  -->
+<!-- × analítico.                                                  -->
 <!-- ============================================================ -->
 <head>
 
@@ -16,7 +20,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Physics Lab — Mecânica</title>
-    <meta name="description" content="Laboratório de mecânica clássica: 7 módulos (MRUV/queda livre, projétil/circular, forças/Atwood, plano com atrito e mola, montanha-russa, momento/foguete, colisões) com vetores na cena e invariante numérico × analítico ao vivo.">
+    <meta name="description" content="Laboratório de mecânica clássica: 17 módulos — um por capítulo do Moysés vol.1 (Fermi, MRUV/queda livre, vetores, projétil/circular, forças/Atwood, impacto, queda com arrasto, plano com atrito e mola, trabalho, energia potencial, montanha-russa, momento/foguete, colisões, gravitação, rotações, corpos rígidos, forças de inércia) com vetores na cena e invariante numérico × analítico ao vivo.">
     <meta name="theme-color" content="#0a111c">
     <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="../../assets/favicon.png">
@@ -50,10 +54,6 @@
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Termodinâmica</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" aria-disabled="true" disabled title="Em breve">Eletromagnetismo</button>
             </div>
-
-            <button class="lab-btn" id="bPausar" type="button" aria-keyshortcuts="Space">Pausar</button>
-            <button class="lab-btn" id="bReset" type="button" aria-keyshortcuts="R">Reiniciar</button>
-            <button class="lab-btn is-primary" id="bLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>
         </header>
 
         <!-- ============================================= -->
@@ -62,109 +62,32 @@
         <nav class="lab-subbar" aria-label="Módulo de Mecânica">
             <div class="ds-segmented" role="tablist" aria-label="Módulo" id="moduloTabs">
                 <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-modulo="linha">Linha</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="introducao-fermi">Introdução/Fermi</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="vetores-referenciais">Vetores&amp;Referenciais</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="projetil-circular">Projétil/Circular</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="forcas">Forças</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="impacto">Impacto</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="queda-arrasto">Queda+Arrasto</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="plano-atrito-mola">Plano·Atrito·Mola</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="trabalho">Trabalho</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="energia-potencial">Energia Potencial</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="montanha-russa">Montanha-russa</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="momento-foguete">Momento/Foguete</button>
                 <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="colisoes">Colisões</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="gravitacao">Gravitação</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="rotacoes">Rotações</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="corpos-rigidos">Corpos Rígidos</button>
+                <button class="ds-segment" type="button" role="tab" aria-selected="false" data-modulo="forcas-inercia">Forças de Inércia</button>
             </div>
         </nav>
 
         <!-- ============================================= -->
-        <!-- CAPÍTULO 02: PALCO — módulo Linha             -->
+        <!-- CAPÍTULO 02: PALCO — módulo isolado (montar()) -->
         <!-- ============================================= -->
-        <main class="lab-stage fx-cena" id="palco">
-            <span class="fx-luz" aria-hidden="true"></span>
-            <canvas id="tela" tabindex="0" role="img"
-                aria-label="Linha de posição. Arraste o objeto para ajustar v₀; botão Lançar ou Enter lança; setas ajustam o controle com foco."></canvas>
-            <p class="lab-hint" id="dica" aria-live="polite">Arraste o objeto ou use o slider v₀ — Lançar para soltar</p>
-        </main>
-
-        <!-- CAPÍTULO 02B: PALCO GENÉRICO — módulos isolados montados via montar() -->
-        <div id="palcoGenerico" style="display:none;"></div>
-
-        <!-- ============================================= -->
-        <!-- CAPÍTULO 03: PAINEL                           -->
-        <!-- ============================================= -->
-        <aside class="lab-panel" id="linhaPainel" aria-label="Controles e medidas">
-
-            <!-- SESSÃO 03.1: Lançamento -->
-            <section class="lab-card">
-                <h2>Lançamento</h2>
-                <div class="lab-row">
-                    <label class="lab-key" for="rV0">v₀</label>
-                    <output id="oV0">0,0 m/s</output>
-                </div>
-                <input class="ds-range" id="rV0" type="range" min="-30" max="30" step="0.5" value="0" aria-describedby="oV0">
-                <div class="lab-row">
-                    <label class="lab-key" for="rAcel">Aceleração</label>
-                    <output id="oAcel">0,0 m/s²</output>
-                </div>
-                <input class="ds-range" id="rAcel" type="range" min="-20" max="20" step="0.1" value="0" aria-describedby="oAcel">
-                <div class="lab-row">
-                    <label class="lab-key" for="swQueda">Queda livre (g)</label>
-                    <label class="ds-switch"><input type="checkbox" id="swQueda"><span></span></label>
-                </div>
-                <div class="lab-row">
-                    <label class="lab-key" for="swSubida">Subida e descida</label>
-                    <label class="ds-switch"><input type="checkbox" id="swSubida"><span></span></label>
-                </div>
-            </section>
-
-            <!-- SESSÃO 03.2: Leituras -->
-            <section class="lab-card">
-                <h2>Leituras</h2>
-                <div class="lab-grid">
-                    <div class="ds-stat"><p class="ds-stat-value" id="oX">0,0</p><p class="ds-stat-label">x (m)</p></div>
-                    <div class="ds-stat"><p class="ds-stat-value" id="oV">0,0</p><p class="ds-stat-label">v (m/s)</p></div>
-                </div>
-                <div class="lab-row"><span class="lab-key">a</span><output id="oA">0,0 m/s²</output></div>
-                <div class="lab-row"><span class="lab-key">t</span><output id="oT">0,00 s</output></div>
-                <div class="lab-row"><span class="lab-key">distância percorrida</span><output id="oDist">0,0 m</output></div>
-                <div class="lab-row"><span class="lab-key">tempo até parar</span><output id="oTParar">∞</output></div>
-            </section>
-
-            <!-- SESSÃO 03.3: Invariante -->
-            <section class="lab-card">
-                <h2>Invariante: numérico × analítico</h2>
-                <div class="lab-row"><span class="lab-key">x numérico</span><output id="oXNum">—</output></div>
-                <div class="lab-row"><span class="lab-key">x = x₀+v₀t+at²/2</span><output id="oXAn">—</output></div>
-                <div class="lab-row">
-                    <span class="lab-key">|Δx|</span>
-                    <span class="fis-par"><output id="oErro">—</output><span class="ds-pill is-ok" id="pErro">Confere</span></span>
-                </div>
-
-                <p class="fis-rotulo">x(t) — numérico e analítico</p>
-                <canvas class="fis-spark" id="spX" role="img" aria-label="Gráfico de posição pelo tempo"></canvas>
-                <p class="fis-rotulo">v(t)</p>
-                <canvas class="fis-spark" id="spV" role="img" aria-label="Gráfico de velocidade pelo tempo"></canvas>
-                <p class="fis-rotulo">a(t)</p>
-                <canvas class="fis-spark" id="spA" role="img" aria-label="Gráfico de aceleração pelo tempo"></canvas>
-            </section>
-
-        </aside>
-
-        <!-- ============================================= -->
-        <!-- CAPÍTULO 04: STATUS                           -->
-        <!-- ============================================= -->
-        <footer class="lab-status">
-            <span id="sEstado">Pronto</span><i></i>
-            <span id="sDt">dt —</span><i></i>
-            <span id="sFps">— fps</span>
-            <span class="lab-spacer"></span>
-            <span class="fis-teclas">
-                <span class="lab-kbd">←→</span> controle
-                <span class="lab-kbd">Enter</span> lança
-                <span class="lab-kbd">Espaço</span> pausa
-                <span class="lab-kbd">R</span> reinicia
-            </span>
-        </footer>
+        <div id="palcoGenerico"></div>
 
     </div>
 
-    <script src="js/linha.js"></script>
-    <script src="js/app.js"></script>
     <script type="module" src="js/shell.js"></script>
     <script src="../../js/luz.js"></script>
 </body>

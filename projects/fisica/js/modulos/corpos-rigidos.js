@@ -1,0 +1,664 @@
+// ============================================================
+// FÍSICA — Mecânica · Corpos Rígidos (cap. 12)
+// Duas situações (abas): A) Corrida de Rolamento (Rampa/Boliche)
+// B) Ioiô (Vertical/Puxado). Física pura isolada em funções
+// testáveis (tests/corpos-rigidos.test.mjs); fórmula fechada é a
+// fonte da verdade (a=g·senθ/(1+I/MR²) etc.); Euler semi-implícito
+// só anima quadro a quadro. O resto do arquivo monta o DOM/loop via
+// montar(container, utilidades).
+// ============================================================
+'use strict';
+
+const G = 9.8; // m/s², mesmo valor-padrão didático usado no resto do laboratório
+
+// --------------------------------------------------------
+// CAPÍTULO 01: FÍSICA — 4 FORMAS FIXAS (I/MR², fonte Nussenzveig/Halliday)
+// --------------------------------------------------------
+export const FORMAS = [
+  { id: 'cilindro', nome: 'Cilindro', coef: 0.5 },       // ½MR²
+  { id: 'esfera-macica', nome: 'Esfera maciça', coef: 2 / 5 }, // ⅖MR²
+  { id: 'esfera-oca', nome: 'Esfera oca', coef: 2 / 3 },  // ⅔MR² (casca esférica)
+  { id: 'anel', nome: 'Anel', coef: 1 },                  // MR²
+];
+
+// --------------------------------------------------------
+// CAPÍTULO 02: FÍSICA — CORRIDA DE ROLAMENTO (RAMPA)
+// --------------------------------------------------------
+// a = g·senθ/(1+I/MR²) — independe de M e R (prova visual do capítulo).
+export function aceleracaoRampa(g, thetaRad, coef) { return g * Math.sin(thetaRad) / (1 + coef); }
+
+// E = ½mv²(1+I/mR²) + mgh(s) — deve ser constante e igual a mgh0.
+export function energiaCorrida(m, g, h0, s, thetaRad, v, coef) {
+  const pe = m * g * (h0 - s * Math.sin(thetaRad));
+  const ke = 0.5 * m * v * v * (1 + coef);
+  return pe + ke;
+}
+
+// Euler semi-implícito (v antes de s) — a é constante, anima a fórmula fechada.
+export function passoRampa(state, a, dt) {
+  const v = state.v + a * dt;
+  const s = state.s + v * dt;
+  return { s, v };
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 03: FÍSICA — CORRIDA DE ROLAMENTO (BOLICHE, deslizar→rolar)
+// --------------------------------------------------------
+// Problema 12.17 generalizado para qualquer I/MR²=coef: atrito cinético
+// μc·mg desacelera v e acelera ω até v=ωR; depois disso rola sem deslizar
+// (sem atrito). t,v,d em forma fechada (fonte da verdade); passoBoliche
+// só anima.
+export function transicaoBoliche(v0, g, muc, coef) {
+  const t = (v0 * coef) / (muc * g * (1 + coef));
+  const v = v0 / (1 + coef);
+  const d = (v0 * v0 - v * v) / (2 * muc * g);
+  return { t, v, d };
+}
+
+export function passoBoliche(state, g, muc, coef, R, dt) {
+  if (state.rolando) {
+    return { s: state.s + state.v * dt, v: state.v, omega: state.v / R, rolando: true };
+  }
+  const a = -muc * g;                 // atrito cinético freia a translação
+  const alpha = (muc * g) / (coef * R); // e acelera a rotação (torque = f·R, I=coef·M·R²)
+  const v = state.v + a * dt;
+  const omega = state.omega + alpha * dt;
+  const s = state.s + state.v * dt;
+  const rolando = v <= omega * R + 1e-9; // ponto de contato atinge v-ωR=0
+  return { s, v: rolando ? omega * R : v, omega, rolando };
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 04: FÍSICA — IOIÔ VERTICAL (θ=90° da mesma fórmula da rampa)
+// --------------------------------------------------------
+// a = g/(1+Icm/mr²); T = mg·(Icm/mr²)/(1+Icm/mr²) — disco: a=⅔g,T=⅓mg.
+export function aceleracaoIoioVertical(g, coef) { return g / (1 + coef); }
+export function tensaoIoioVertical(m, g, coef) { return (m * g * coef) / (1 + coef); }
+export function passoIoioVertical(state, a, dt) {
+  const v = state.v + a * dt;
+  const s = state.s + v * dt;
+  return { s, v };
+}
+// Invariante: a fita não trabalha (ponto de contato v=0) ⇒ ½mv²(1+coef)=mgs.
+export function energiaIoioVertical(m, g, s, v, coef) { return 0.5 * m * v * v * (1 + coef) - m * g * s; }
+
+// --------------------------------------------------------
+// CAPÍTULO 05: FÍSICA — IOIÔ PUXADO NA MESA (problema 11.16)
+// --------------------------------------------------------
+// cosφ0 = r/R — ângulo crítico onde o sinal de α muda exatamente, nunca
+// por erro numérico (fórmula fechada, não limiar numérico).
+export function anguloCriticoPuxado(r, R) { return Math.acos(r / R); }
+export function alfaPuxado(F, r, R, phiRad, coef, M) {
+  const Icm = coef * M * R * R;
+  return (F * (r - R * Math.cos(phiRad))) / (Icm + M * R * R);
+}
+// Rótulo pedagógico (pill): φ<φ0 ⇒ r-Rcosφ<0 ⇒ rola na direção da força,
+// desenrolando mais fita; φ>φ0 ⇒ sinal oposto, enrolando.
+export function estadoPuxado(phiRad, phi0Rad) {
+  const EPS = 1e-6;
+  if (Math.abs(phiRad - phi0Rad) < EPS) return 'equilibrio';
+  return phiRad < phi0Rad ? 'recua e desenrola' : 'avança e enrola';
+}
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
+
+const COR_V = '#5aa8f5';
+const COR_A = '#ff9f0a';
+const COR_F = '#5e5ce6';
+const COR_RES = '#ff453a';
+
+function seta(ctx, x0, y0, x1, y1, cor, espessura, tracejado) {
+  const ang = Math.atan2(y1 - y0, x1 - x0);
+  const abertura = 0.42, pontaLen = 7;
+  ctx.strokeStyle = cor; ctx.lineWidth = espessura; ctx.lineCap = 'round';
+  ctx.setLineDash(tracejado ? [5, 4] : []);
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  if (!tracejado && Math.hypot(x1 - x0, y1 - y0) > 4) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - pontaLen * Math.cos(ang - abertura), y1 - pontaLen * Math.sin(ang - abertura));
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - pontaLen * Math.cos(ang + abertura), y1 - pontaLen * Math.sin(ang + abertura));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+function rotuloVetor(ctx, texto, x, y, cor) {
+  ctx.font = '600 11px -apple-system, system-ui, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
+  ctx.strokeText(texto, x, y);
+  ctx.fillStyle = cor || '#eef3f6';
+  ctx.fillText(texto, x, y);
+}
+
+const CORES_FORMA = ['#5aa8f5', '#6fe0c4', '#f0c060', '#ff8a8a'];
+
+// --------------------------------------------------------
+// CAPÍTULO 06: MONTAGEM DO MÓDULO (DOM, interação, loop)
+// --------------------------------------------------------
+export function montar(container, utilidades) {
+  utilidades = utilidades || {};
+
+  container.innerHTML = `
+    <div class="lab-subbar" role="tablist" aria-label="Situação">
+      <div class="ds-segmented" role="tablist" aria-label="Situação">
+        <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sit="corrida">Corrida de Rolamento</button>
+        <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sit="ioio">Ioiô</button>
+      </div>
+    </div>
+    <main class="lab-stage" id="crPalco">
+      <canvas id="crTela" tabindex="0" role="img" aria-label="Cena de corpos rígidos: rampa, boliche ou ioiô."></canvas>
+      <p class="lab-hint" id="crDica" aria-live="polite">Ajuste o ângulo e solte os quatro corpos</p>
+    </main>
+    <aside class="lab-panel" aria-label="Controles e medidas">
+
+      <section class="lab-card" id="crCardCorrida">
+        <div class="ds-segmented" role="tablist" aria-label="Sub-aba corrida">
+          <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sub="rampa">Rampa</button>
+          <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="boliche">Boliche</button>
+        </div>
+        <div class="lab-row"><span class="lab-key">θ</span><output id="crOTheta">30°</output></div>
+        <input class="ds-range" id="crTheta" type="range" min="10" max="45" step="1" value="30">
+        <div class="lab-row"><span class="lab-key">R</span><output id="crOR">0,10 m</output></div>
+        <input class="ds-range" id="crR" type="range" min="0.03" max="0.15" step="0.01" value="0.10">
+        <div class="lab-row" id="crLinhaV0" hidden><span class="lab-key">v₀</span><output id="crOV0">3,0 m/s</output></div>
+        <input class="ds-range" id="crV0" type="range" min="1" max="8" step="0.5" value="3" hidden>
+        <div class="lab-row" id="crLinhaMuc" hidden><span class="lab-key">μc</span><output id="crOMuc">0,20</output></div>
+        <input class="ds-range" id="crMuc" type="range" min="0.05" max="0.5" step="0.01" value="0.2" hidden>
+        <button class="lab-btn is-primary" id="crSoltar" type="button" aria-keyshortcuts="Enter">Largar</button>
+      </section>
+
+      <section class="lab-card" id="crCardIoio" hidden>
+        <div class="ds-segmented" role="tablist" aria-label="Sub-aba ioiô">
+          <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sub="vertical">Vertical</button>
+          <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="puxado">Puxado</button>
+        </div>
+        <div class="lab-row"><span class="lab-key">forma</span></div>
+        <div class="ds-segmented" role="tablist" aria-label="Forma do ioiô">
+          <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-forma-ioio="0.5">Disco</button>
+          <button class="ds-segment" type="button" role="tab" aria-selected="false" data-forma-ioio="1">Anel</button>
+        </div>
+        <div class="lab-row"><span class="lab-key">r (eixo)</span><output id="crOEixo">0,02 m</output></div>
+        <input class="ds-range" id="crEixo" type="range" min="0.01" max="0.08" step="0.005" value="0.02">
+        <div class="lab-row" id="crLinhaRaioMesa" hidden><span class="lab-key">R</span><output id="crORaioMesa">0,10 m</output></div>
+        <input class="ds-range" id="crRaioMesa" type="range" min="0.05" max="0.2" step="0.01" value="0.10" hidden>
+        <div class="lab-row" id="crLinhaPhi" hidden><span class="lab-key">φ</span><output id="crOPhi">60°</output></div>
+        <input class="ds-range" id="crPhi" type="range" min="0" max="90" step="1" value="60" hidden>
+        <button class="lab-btn is-primary" id="crSoltarIoio" type="button" aria-keyshortcuts="Enter">Soltar</button>
+      </section>
+
+      <section class="lab-card">
+        <h2>Invariante</h2>
+        <div class="lab-row"><span class="lab-key" id="crChaveInv">E (num)</span><output id="crInvNum">—</output></div>
+        <div class="lab-row"><span class="lab-key" id="crChaveInvAn">E (esperado)</span><output id="crInvAn">—</output></div>
+        <div class="lab-row">
+          <span class="lab-key">erro</span>
+          <span class="fis-par"><output id="crErro">—</output><span class="ds-pill is-ok" id="crPill">Confere</span></span>
+        </div>
+      </section>
+
+    </aside>
+    <footer class="lab-status">
+      <span id="crEstado">Configurando</span><i></i>
+      <span class="lab-spacer"></span>
+      <span class="fis-teclas">
+        <span class="lab-kbd">Enter</span> ação
+        <span class="lab-kbd">Espaço</span> pausa
+        <span class="lab-kbd">R</span> reinicia
+      </span>
+    </footer>
+  `;
+
+  container.style.cssText = 'display:flex;width:100%;height:100%;min-height:0;';
+  const painelLayout = container.querySelector('.lab-panel');
+  function ajustarLayout() {
+    const estreito = container.clientWidth < 860;
+    container.style.flexDirection = estreito ? 'column' : 'row';
+    palco.style.cssText = estreito
+      ? 'position:relative;min-height:56vh;flex:1 1 auto;min-width:0;'
+      : 'position:relative;flex:1 1 auto;min-width:0;min-height:300px;';
+    painelLayout.style.cssText = estreito ? 'width:100%;' : 'width:320px;flex:0 0 320px;';
+  }
+
+  const tela = container.querySelector('#crTela');
+  const ctx = tela.getContext('2d');
+  const palco = container.querySelector('#crPalco');
+  const dica = container.querySelector('#crDica');
+  const estadoEl = container.querySelector('#crEstado');
+
+  const abasSit = container.querySelectorAll('[data-sit]');
+  const cardCorrida = container.querySelector('#crCardCorrida');
+  const cardIoio = container.querySelector('#crCardIoio');
+  const abasSubCorrida = cardCorrida.querySelectorAll('[data-sub]');
+  const abasSubIoio = cardIoio.querySelectorAll('[data-sub]');
+  const botoesFormaIoio = cardIoio.querySelectorAll('[data-forma-ioio]');
+
+  const thetaR = container.querySelector('#crTheta'), oTheta = container.querySelector('#crOTheta');
+  const rR = container.querySelector('#crR'), oR = container.querySelector('#crOR');
+  const linhaV0 = container.querySelector('#crLinhaV0'), v0R = container.querySelector('#crV0'), oV0 = container.querySelector('#crOV0');
+  const linhaMuc = container.querySelector('#crLinhaMuc'), mucR = container.querySelector('#crMuc'), oMuc = container.querySelector('#crOMuc');
+  const bSoltar = container.querySelector('#crSoltar');
+
+  const eixoR = container.querySelector('#crEixo'), oEixo = container.querySelector('#crOEixo');
+  const linhaRaioMesa = container.querySelector('#crLinhaRaioMesa'), raioMesaR = container.querySelector('#crRaioMesa'), oRaioMesa = container.querySelector('#crORaioMesa');
+  const linhaPhi = container.querySelector('#crLinhaPhi'), phiR = container.querySelector('#crPhi'), oPhi = container.querySelector('#crOPhi');
+  const bSoltarIoio = container.querySelector('#crSoltarIoio');
+
+  const chaveInv = container.querySelector('#crChaveInv');
+  const chaveInvAn = container.querySelector('#crChaveInvAn');
+  const invNum = container.querySelector('#crInvNum');
+  const invAn = container.querySelector('#crInvAn');
+  const oErro = container.querySelector('#crErro');
+  const pill = container.querySelector('#crPill');
+
+  let situacao = 'corrida';   // 'corrida' | 'ioio'
+  let subCorrida = 'rampa';   // 'rampa' | 'boliche'
+  let subIoio = 'vertical';   // 'vertical' | 'puxado'
+  let formaIoio = 0.5;        // coef do ioiô (disco/anel)
+  let estado = 'Configurando';
+  let pausado = false;
+
+  const M_PADRAO = 1; // kg, massa "aparente" comum aos 4 corpos (invariante não depende dela)
+  const L_VISIVEL = 3; // m, trecho de rampa/piso até "chegar" — a prova é a ordem, não a distância
+
+  // corpos da corrida: um estado {s,v,omega,rolando,terminado} por forma
+  let corpos = null;
+  let tempoCorrida = 0;
+
+  // ioiô: um único estado {s,v} (vertical) ou {phi} (puxado, controlado por slider/arrasto)
+  let ioioVert = null;
+  let arrastandoPhi = false;
+
+  // --------------------------------------------------------
+  // CAPÍTULO 07: TROCA DE ABAS
+  // --------------------------------------------------------
+  function selecionarSituacao(novo) {
+    situacao = novo;
+    abasSit.forEach((b) => { const ativo = b.dataset.sit === situacao; b.classList.toggle('is-active', ativo); b.setAttribute('aria-selected', String(ativo)); });
+    cardCorrida.hidden = situacao !== 'corrida';
+    cardIoio.hidden = situacao !== 'ioio';
+    reiniciar();
+  }
+  abasSit.forEach((b) => b.addEventListener('click', () => selecionarSituacao(b.dataset.sit)));
+
+  function selecionarSubCorrida(novo) {
+    subCorrida = novo;
+    abasSubCorrida.forEach((b) => { const ativo = b.dataset.sub === subCorrida; b.classList.toggle('is-active', ativo); b.setAttribute('aria-selected', String(ativo)); });
+    linhaV0.hidden = v0R.hidden = subCorrida !== 'boliche';
+    linhaMuc.hidden = mucR.hidden = subCorrida !== 'boliche';
+    reiniciar();
+  }
+  abasSubCorrida.forEach((b) => b.addEventListener('click', () => selecionarSubCorrida(b.dataset.sub)));
+
+  function selecionarSubIoio(novo) {
+    subIoio = novo;
+    abasSubIoio.forEach((b) => { const ativo = b.dataset.sub === subIoio; b.classList.toggle('is-active', ativo); b.setAttribute('aria-selected', String(ativo)); });
+    linhaRaioMesa.hidden = raioMesaR.hidden = subIoio !== 'puxado';
+    linhaPhi.hidden = phiR.hidden = subIoio !== 'puxado';
+    travarEixoMesa();
+    reiniciar();
+  }
+  abasSubIoio.forEach((b) => b.addEventListener('click', () => selecionarSubIoio(b.dataset.sub)));
+
+  botoesFormaIoio.forEach((b) => b.addEventListener('click', () => {
+    formaIoio = parseFloat(b.dataset.formaIoio);
+    botoesFormaIoio.forEach((x) => { const ativo = x === b; x.classList.toggle('is-active', ativo); x.setAttribute('aria-selected', String(ativo)); });
+    reiniciar();
+  }));
+
+  // --------------------------------------------------------
+  // CAPÍTULO 08: CONTROLES
+  // --------------------------------------------------------
+  function thetaAtual() { return parseFloat(thetaR.value) * Math.PI / 180; }
+  function raioAtual() { return parseFloat(rR.value); }
+  function v0Atual() { return parseFloat(v0R.value); }
+  function mucAtual() { return parseFloat(mucR.value); }
+  function eixoAtual() { return parseFloat(eixoR.value); }
+  function raioMesaAtual() { return parseFloat(raioMesaR.value); }
+  function phiAtual() { return parseFloat(phiR.value) * Math.PI / 180; }
+
+  thetaR.addEventListener('input', () => { oTheta.textContent = thetaR.value + '°'; if (!corpos) desenhar(); });
+  rR.addEventListener('input', () => { oR.textContent = fmt(raioAtual(), 2) + ' m'; if (!corpos) desenhar(); });
+  v0R.addEventListener('input', () => { oV0.textContent = fmt(v0Atual(), 1) + ' m/s'; if (!corpos) desenhar(); });
+  mucR.addEventListener('input', () => { oMuc.textContent = fmt(mucAtual(), 2); if (!corpos) desenhar(); });
+  eixoR.addEventListener('input', () => { oEixo.textContent = fmt(eixoAtual(), 3) + ' m'; if (!ioioVert) desenhar(); atualizarLeituras(); });
+  raioMesaR.addEventListener('input', () => { oRaioMesa.textContent = fmt(raioMesaAtual(), 2) + ' m'; travarEixoMesa(); desenhar(); atualizarLeituras(); });
+  phiR.addEventListener('input', () => { oPhi.textContent = phiR.value + '°'; desenhar(); atualizarLeituras(); });
+
+  // r (eixo) nunca pode exceder R (mesa) — travado para que φ0=acos(r/R) sempre exista
+  function travarEixoMesa() {
+    if (subIoio !== 'puxado') return;
+    const R = raioMesaAtual();
+    eixoR.max = String(R - 0.01);
+    if (eixoAtual() > R - 0.01) { eixoR.value = String(R - 0.01); oEixo.textContent = fmt(R - 0.01, 3) + ' m'; }
+  }
+
+  function soltarCorrida() {
+    corpos = FORMAS.map((f) => ({ forma: f, s: 0, v: 0, omega: 0, rolando: subCorrida !== 'boliche', terminado: false }));
+    tempoCorrida = 0;
+    estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+    dica.textContent = subCorrida === 'rampa' ? 'Descendo — Espaço pausa, R reinicia' : 'Deslizando até rolar — Espaço pausa, R reinicia';
+  }
+  bSoltar.addEventListener('click', soltarCorrida);
+
+  function soltarIoio() {
+    if (subIoio === 'vertical') {
+      ioioVert = { s: 0, v: 0, terminado: false };
+      dica.textContent = 'Descendo — Espaço pausa, R reinicia';
+    } else {
+      ioioVert = { ativo: true };
+      dica.textContent = 'Arraste φ — Espaço pausa, R reinicia';
+    }
+    estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+  }
+  bSoltarIoio.addEventListener('click', soltarIoio);
+
+  // --------------------------------------------------------
+  // CAPÍTULO 09: ARRASTAR A PONTA DO VETOR φ (puxado, gesto único)
+  // --------------------------------------------------------
+  function posPointer(e) { const r = tela.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+
+  function centroIoio() { const w = tela.clientWidth, h = tela.clientHeight; return { x: w * 0.5, y: h * 0.62 }; }
+
+  tela.addEventListener('pointerdown', (e) => {
+    if (!(situacao === 'ioio' && subIoio === 'puxado')) return;
+    const p = posPointer(e), c = centroIoio();
+    const comp = 70, phi = phiAtual();
+    const px = c.x + comp * Math.cos(phi), py = c.y - comp * Math.sin(phi);
+    if (Math.hypot(p.x - px, p.y - py) < 22) { arrastandoPhi = true; tela.setPointerCapture(e.pointerId); }
+  });
+  tela.addEventListener('pointermove', (e) => {
+    if (!arrastandoPhi) return;
+    const p = posPointer(e), c = centroIoio();
+    const ang = clamp(Math.atan2(-(p.y - c.y), p.x - c.x), 0, Math.PI / 2);
+    const graus = Math.round(ang * 180 / Math.PI);
+    phiR.value = String(graus); oPhi.textContent = graus + '°';
+    desenhar(); atualizarLeituras();
+  });
+  function soltarArrastoPhi() { arrastandoPhi = false; }
+  tela.addEventListener('pointerup', soltarArrastoPhi);
+  tela.addEventListener('pointercancel', soltarArrastoPhi);
+  tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') arrastandoPhi = false; });
+
+  // --------------------------------------------------------
+  // CAPÍTULO 10: TECLADO (padrão comum)
+  // --------------------------------------------------------
+  function alternarPausa() {
+    if (estado !== 'Rodando' && estado !== 'Pausado') return;
+    pausado = !pausado; estado = pausado ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado;
+  }
+  function reiniciar() {
+    corpos = null; ioioVert = null; arrastandoPhi = false; pausado = false; acumulador = 0; tempoCorrida = 0;
+    estado = 'Configurando'; estadoEl.textContent = estado;
+    dica.textContent = situacao === 'corrida'
+      ? (subCorrida === 'rampa' ? 'Ajuste o ângulo e largue os quatro corpos' : 'Ajuste v₀ e μc, depois largue')
+      : (subIoio === 'vertical' ? 'Escolha a forma e solte o ioiô' : 'Arraste φ para ver o ângulo crítico');
+    atualizarLeituras();
+    desenhar();
+  }
+  function acaoPrincipal() {
+    if (situacao === 'corrida' && !corpos) soltarCorrida();
+    else if (situacao === 'ioio' && !ioioVert) soltarIoio();
+  }
+  function onKeydown(e) {
+    const alvo = document.activeElement;
+    if (alvo && /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(alvo.tagName) && alvo !== tela) return;
+    if (e.key === ' ') { alternarPausa(); e.preventDefault(); }
+    else if (e.key.toLowerCase() === 'r') { reiniciar(); e.preventDefault(); }
+    else if (e.key === 'Enter') { acaoPrincipal(); e.preventDefault(); }
+  }
+  window.addEventListener('keydown', onKeydown);
+
+  // --------------------------------------------------------
+  // CAPÍTULO 11: LEITURAS E INVARIANTE
+  // --------------------------------------------------------
+  function atualizarLeituras() {
+    if (situacao === 'corrida') {
+      chaveInv.textContent = 'E (num)'; chaveInvAn.textContent = 'E esperado';
+      if (!corpos) { invNum.textContent = '—'; invAn.textContent = '—'; oErro.textContent = '—'; pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere'; return; }
+      // invariante da esfera maciça (sempre a primeira a chegar) representa as 4
+      const theta = thetaAtual(), coef = FORMAS[1].coef;
+      const h0 = subCorrida === 'rampa' ? L_VISIVEL * Math.sin(theta) : 0;
+      const c = corpos[1];
+      const eNum = subCorrida === 'rampa'
+        ? energiaCorrida(M_PADRAO, G, h0, c.s, theta, c.v, coef)
+        : 0.5 * M_PADRAO * c.v * c.v * (1 + coef) + 0; // boliche: só cinética (piso plano)
+      const eAn = subCorrida === 'rampa' ? M_PADRAO * G * h0 : 0.5 * M_PADRAO * v0Atual() * v0Atual();
+      invNum.textContent = fmt(eNum, 3) + ' J';
+      invAn.textContent = fmt(eAn, 3) + ' J';
+      const erro = Math.abs(eNum - eAn) / Math.max(1e-9, Math.abs(eAn));
+      oErro.textContent = (erro * 100).toFixed(4) + ' %';
+      const ok = erro < 1e-3;
+      pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
+      pill.textContent = ok ? 'Confere' : 'Divergindo';
+    } else if (subIoio === 'vertical') {
+      chaveInv.textContent = 'E (num)'; chaveInvAn.textContent = 'E esperado';
+      if (!ioioVert) { invNum.textContent = '—'; invAn.textContent = '—'; oErro.textContent = '—'; pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere'; return; }
+      const eRes = energiaIoioVertical(M_PADRAO, G, ioioVert.s, ioioVert.v, formaIoio);
+      invNum.textContent = fmt(0.5 * M_PADRAO * ioioVert.v * ioioVert.v * (1 + formaIoio), 3) + ' J';
+      invAn.textContent = fmt(M_PADRAO * G * ioioVert.s, 3) + ' J';
+      const erro = Math.abs(eRes) / Math.max(1e-9, M_PADRAO * G * Math.max(ioioVert.s, 1e-6));
+      oErro.textContent = (erro * 100).toFixed(4) + ' %';
+      const ok = erro < 1e-3 || ioioVert.s < 1e-6;
+      pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
+      pill.textContent = ok ? 'Confere' : 'Divergindo';
+    } else {
+      const r = eixoAtual(), R = raioMesaAtual();
+      const phi0 = anguloCriticoPuxado(r, R);
+      chaveInv.textContent = 'cosφ₀'; chaveInvAn.textContent = 'r/R';
+      invNum.textContent = fmt(Math.cos(phi0), 4);
+      invAn.textContent = fmt(r / R, 4);
+      oErro.textContent = fmt(Math.abs(Math.cos(phi0) - r / R), 6);
+      pill.className = 'ds-pill is-ok';
+      const txt = estadoPuxado(phiAtual(), phi0);
+      pill.textContent = txt === 'equilibrio' ? 'Equilíbrio' : (txt === 'avança e enrola' ? 'Avança e enrola' : 'Recua e desenrola');
+      if (txt === 'equilibrio') pill.className = 'ds-pill is-wait';
+    }
+  }
+
+  // --------------------------------------------------------
+  // CAPÍTULO 12: DESENHO — CORRIDA (RAMPA/BOLICHE)
+  // --------------------------------------------------------
+  function prepararTela() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = palco.clientWidth, h = palco.clientHeight;
+    tela.style.width = w + 'px'; tela.style.height = h + 'px';
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (tela.width !== pw || tela.height !== ph) { tela.width = pw; tela.height = ph; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function desenharCorrida() {
+    const w = tela.clientWidth, h = tela.clientHeight, margem = 30;
+    const theta = subCorrida === 'rampa' ? thetaAtual() : 0;
+    const R = raioAtual();
+    const compPx = Math.min(w, h) * 0.66;
+    const baseX = margem + 16, baseY = h - margem;
+    const topX = subCorrida === 'rampa' ? baseX + compPx * Math.cos(theta) : w - margem;
+    const topY = subCorrida === 'rampa' ? baseY - compPx * Math.sin(theta) : baseY;
+
+    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
+    if (subCorrida === 'rampa') {
+      ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(baseX, baseY); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(margem, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
+    }
+
+    const d = subCorrida === 'rampa' ? { x: -Math.cos(theta), y: Math.sin(theta) } : { x: 1, y: 0 };
+    const pxPerMetro = compPx / L_VISIVEL;
+    const raioPx = clamp(R * 220, 7, 16);
+
+    FORMAS.forEach((f, i) => {
+      const c = corpos ? corpos[i] : { s: 0, omega: 0, rolando: false };
+      const origemX = subCorrida === 'rampa' ? topX : margem;
+      const sPx = Math.min(c.s, L_VISIVEL) * pxPerMetro;
+      // rampa: todos na mesma linha (descem juntos); boliche: uma raia por forma
+      const cx = subCorrida === 'rampa' ? origemX + d.x * sPx : margem + sPx;
+      const cy = subCorrida === 'rampa'
+        ? topY + d.y * sPx
+        : margem + 20 + i * ((h - margem - 20 - margem) / FORMAS.length);
+
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(c.s / Math.max(R, 1e-6));
+      ctx.beginPath(); ctx.arc(0, 0, raioPx, 0, Math.PI * 2);
+      ctx.fillStyle = CORES_FORMA[i]; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+      // traço radial fino girando com ω (anel/esfera oca e também os outros, sutil)
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx, 0); ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
+
+      // No início da rampa os 4 corpos coincidem (saem do mesmo ponto,
+      // fisicamente correto) — escalona só o rótulo por índice, senão os
+      // 4 nomes ficam ilegíveis empilhados no mesmo pixel.
+      const rotuloY = subCorrida === 'rampa'
+        ? cy + raioPx + 10 + i * 11
+        : cy - raioPx - 14;
+      ctx.font = '600 10px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillStyle = 'rgba(10,17,28,0.75)'; ctx.fillText(f.nome, cx, rotuloY + 1);
+      ctx.fillStyle = '#eef3f6'; ctx.fillText(f.nome, cx, rotuloY);
+    });
+
+    // boliche: seta da velocidade do ponto de contato (v-ωR), some ao rolar
+    if (subCorrida === 'boliche' && corpos) {
+      const c0 = corpos[1]; // esfera maciça como referência visual
+      const vContato = c0.v - c0.omega * R;
+      if (!c0.rolando && Math.abs(vContato) > 1e-3) {
+        const cx = margem + Math.min(c0.s, L_VISIVEL) * pxPerMetro;
+        const cy = margem + 20 + 1 * ((h - margem - 20 - margem) / FORMAS.length) - raioPx - 10;
+        const len = clamp(30 * Math.pow(Math.abs(vContato) / Math.max(1, v0Atual()), 1 / 3), 10, 40);
+        seta(ctx, cx, cy, cx + Math.sign(vContato) * len, cy, COR_A, 1.4, false);
+        rotuloVetor(ctx, 'v-ωR = ' + fmt(vContato, 2) + ' m/s', cx + 6, cy - 10, COR_A);
+      }
+    }
+
+    ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(10,17,28,0.55)'; ctx.fillRect(8, h - 24, 130, 20);
+    ctx.fillStyle = COR_A; ctx.fillText('● v-ωR', 14, h - 14);
+  }
+
+  // --------------------------------------------------------
+  // CAPÍTULO 13: DESENHO — IOIÔ (VERTICAL/PUXADO)
+  // --------------------------------------------------------
+  function desenharIoio() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    if (subIoio === 'vertical') {
+      const topoY = 24, cx = w / 2;
+      const pxPerMetro = (h - 80) / 2;
+      const s = ioioVert ? ioioVert.s : 0;
+      const cy = clamp(topoY + 20 + s * pxPerMetro, topoY + 20, h - 40);
+      ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx, topoY); ctx.lineTo(cx, cy - 22); ctx.stroke();
+      const raioPx = 22;
+      ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 2);
+      ctx.fillStyle = formaIoio < 0.75 ? '#5aa8f5' : '#f0c060'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(s / Math.max(eixoAtual(), 1e-6));
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx, 0); ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.stroke();
+      ctx.restore();
+
+      const v = ioioVert ? ioioVert.v : 0;
+      if (Math.abs(v) > 0.02) {
+        const len = clamp(26 * Math.pow(Math.abs(v) / 2, 1 / 3), 12, 50);
+        seta(ctx, cx + 30, cy, cx + 30, cy + len, COR_V, 1.8, false);
+        rotuloVetor(ctx, 'v = ' + fmt(v, 2) + ' m/s', cx + 36, cy + len / 2, COR_V);
+      }
+      ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(10,17,28,0.75)'; ctx.fillText('θ=90° (caso da rampa)', 12, h - 12);
+    } else {
+      const c = centroIoio(), R = raioMesaAtual(), r = eixoAtual();
+      const raioPx = 50;
+      ctx.beginPath(); ctx.arc(c.x, c.y, raioPx, 0, Math.PI * 2);
+      ctx.fillStyle = '#83a8ba'; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x, c.y, raioPx * (r / R), 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(10,17,28,0.5)'; ctx.stroke();
+
+      const phi0 = anguloCriticoPuxado(r, R);
+      // leque tracejado em φ0 (fixo)
+      seta(ctx, c.x, c.y, c.x + raioPx * 1.4 * Math.cos(phi0), c.y - raioPx * 1.4 * Math.sin(phi0), 'rgba(169,211,255,0.5)', 1.2, true);
+      rotuloVetor(ctx, 'φ₀ = ' + fmt(phi0 * 180 / Math.PI, 0) + '°', c.x + raioPx * 1.4 * Math.cos(phi0) + 6, c.y - raioPx * 1.4 * Math.sin(phi0), 'rgba(169,211,255,0.8)');
+
+      // vetor F arrastável, ângulo φ
+      const phi = phiAtual();
+      const compF = 70;
+      const fx = c.x + compF * Math.cos(phi), fy = c.y - compF * Math.sin(phi);
+      seta(ctx, c.x, c.y, fx, fy, COR_RES, 2.2, false);
+      rotuloVetor(ctx, 'F, φ = ' + Math.round(phi * 180 / Math.PI) + '°', fx + 6, fy, COR_RES);
+
+      ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(10,17,28,0.75)'; ctx.fillText('cosφ₀ = r/R', 12, h - 12);
+    }
+  }
+
+  function desenhar() {
+    prepararTela();
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
+    if (situacao === 'corrida') desenharCorrida(); else desenharIoio();
+    ctx.restore();
+  }
+
+  // --------------------------------------------------------
+  // CAPÍTULO 14: LOOP DE SIMULAÇÃO
+  // --------------------------------------------------------
+  const DT_FISICA = 1 / 240;
+  let acumulador = 0, ultimo = 0, raf = 0;
+
+  function passo(agora) {
+    raf = requestAnimationFrame(passo);
+    if (!ultimo) ultimo = agora;
+    let dt = Math.min((agora - ultimo) / 1000, 0.05);
+    ultimo = agora;
+
+    if (estado === 'Rodando' && !pausado) {
+      acumulador += dt;
+      while (acumulador >= DT_FISICA) {
+        if (situacao === 'corrida' && corpos) {
+          const theta = thetaAtual(), R = raioAtual(), muc = mucAtual();
+          corpos = corpos.map((c) => {
+            if (c.terminado) return c;
+            let nova;
+            if (subCorrida === 'rampa') {
+              const a = aceleracaoRampa(G, theta, c.forma.coef);
+              nova = { ...c, ...passoRampa(c, a, DT_FISICA) };
+            } else {
+              nova = { ...c, ...passoBoliche(c, G, muc, c.forma.coef, R, DT_FISICA) };
+            }
+            if (nova.s >= L_VISIVEL) nova.terminado = true;
+            return nova;
+          });
+          if (corpos.every((c) => c.terminado)) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Corrida terminou — R reinicia'; }
+        } else if (situacao === 'ioio' && subIoio === 'vertical' && ioioVert && !ioioVert.terminado) {
+          const a = aceleracaoIoioVertical(G, formaIoio);
+          ioioVert = { ...ioioVert, ...passoIoioVertical(ioioVert, a, DT_FISICA) };
+          if (ioioVert.s >= 1.6) { ioioVert.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim da fita — R reinicia'; }
+        }
+        acumulador -= DT_FISICA;
+      }
+    }
+
+    atualizarLeituras();
+    desenhar();
+  }
+
+  const ro = new ResizeObserver(() => { ajustarLayout(); desenhar(); });
+  ro.observe(container);
+
+  ajustarLayout();
+  reiniciar();
+  raf = requestAnimationFrame(passo);
+
+  function destruir() {
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    window.removeEventListener('keydown', onKeydown);
+    container.innerHTML = '';
+  }
+
+  return { destruir };
+}

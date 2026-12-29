@@ -86,6 +86,28 @@ export function medirPeriodoMola(k, m, x0, dt) {
 }
 
 // --------------------------------------------------------
+// CAPÍTULO 13: FÍSICA — PRANCHA COM BLOCO SOLTO (5.14)
+// --------------------------------------------------------
+// Bloco (m) sobre prancha (M), prancha sobre mesa sem atrito. Abaixo
+// de F_max os dois andam juntos (atrito estático do bloco segura);
+// acima, a prancha desliza sob o bloco com atrito cinético nos dois.
+export function fMaxPrancha(m, M, mue) { return (M + m) * mue * G; }
+export function aBlocoPrancha(muc) { return muc * G; }
+export function aPranchaPrancha(F, m, M, muc) { return (F - muc * m * G) / M; }
+// Tempo até o bloco cair da ponta da prancha (comprimento livre L);
+// Infinity se a prancha não acelera mais que o bloco (nunca cai).
+export function tempoQuedaPrancha(L, aPranchaVal, aBlocoVal) {
+  const rel = aPranchaVal - aBlocoVal;
+  return rel > 0 ? Math.sqrt(2 * L / rel) : Infinity;
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 14: FÍSICA — ASSOCIAÇÃO DE MOLAS (5.6, 5.8)
+// --------------------------------------------------------
+export function kSerie(k1, k2) { return (k1 * k2) / (k1 + k2); }
+export function kParalelo(k1, k2) { return k1 + k2; }
+
+// --------------------------------------------------------
 // CAPÍTULO 03: GEOMETRIA DE VETORES (padrão comum, seção 0 da espec)
 // --------------------------------------------------------
 const COR_FORCA = '#5e5ce6';  // forças individuais (peso, normal, atrito)
@@ -143,10 +165,11 @@ export function montar(container, utilidades) {
       <div class="ds-segmented" role="tablist" aria-label="Sub-modo">
         <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sub="plano">Plano+Atrito</button>
         <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="mola">Mola</button>
+        <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="prancha">Prancha</button>
       </div>
     </div>
     <main class="lab-stage" id="pamPalco">
-      <canvas id="pamTela" tabindex="0" role="img" aria-label="Cena do plano inclinado com atrito, ou da mola de Hooke."></canvas>
+      <canvas id="pamTela" tabindex="0" role="img" aria-label="Cena do plano inclinado com atrito, da mola de Hooke ou da prancha com bloco solto."></canvas>
       <p class="lab-hint" id="pamDica" aria-live="polite">Ajuste o ângulo e solte o bloco</p>
     </main>
     <aside class="lab-panel" aria-label="Controles e medidas">
@@ -166,13 +189,40 @@ export function montar(container, utilidades) {
 
       <section class="lab-card" id="pamCardMola" hidden>
         <h2>Mola</h2>
-        <div class="lab-row"><span class="lab-key">k</span><output id="pamOK">50 N/m</output></div>
+        <div class="ds-segmented" role="tablist" aria-label="Associação de molas" id="pamAssocGrupo">
+          <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-assoc="simples">Simples</button>
+          <button class="ds-segment" type="button" role="tab" aria-selected="false" data-assoc="serie">Série</button>
+          <button class="ds-segment" type="button" role="tab" aria-selected="false" data-assoc="paralelo">Paralelo</button>
+        </div>
+        <div class="lab-row" id="pamLinhaK"><span class="lab-key">k</span><output id="pamOK">50 N/m</output></div>
         <input class="ds-range" id="pamK" type="range" min="5" max="200" step="1" value="50">
+        <div class="lab-row" id="pamLinhaK1" hidden><span class="lab-key">k₁</span><output id="pamOK1">100 N/m</output></div>
+        <input class="ds-range" id="pamK1" type="range" min="5" max="500" step="1" value="100" hidden>
+        <div class="lab-row" id="pamLinhaK2" hidden><span class="lab-key">k₂</span><output id="pamOK2">300 N/m</output></div>
+        <input class="ds-range" id="pamK2" type="range" min="5" max="500" step="1" value="300" hidden>
+        <div class="lab-row"><span class="lab-key">k efetivo</span><output id="pamOKef">50 N/m</output></div>
         <div class="lab-row"><span class="lab-key">m</span><output id="pamOMm">1,0 kg</output></div>
         <input class="ds-range" id="pamMm" type="range" min="0.1" max="5" step="0.1" value="1">
         <div class="lab-row"><span class="lab-key">x₀</span><output id="pamOX0">0,30 m</output></div>
         <input class="ds-range" id="pamX0" type="range" min="-0.5" max="0.5" step="0.01" value="0.3">
         <button class="lab-btn is-primary" id="pamSoltarMola" type="button" aria-keyshortcuts="Enter">Soltar</button>
+      </section>
+
+      <section class="lab-card" id="pamCardPrancha" hidden>
+        <h2>Prancha com bloco</h2>
+        <div class="lab-row"><span class="lab-key">m (bloco)</span><output id="pamOMb">0,5 kg</output></div>
+        <input class="ds-range" id="pamMb" type="range" min="0.1" max="5" step="0.1" value="0.5">
+        <div class="lab-row"><span class="lab-key">M (prancha)</span><output id="pamOMp">2,0 kg</output></div>
+        <input class="ds-range" id="pamMp" type="range" min="0.5" max="10" step="0.1" value="2">
+        <div class="lab-row"><span class="lab-key">μₑ</span><output id="pamOMue">0,40</output></div>
+        <input class="ds-range" id="pamMue" type="range" min="0.1" max="1" step="0.05" value="0.4">
+        <div class="lab-row"><span class="lab-key">μc</span><output id="pamOMuc">0,30</output></div>
+        <input class="ds-range" id="pamMuc" type="range" min="0" max="1" step="0.05" value="0.3">
+        <div class="lab-row"><span class="lab-key">F</span><output id="pamOF">10,0 N</output></div>
+        <input class="ds-range" id="pamF" type="range" min="0" max="50" step="0.5" value="10">
+        <div class="lab-row"><span class="lab-key">L</span><output id="pamOL">1,5 m</output></div>
+        <input class="ds-range" id="pamL" type="range" min="0.5" max="3" step="0.1" value="1.5">
+        <button class="lab-btn is-primary" id="pamAplicarF" type="button" aria-keyshortcuts="Enter">Aplicar força</button>
       </section>
 
       <section class="lab-card">
@@ -181,6 +231,8 @@ export function montar(container, utilidades) {
         <div class="lab-row" id="pamLinhaEstMax"><span class="lab-key">μs·mg·cosθ</span><output id="pamEstMax">—</output></div>
         <div class="lab-row" id="pamLinhaEc" hidden><span class="lab-key">Ec</span><output id="pamEc">—</output></div>
         <div class="lab-row" id="pamLinhaEp" hidden><span class="lab-key">Ep</span><output id="pamEp">—</output></div>
+        <div class="lab-row" id="pamLinhaFmax" hidden><span class="lab-key">F_max</span><output id="pamFmax">—</output></div>
+        <div class="lab-row" id="pamLinhaFaplicada" hidden><span class="lab-key">F aplicada</span><output id="pamFaplicada">—</output></div>
         <div class="lab-row">
           <span class="lab-key">erro</span>
           <span class="fis-par"><output id="pamErro">—</output><span class="ds-pill is-ok" id="pamPill">Confere</span></span>
@@ -223,10 +275,13 @@ export function montar(container, utilidades) {
   const abas = container.querySelectorAll('[data-sub]');
   const cardPlano = container.querySelector('#pamCardPlano');
   const cardMola = container.querySelector('#pamCardMola');
+  const cardPrancha = container.querySelector('#pamCardPrancha');
   const linhaMotriz = container.querySelector('#pamLinhaMotriz');
   const linhaEstMax = container.querySelector('#pamLinhaEstMax');
   const linhaEc = container.querySelector('#pamLinhaEc');
   const linhaEp = container.querySelector('#pamLinhaEp');
+  const linhaFmax = container.querySelector('#pamLinhaFmax');
+  const linhaFaplicada = container.querySelector('#pamLinhaFaplicada');
 
   const thetaR = container.querySelector('#pamTheta'), oTheta = container.querySelector('#pamOTheta');
   const musR = container.querySelector('#pamMus'), oMus = container.querySelector('#pamOMus');
@@ -235,18 +290,36 @@ export function montar(container, utilidades) {
   const bSoltar = container.querySelector('#pamSoltar');
 
   const kR = container.querySelector('#pamK'), oK = container.querySelector('#pamOK');
+  const k1R = container.querySelector('#pamK1'), oK1 = container.querySelector('#pamOK1');
+  const k2R = container.querySelector('#pamK2'), oK2 = container.querySelector('#pamOK2');
+  const oKef = container.querySelector('#pamOKef');
+  const assocBotoes = container.querySelectorAll('[data-assoc]');
+  const linhaK = container.querySelector('#pamLinhaK');
+  const linhaK1 = container.querySelector('#pamLinhaK1');
+  const linhaK2 = container.querySelector('#pamLinhaK2');
   const mmR = container.querySelector('#pamMm'), oMm = container.querySelector('#pamOMm');
   const x0R = container.querySelector('#pamX0'), oX0 = container.querySelector('#pamOX0');
   const bSoltarMola = container.querySelector('#pamSoltarMola');
+
+  const mbR = container.querySelector('#pamMb'), oMb = container.querySelector('#pamOMb');
+  const mpR = container.querySelector('#pamMp'), oMp = container.querySelector('#pamOMp');
+  const mueR = container.querySelector('#pamMue'), oMue = container.querySelector('#pamOMue');
+  const mucR = container.querySelector('#pamMuc'), oMuc = container.querySelector('#pamOMuc');
+  const fR = container.querySelector('#pamF'), oF = container.querySelector('#pamOF');
+  const lR = container.querySelector('#pamL'), oL = container.querySelector('#pamOL');
+  const bAplicarF = container.querySelector('#pamAplicarF');
 
   const oMotriz = container.querySelector('#pamMotriz');
   const oEstMax = container.querySelector('#pamEstMax');
   const oEc = container.querySelector('#pamEc');
   const oEp = container.querySelector('#pamEp');
+  const oFmax = container.querySelector('#pamFmax');
+  const oFaplicada = container.querySelector('#pamFaplicada');
   const oErro = container.querySelector('#pamErro');
   const pill = container.querySelector('#pamPill');
 
-  let sub = 'plano';     // 'plano' | 'mola'
+  let sub = 'plano';     // 'plano' | 'mola' | 'prancha'
+  let assoc = 'simples';  // 'simples' | 'serie' | 'paralelo' (mola)
   let estado = 'Configurando'; // Configurando | Rodando | Pausado | Terminado
   let pausado = false;
 
@@ -258,6 +331,9 @@ export function montar(container, utilidades) {
   let x0Pos = parseFloat(x0R.value);
   let arrastandoMola = false;
   let mola = null; // { x, v, a, t, terminado }
+
+  // ----- prancha: estado em andamento (closed-form, não integrado) -----
+  let prancha = null; // { F, fmax, aBloco, aPrancha, tQueda, t, terminado, desliza }
 
   // --------------------------------------------------------
   // CAPÍTULO 05: TROCA DE SUB-MODO
@@ -271,8 +347,10 @@ export function montar(container, utilidades) {
     });
     cardPlano.hidden = sub !== 'plano';
     cardMola.hidden = sub !== 'mola';
+    cardPrancha.hidden = sub !== 'prancha';
     linhaMotriz.hidden = linhaEstMax.hidden = sub !== 'plano';
     linhaEc.hidden = linhaEp.hidden = sub !== 'mola';
+    linhaFmax.hidden = linhaFaplicada.hidden = sub !== 'prancha';
     reiniciar();
   }
   abas.forEach((b) => b.addEventListener('click', () => selecionarSub(b.dataset.sub)));
@@ -308,14 +386,43 @@ export function montar(container, utilidades) {
   // CAPÍTULO 07: CONTROLES (mola) — x0 por slider ou por arrasto do bloco
   // --------------------------------------------------------
   function kAtual() { return parseFloat(kR.value); }
+  function k1Atual() { return parseFloat(k1R.value); }
+  function k2Atual() { return parseFloat(k2R.value); }
   function massaMolaAtual() { return parseFloat(mmR.value); }
+  // k efetivo: Simples usa o slider único; Série/Paralelo recombinam k1,k2
+  // pelas fórmulas de associação (5.6/5.8), reaproveitando 100% do motor
+  // passoMola — só a rigidez de entrada muda.
+  function kEfetivo() {
+    if (assoc === 'serie') return kSerie(k1Atual(), k2Atual());
+    if (assoc === 'paralelo') return kParalelo(k1Atual(), k2Atual());
+    return kAtual();
+  }
+  function atualizarKEf() { oKef.textContent = Math.round(kEfetivo()) + ' N/m'; }
 
-  kR.addEventListener('input', () => { oK.textContent = Math.round(kAtual()) + ' N/m'; if (!mola) desenhar(); atualizarLeituras(); });
+  function selecionarAssoc(novo) {
+    assoc = novo;
+    assocBotoes.forEach((b) => {
+      const ativo = b.dataset.assoc === assoc;
+      b.classList.toggle('is-active', ativo);
+      b.setAttribute('aria-selected', String(ativo));
+    });
+    const simples = assoc === 'simples';
+    linhaK.hidden = kR.hidden = !simples;
+    linhaK1.hidden = k1R.hidden = simples;
+    linhaK2.hidden = k2R.hidden = simples;
+    atualizarKEf();
+    reiniciar();
+  }
+  assocBotoes.forEach((b) => b.addEventListener('click', () => selecionarAssoc(b.dataset.assoc)));
+
+  kR.addEventListener('input', () => { oK.textContent = Math.round(kAtual()) + ' N/m'; atualizarKEf(); if (!mola) desenhar(); atualizarLeituras(); });
+  k1R.addEventListener('input', () => { oK1.textContent = Math.round(k1Atual()) + ' N/m'; atualizarKEf(); if (!mola) desenhar(); atualizarLeituras(); });
+  k2R.addEventListener('input', () => { oK2.textContent = Math.round(k2Atual()) + ' N/m'; atualizarKEf(); if (!mola) desenhar(); atualizarLeituras(); });
   mmR.addEventListener('input', () => { oMm.textContent = fmt(massaMolaAtual(), 1) + ' kg'; if (!mola) desenhar(); atualizarLeituras(); });
   x0R.addEventListener('input', () => { x0Pos = parseFloat(x0R.value); oX0.textContent = fmt(x0Pos, 2) + ' m'; if (!mola) desenhar(); });
 
   function soltarMola() {
-    mola = { x: x0Pos, v: 0, a: -kAtual() * x0Pos / massaMolaAtual(), t: 0, terminado: false };
+    mola = { x: x0Pos, v: 0, a: -kEfetivo() * x0Pos / massaMolaAtual(), t: 0, terminado: false };
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Oscilando — Espaço pausa, R reinicia';
@@ -351,6 +458,48 @@ export function montar(container, utilidades) {
   tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') arrastandoMola = false; });
 
   // --------------------------------------------------------
+  // CAPÍTULO 15: CONTROLES (prancha) — μc nunca excede μₑ (trava obrigatória)
+  // --------------------------------------------------------
+  function mbAtual() { return parseFloat(mbR.value); }
+  function mpAtual() { return parseFloat(mpR.value); }
+  function mueAtual() { return parseFloat(mueR.value); }
+  function mucAtual() { return parseFloat(mucR.value); }
+  function fAtual() { return parseFloat(fR.value); }
+  function lAtual() { return parseFloat(lR.value); }
+
+  function travarMuc() {
+    const mue = mueAtual();
+    mucR.max = String(mue);
+    if (mucAtual() > mue) { mucR.value = String(mue); oMuc.textContent = fmt(mue, 2); }
+  }
+  mbR.addEventListener('input', () => { oMb.textContent = fmt(mbAtual(), 1) + ' kg'; if (!prancha) desenhar(); atualizarLeituras(); });
+  mpR.addEventListener('input', () => { oMp.textContent = fmt(mpAtual(), 1) + ' kg'; if (!prancha) desenhar(); atualizarLeituras(); });
+  mueR.addEventListener('input', () => { oMue.textContent = fmt(mueAtual(), 2); travarMuc(); if (!prancha) desenhar(); atualizarLeituras(); });
+  mucR.addEventListener('input', () => { oMuc.textContent = fmt(mucAtual(), 2); if (!prancha) desenhar(); atualizarLeituras(); });
+  fR.addEventListener('input', () => { oF.textContent = fmt(fAtual(), 1) + ' N'; if (!prancha) desenhar(); atualizarLeituras(); });
+  lR.addEventListener('input', () => { oL.textContent = fmt(lAtual(), 1) + ' m'; if (!prancha) desenhar(); });
+  travarMuc();
+
+  // Fórmula fechada (5.14): abaixo de F_max os dois andam juntos; acima,
+  // a prancha e o bloco aceleram com valores distintos e constantes —
+  // a queda é um instante calculado, nunca integrado passo a passo.
+  function aplicarForca() {
+    const m = mbAtual(), M = mpAtual(), mue = mueAtual(), muc = mucAtual(), F = fAtual(), L = lAtual();
+    const fmax = fMaxPrancha(m, M, mue);
+    if (F <= fmax) {
+      prancha = { F, fmax, aBloco: 0, aPrancha: 0, tQueda: Infinity, t: 0, terminado: true, desliza: false };
+      estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+      dica.textContent = 'Anda junto — não desliza (R reinicia)';
+    } else {
+      const aB = aBlocoPrancha(muc), aP = aPranchaPrancha(F, m, M, muc);
+      prancha = { F, fmax, aBloco: aB, aPrancha: aP, tQueda: tempoQuedaPrancha(L, aP, aB), t: 0, terminado: false, desliza: true };
+      estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+      dica.textContent = 'Prancha deslizando — Espaço pausa, R reinicia';
+    }
+  }
+  bAplicarF.addEventListener('click', aplicarForca);
+
+  // --------------------------------------------------------
   // CAPÍTULO 09: TECLADO (padrão comum)
   // --------------------------------------------------------
   function alternarPausa() {
@@ -360,15 +509,18 @@ export function montar(container, utilidades) {
     estadoEl.textContent = estado;
   }
   function reiniciar() {
-    bloco = null; mola = null; arrastandoMola = false; pausado = false; acumulador = 0;
+    bloco = null; mola = null; prancha = null; arrastandoMola = false; pausado = false; acumulador = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
-    dica.textContent = sub === 'plano' ? 'Ajuste o ângulo e solte o bloco' : 'Arraste o bloco contra a mola ou use x₀';
+    dica.textContent = sub === 'plano' ? 'Ajuste o ângulo e solte o bloco'
+      : sub === 'mola' ? 'Arraste o bloco contra a mola ou use x₀'
+      : 'Ajuste F e aplique a força';
     atualizarLeituras();
     desenhar();
   }
   function acaoPrincipal() {
     if (sub === 'plano' && !bloco) soltarBloco();
     else if (sub === 'mola' && !mola) soltarMola();
+    else if (sub === 'prancha' && !prancha) aplicarForca();
   }
   function onKeydown(e) {
     const alvo = document.activeElement;
@@ -412,8 +564,8 @@ export function montar(container, utilidades) {
         pill.className = 'ds-pill ' + (motrizKg <= estMaxKg ? 'is-ok' : 'is-wait');
         pill.textContent = motrizKg <= estMaxKg ? 'Fica em repouso' : 'Desliza ao soltar';
       }
-    } else {
-      const k = kAtual(), m = massaMolaAtual();
+    } else if (sub === 'mola') {
+      const k = kEfetivo(), m = massaMolaAtual();
       if (mola) {
         const ec = energiaCineticaMola(m, mola.v), ep = energiaPotencialMola(k, mola.x);
         const eAtual = ec + ep, eInicial = energiaPotencialMola(k, x0Pos);
@@ -427,6 +579,31 @@ export function montar(container, utilidades) {
       } else {
         oEc.textContent = '0,000 J'; oEp.textContent = fmt(energiaPotencialMola(k, x0Pos), 3) + ' J'; oErro.textContent = '—';
         pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere';
+      }
+    } else {
+      // prancha: F_max × F aplicada é o mesmo par motriz/limite do plano;
+      // uma vez deslizando, o invariante compara t_queda previsto (fórmula
+      // fechada) × medido (tempo real decorrido até o bloco cair).
+      const m = mbAtual(), M = mpAtual(), mue = mueAtual(), F = fAtual();
+      const fmax = fMaxPrancha(m, M, mue);
+      oFmax.textContent = fmt(fmax, 2) + ' N';
+      oFaplicada.textContent = fmt(prancha ? prancha.F : F, 2) + ' N';
+      if (!prancha) {
+        oErro.textContent = '—';
+        pill.className = 'ds-pill ' + (F <= fmax ? 'is-ok' : 'is-wait');
+        pill.textContent = F <= fmax ? 'Anda junto' : 'Desliza ao aplicar';
+      } else if (!prancha.desliza) {
+        oErro.textContent = '0 % (anda junto)';
+        pill.className = 'ds-pill is-ok'; pill.textContent = 'Anda junto';
+      } else if (!prancha.terminado) {
+        oErro.textContent = '—';
+        pill.className = 'ds-pill is-wait'; pill.textContent = 'Caindo…';
+      } else {
+        const erroRel = Math.abs(prancha.t - prancha.tQueda) / prancha.tQueda;
+        oErro.textContent = (erroRel * 100).toFixed(2) + ' %';
+        const ok = erroRel < 0.02;
+        pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
+        pill.textContent = ok ? 'Confere (caiu)' : 'Divergindo';
       }
     }
   }
@@ -518,7 +695,7 @@ export function montar(container, utilidades) {
 
   function desenharMola() {
     const w = tela.clientWidth, h = tela.clientHeight, meio = h / 2;
-    const k = kAtual(), m = massaMolaAtual();
+    const k = kEfetivo(), m = massaMolaAtual();
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(28, meio); ctx.lineTo(w - 28, meio); ctx.stroke();
 
@@ -572,13 +749,56 @@ export function montar(container, utilidades) {
     ctx.fillStyle = COR_V; ctx.fillText('● v', 54, h - 14);
   }
 
+  // --------------------------------------------------------
+  // CAPÍTULO 16: DESENHO DA PRANCHA (5.14)
+  // --------------------------------------------------------
+  function desenharPrancha() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    const margem = 30;
+    const m = mbAtual(), M = mpAtual(), mue = mueAtual(), F = fAtual(), L = lAtual();
+    const chaoY = h - margem;
+
+    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(margem, chaoY); ctx.lineTo(w - margem, chaoY); ctx.stroke();
+
+    const prW = Math.min(w - 2 * margem - 20, 260), prH = 14;
+    const prX = margem + 10, prY = chaoY - prH - 4;
+    ctx.fillStyle = 'rgba(169,211,255,0.35)'; ctx.fillRect(prX, prY, prW, prH);
+
+    const rel = prancha ? Math.min(prancha.t, Number.isFinite(prancha.tQueda) ? prancha.tQueda : prancha.t) : 0;
+    const relPos = prancha && prancha.desliza ? 0.5 * (prancha.aPrancha - prancha.aBloco) * rel * rel : 0;
+    const relPosClamp = clamp(relPos, 0, L);
+    const bx = prX + (relPosClamp / L) * (prW - 18) + 9;
+    const caiu = !!(prancha && prancha.terminado && prancha.desliza);
+    const by = caiu ? prY + 30 : prY - 10;
+
+    const lado = 16;
+    const grad = ctx.createLinearGradient(bx - lado / 2, by - lado / 2, bx + lado / 2, by + lado / 2);
+    grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5e5ce6');
+    ctx.fillStyle = grad; ctx.fillRect(bx - lado / 2, by - lado / 2, lado, lado);
+
+    // vetor força aplicada na prancha (vermelho)
+    const refF = Math.max(1, fMaxPrancha(m, M, mue));
+    const lenF = escalaVetor(F, refF, 30);
+    if (lenF > 0) {
+      seta(ctx, prX + prW / 2, prY, prX + prW / 2 + lenF, prY, COR_RES, 2.2, !prancha);
+      rotuloVetor(ctx, 'F = ' + fmt(F, 1) + ' N', prX + prW / 2, prY, prX + prW / 2 + lenF, prY, -12, COR_RES);
+    }
+
+    ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(10,17,28,0.55)'; ctx.fillRect(8, h - 24, 70, 20);
+    ctx.fillStyle = COR_RES; ctx.fillText('● F', 14, h - 14);
+  }
+
   function desenhar() {
     prepararTela();
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
     ctx.save();
     ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
-    if (sub === 'plano') desenharPlano(); else desenharMola();
+    if (sub === 'plano') desenharPlano();
+    else if (sub === 'mola') desenharMola();
+    else desenharPrancha();
     ctx.restore();
   }
 
@@ -609,13 +829,22 @@ export function montar(container, utilidades) {
         // erro de energia <0,5% em qualquer k,m — testado em
         // tests/plano-atrito-mola.test.mjs) em vez de um dt fixo, que
         // divergia (>1%) para k/m grandes (oscilação rápida).
-        const k = kAtual(), m = massaMolaAtual();
+        const k = kEfetivo(), m = massaMolaAtual();
         const dtMola = periodoMola(k, m) / 1500;
         while (acumulador >= dtMola) {
           mola.t += dtMola;
           const n = passoMola(mola, k, m, dtMola);
           mola.x = n.x; mola.v = n.v; mola.a = n.a;
           acumulador -= dtMola;
+        }
+      } else if (prancha && prancha.desliza && !prancha.terminado) {
+        // fórmula fechada (5.14): só acumula tempo real, nada a integrar
+        prancha.t += dt;
+        if (prancha.t >= prancha.tQueda) {
+          prancha.t = prancha.tQueda;
+          prancha.terminado = true;
+          estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+          dica.textContent = 'Caiu da prancha — R reinicia';
         }
       }
     }

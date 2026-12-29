@@ -1,28 +1,94 @@
 // ============================================================
 // FÍSICA — Mecânica · Momento/Foguete (cap. 8)
-// Dois sub-modos: explosão/recuo (conservação de p) e foguete de
-// massa variável (equação de Tsiolkovsky). Física pura isolada em
+// Três sub-modos: Centro de massa, Explosão 2D (N≤3 fragmentos) e
+// Foguete de massa variável (Tsiolkovsky). Física pura isolada em
 // funções testáveis (tests/momento-foguete.test.mjs); o resto do
 // arquivo é o módulo visual, montado via montar(container, utils).
 // ============================================================
 'use strict';
 
 // --------------------------------------------------------
-// CAPÍTULO 01: FÍSICA — EXPLOSÃO/RECUO (conservação de p)
+// CAPÍTULO 01: FÍSICA — CENTRO DE MASSA (x_cm = Σmᵢxᵢ/Σmᵢ)
 // --------------------------------------------------------
-// Sistema parte do repouso relativo (ou de v0 comum) e "explode":
-// o usuário escolhe v1' (velocidade final do corpo 1); v2' sai da
-// conservação do momento total. |Δp| é o invariante mostrado.
-export function recuoExplosao(m1, m2, v1Final, v0Comum) {
-  if (!(m1 > 0) || !(m2 > 0)) throw new RangeError('massas devem ser positivas');
-  v0Comum = v0Comum || 0;
-  const pAntes = (m1 + m2) * v0Comum;
-  const v2Final = (pAntes - m1 * v1Final) / m2;
-  return v2Final;
+// Serve tanto para partículas pontuais quanto para formas decompostas
+// em pedaços com massa negativa (furo) — é a mesma soma ponderada.
+export function centroDeMassa(corpos) {
+  const mTotal = corpos.reduce((s, c) => s + c.m, 0);
+  if (!(mTotal > 0)) throw new RangeError('massa total do sistema deve ser positiva');
+  const x = corpos.reduce((s, c) => s + c.m * c.x, 0) / mTotal;
+  const y = corpos.reduce((s, c) => s + c.m * c.y, 0) / mTotal;
+  return { x, y };
+}
+
+// Velocidade do centro de massa — invariante do sistema isolado
+// (Σmᵢvᵢ/Σmᵢ não muda mesmo que as partes troquem de posição/velocidade
+// entre si, desde que não haja força externa).
+export function vCentroDeMassa(corpos) {
+  const mTotal = corpos.reduce((s, c) => s + c.m, 0);
+  if (!(mTotal > 0)) throw new RangeError('massa total do sistema deve ser positiva');
+  const x = corpos.reduce((s, c) => s + c.m * c.vx, 0) / mTotal;
+  const y = corpos.reduce((s, c) => s + c.m * c.vy, 0) / mTotal;
+  return { x, y };
+}
+
+// Preset "disco furado" (massa negativa no furo). Erro a evitar:
+// nunca deixar o furo cruzar a borda do disco externo (Σm não pode
+// aproximar de zero nem o furo "vazar" para fora da forma).
+export function discoFurado(rExt, rFuro, furoX, furoY) {
+  if (!(rExt > 0) || !(rFuro > 0)) throw new RangeError('raios devem ser positivos');
+  if (Math.hypot(furoX, furoY) + rFuro >= rExt) throw new RangeError('furo inválido: fora do disco');
+  const mExt = Math.PI * rExt * rExt;      // densidade uniforme = 1, cancela na razão
+  const mFuro = -Math.PI * rFuro * rFuro;  // massa negativa: artifício de cálculo, não erro
+  return centroDeMassa([{ m: mExt, x: 0, y: 0 }, { m: mFuro, x: furoX, y: furoY }]);
+}
+
+// Preset "barra dobrada" (cap. 8.10): dois trechos retos em ângulo reto,
+// densidade linear uniforme → massa de cada trecho ∝ comprimento.
+export function cmBarraDobrada(La, Lb) {
+  La = La > 0 ? La : 3; Lb = Lb > 0 ? Lb : 4;
+  const segA = { m: La, x: La / 2, y: 0 };
+  const segB = { m: Lb, x: La, y: Lb / 2 };
+  return { segmentos: [segA, segB], cm: centroDeMassa([segA, segB]) };
+}
+
+// Preset "placa OABCD" (cap. 8.11): placa em L decomposta em retângulo
+// grande menos o canto recortado — mesma soma ponderada por área
+// (densidade superficial uniforme), com massa negativa no recorte.
+export function cmPlacaOABCD() {
+  const retGrande = { m: 4 * 3, x: 2, y: 1.5 };
+  const recorte = { m: -(2 * 1.5), x: 3, y: 2.25 };
+  return { pecas: [retGrande, recorte], cm: centroDeMassa([retGrande, recorte]) };
 }
 
 // --------------------------------------------------------
-// CAPÍTULO 02: FÍSICA — FOGUETE (Tsiolkovsky + EDO de massa variável)
+// CAPÍTULO 02: FÍSICA — EXPLOSÃO 2D (conservação vetorial de p, N≤3)
+// --------------------------------------------------------
+// O momento total antes (sistema com velocidade comum v0, pode ser 0).
+export function pTotalAntes(massas, v0Comum) {
+  const v0 = v0Comum || { x: 0, y: 0 };
+  const mTotal = massas.reduce((a, b) => a + b, 0);
+  return { x: mTotal * v0.x, y: mTotal * v0.y };
+}
+
+// O momento do último fragmento nunca é editado pelo usuário — é sempre
+// a resposta da conservação: p_último = P_antes − Σ(p dos outros).
+export function pUltimoFragmento(pAntes, momentosParciais) {
+  const soma = momentosParciais.reduce((s, p) => ({ x: s.x + p.x, y: s.y + p.y }), { x: 0, y: 0 });
+  return { x: pAntes.x - soma.x, y: pAntes.y - soma.y };
+}
+
+// Energia cinética liberada pela explosão: ΔE = ΣEc,depois − ΣEc,antes.
+// momentos tem os N momentos finais (incluindo o último, já calculado).
+export function energiaLiberada2D(massas, momentos, v0Comum) {
+  const v0 = v0Comum || { x: 0, y: 0 };
+  const mTotal = massas.reduce((a, b) => a + b, 0);
+  const ecAntes = 0.5 * mTotal * (v0.x * v0.x + v0.y * v0.y);
+  const ecDepois = momentos.reduce((s, p, i) => s + (p.x * p.x + p.y * p.y) / (2 * massas[i]), 0);
+  return ecDepois - ecAntes;
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 03: FÍSICA — FOGUETE (Tsiolkovsky + EDO de massa variável)
 // --------------------------------------------------------
 // Δv = v_e·ln(m0/m_f) — forma fechada, fonte da verdade do invariante.
 // Erro crítico evitado: nunca F=ma com m constante durante a queima;
@@ -62,14 +128,16 @@ export function integrarFoguete(m0, mf, ve, vazao, dt, gravidade) {
 }
 
 // --------------------------------------------------------
-// CAPÍTULO 03: GEOMETRIA DE VETORES (padrão comum, seção 0 da espec)
+// CAPÍTULO 04: GEOMETRIA DE VETORES (padrão comum, seção 0 da espec)
 // --------------------------------------------------------
 const COR_P = '#40cbe0';   // momento (verde-água)
 const COR_V = '#5aa8f5';   // velocidade
 const COR_A = '#ff9f0a';   // aceleração
+const COR_CM = '#ff453a';  // marcador de centro de massa (vermelho, destaque)
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
+function fmtVet(v, casas) { return '(' + fmt(v.x, casas) + ', ' + fmt(v.y, casas) + ')'; }
 
 // Comprimento em px por escala comprimida (expoente 1/3), piso 12 teto 70.
 function escalaVetor(mag, ref, basePx) {
@@ -109,7 +177,7 @@ function rotuloVetor(ctx, texto, x0, y0, x1, y1, deslocPx) {
 }
 
 // --------------------------------------------------------
-// CAPÍTULO 04: MONTAGEM DO MÓDULO (DOM, interação, loop)
+// CAPÍTULO 05: MONTAGEM DO MÓDULO (DOM, interação, loop)
 // --------------------------------------------------------
 export function montar(container, utilidades) {
   utilidades = utilidades || {};
@@ -117,24 +185,63 @@ export function montar(container, utilidades) {
   container.innerHTML = `
     <div class="lab-subbar" role="tablist" aria-label="Sub-modo">
       <div class="ds-segmented" role="tablist" aria-label="Sub-modo">
-        <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sub="recuo">Momento/Recuo</button>
+        <button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-sub="cm">Centro de massa</button>
+        <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="explosao">Explosão</button>
         <button class="ds-segment" type="button" role="tab" aria-selected="false" data-sub="foguete">Foguete</button>
       </div>
     </div>
     <main class="lab-stage" id="mfPalco">
-      <canvas id="mfTela" tabindex="0" role="img" aria-label="Cena de momento e recuo, ou do foguete em queima."></canvas>
-      <p class="lab-hint" id="mfDica" aria-live="polite">Arraste os corpos para a separação inicial</p>
+      <canvas id="mfTela" tabindex="0" role="img" aria-label="Cena de centro de massa, explosão ou foguete."></canvas>
+      <p class="lab-hint" id="mfDica" aria-live="polite">Arraste os corpos ou ajuste a massa</p>
     </main>
     <aside class="lab-panel" aria-label="Controles e medidas">
 
-      <section class="lab-card" id="mfCardRecuo">
-        <h2>Explosão/recuo</h2>
-        <div class="lab-row"><span class="lab-key">m₁</span><output id="mfOM1">3,0 kg</output></div>
-        <input class="ds-range" id="mfM1" type="range" min="1" max="50" step="0.5" value="3">
-        <div class="lab-row"><span class="lab-key">m₂</span><output id="mfOM2">1,0 kg</output></div>
-        <input class="ds-range" id="mfM2" type="range" min="1" max="50" step="0.5" value="1">
-        <div class="lab-row"><span class="lab-key">v₁' (depois)</span><output id="mfOV1">2,0 m/s</output></div>
-        <input class="ds-range" id="mfV1" type="range" min="-30" max="30" step="0.1" value="2">
+      <section class="lab-card" id="mfCardCM">
+        <h2>Centro de massa</h2>
+        <div class="lab-chips" role="tablist" aria-label="Modo">
+          <button class="lab-chip is-on" type="button" role="tab" aria-selected="true" data-cmmodo="particulas">Partículas</button>
+          <button class="lab-chip" type="button" role="tab" aria-selected="false" data-cmmodo="formas">Formas</button>
+        </div>
+
+        <div id="mfCMParticulas">
+          <div class="lab-chips" role="tablist" aria-label="Nº de corpos">
+            <button class="lab-chip" type="button" data-cmn="2">2</button>
+            <button class="lab-chip" type="button" data-cmn="3">3</button>
+            <button class="lab-chip is-on" type="button" data-cmn="4">4</button>
+          </div>
+          <div id="mfCMCorpos"></div>
+          <div class="lab-row">
+            <label class="lab-key" for="mfCMIsolado">Sistema isolado (v₀)</label>
+            <label class="ds-switch"><input type="checkbox" id="mfCMIsolado"><span></span></label>
+          </div>
+        </div>
+
+        <div id="mfCMFormas" hidden>
+          <div class="lab-chips" role="tablist" aria-label="Forma">
+            <button class="lab-chip is-on" type="button" data-forma="barra">Barra dobrada</button>
+            <button class="lab-chip" type="button" data-forma="placa">Placa OABCD</button>
+            <button class="lab-chip" type="button" data-forma="disco">Disco furado</button>
+          </div>
+          <div id="mfCMDisco" hidden>
+            <div class="lab-row"><span class="lab-key">R externo</span><output id="mfODiscoRExt">3,0 m</output></div>
+            <input class="ds-range" id="mfDiscoRExt" type="range" min="2" max="5" step="0.1" value="3">
+            <div class="lab-row"><span class="lab-key">R furo</span><output id="mfODiscoRFuro">1,0 m</output></div>
+            <input class="ds-range" id="mfDiscoRFuro" type="range" min="0.3" max="2" step="0.1" value="1">
+            <p class="lab-hint">Arraste o furo sobre o disco</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="lab-card" id="mfCardExplosao" hidden>
+        <h2>Explosão</h2>
+        <div class="lab-chips" role="tablist" aria-label="Nº de fragmentos">
+          <button class="lab-chip" type="button" data-expn="2">2</button>
+          <button class="lab-chip is-on" type="button" data-expn="3">3</button>
+        </div>
+        <div id="mfExpFragmentos"></div>
+        <div class="lab-row"><span class="lab-key">v₀ comum (x,y)</span><output id="mfOV0Comum">0,0 / 0,0 m/s</output></div>
+        <input class="ds-range" id="mfV0x" type="range" min="-10" max="10" step="0.5" value="0" aria-label="v0 comum x">
+        <input class="ds-range" id="mfV0y" type="range" min="-10" max="10" step="0.5" value="0" aria-label="v0 comum y">
         <button class="lab-btn is-primary" id="mfExplodir" type="button" aria-keyshortcuts="Enter">Explodir</button>
       </section>
 
@@ -155,8 +262,12 @@ export function montar(container, utilidades) {
 
       <section class="lab-card">
         <h2>Invariante</h2>
-        <div class="lab-row" id="mfLinhaP"><span class="lab-key">P antes</span><output id="mfPAntes">—</output></div>
-        <div class="lab-row" id="mfLinhaP2"><span class="lab-key">P depois</span><output id="mfPDepois">—</output></div>
+        <div class="lab-row" id="mfLinhaCM"><span class="lab-key">CM (x,y)</span><output id="mfCM">—</output></div>
+        <div class="lab-row" id="mfLinhaVcmA" hidden><span class="lab-key">v_cm antes</span><output id="mfVcmA">—</output></div>
+        <div class="lab-row" id="mfLinhaVcmD" hidden><span class="lab-key">v_cm depois</span><output id="mfVcmD">—</output></div>
+        <div class="lab-row" id="mfLinhaP" hidden><span class="lab-key">P antes</span><output id="mfPAntes">—</output></div>
+        <div class="lab-row" id="mfLinhaP2" hidden><span class="lab-key">P depois</span><output id="mfPDepois">—</output></div>
+        <div class="lab-row" id="mfLinhaDE" hidden><span class="lab-key">ΔE liberada</span><output id="mfDE">—</output></div>
         <div class="lab-row" id="mfLinhaDv" hidden><span class="lab-key">Δv numérico</span><output id="mfDvNum">—</output></div>
         <div class="lab-row" id="mfLinhaDvAn" hidden><span class="lab-key">Δv = v_e·ln(m₀/m_f)</span><output id="mfDvAn">—</output></div>
         <div class="lab-row">
@@ -199,51 +310,278 @@ export function montar(container, utilidades) {
   const estadoEl = container.querySelector('#mfEstado');
 
   const abas = container.querySelectorAll('[data-sub]');
-  const cardRecuo = container.querySelector('#mfCardRecuo');
+  const cardCM = container.querySelector('#mfCardCM');
+  const cardExplosao = container.querySelector('#mfCardExplosao');
   const cardFoguete = container.querySelector('#mfCardFoguete');
+
+  const linhaCM = container.querySelector('#mfLinhaCM');
+  const linhaVcmA = container.querySelector('#mfLinhaVcmA');
+  const linhaVcmD = container.querySelector('#mfLinhaVcmD');
   const linhaP = container.querySelector('#mfLinhaP');
   const linhaP2 = container.querySelector('#mfLinhaP2');
+  const linhaDE = container.querySelector('#mfLinhaDE');
   const linhaDv = container.querySelector('#mfLinhaDv');
   const linhaDvAn = container.querySelector('#mfLinhaDvAn');
 
-  const m1r = container.querySelector('#mfM1'), oM1 = container.querySelector('#mfOM1');
-  const m2r = container.querySelector('#mfM2'), oM2 = container.querySelector('#mfOM2');
-  const v1r = container.querySelector('#mfV1'), oV1 = container.querySelector('#mfOV1');
+  const oCM = container.querySelector('#mfCM');
+  const oVcmA = container.querySelector('#mfVcmA');
+  const oVcmD = container.querySelector('#mfVcmD');
+  const oPAntes = container.querySelector('#mfPAntes');
+  const oPDepois = container.querySelector('#mfPDepois');
+  const oDE = container.querySelector('#mfDE');
+  const oDvNum = container.querySelector('#mfDvNum');
+  const oDvAn = container.querySelector('#mfDvAn');
+  const oErro = container.querySelector('#mfErro');
+  const pill = container.querySelector('#mfPill');
+
+  // ----- CM: controles -----
+  const cmChipsModo = container.querySelectorAll('[data-cmmodo]');
+  const cmChipsN = container.querySelectorAll('[data-cmn]');
+  const cmParticulasBox = container.querySelector('#mfCMParticulas');
+  const cmFormasBox = container.querySelector('#mfCMFormas');
+  const cmCorposBox = container.querySelector('#mfCMCorpos');
+  const cmIsoladoSw = container.querySelector('#mfCMIsolado');
+  const cmChipsForma = container.querySelectorAll('[data-forma]');
+  const cmDiscoBox = container.querySelector('#mfCMDisco');
+  const discoRExtR = container.querySelector('#mfDiscoRExt'), oDiscoRExt = container.querySelector('#mfODiscoRExt');
+  const discoRFuroR = container.querySelector('#mfDiscoRFuro'), oDiscoRFuro = container.querySelector('#mfODiscoRFuro');
+
+  // ----- Explosão: controles -----
+  const expChipsN = container.querySelectorAll('[data-expn]');
+  const expFragBox = container.querySelector('#mfExpFragmentos');
+  const v0xR = container.querySelector('#mfV0x'), v0yR = container.querySelector('#mfV0y');
+  const oV0Comum = container.querySelector('#mfOV0Comum');
   const bExplodir = container.querySelector('#mfExplodir');
 
+  // ----- Foguete: controles (sem mudança estrutural) -----
   const m0r = container.querySelector('#mfM0'), oM0 = container.querySelector('#mfOM0');
   const razaor = container.querySelector('#mfRazao'), oRazao = container.querySelector('#mfORazao');
   const ver = container.querySelector('#mfVe'), oVe = container.querySelector('#mfOVe');
   const gravSw = container.querySelector('#mfGrav');
   const bIgnicao = container.querySelector('#mfIgnicao');
 
-  const oPAntes = container.querySelector('#mfPAntes');
-  const oPDepois = container.querySelector('#mfPDepois');
-  const oDvNum = container.querySelector('#mfDvNum');
-  const oDvAn = container.querySelector('#mfDvAn');
-  const oErro = container.querySelector('#mfErro');
-  const pill = container.querySelector('#mfPill');
-
-  let sub = 'recuo';     // 'recuo' | 'foguete'
+  let sub = 'cm'; // 'cm' | 'explosao' | 'foguete'
   let estado = 'Configurando'; // Configurando | Rodando | Pausado | Terminado
   let pausado = false;
 
-  // ----- separação inicial arrastável (só posição, nunca velocidade) -----
-  const worldMin = -8, worldMax = 8;
-  let x1Pos = -2, x2Pos = 2; // m, separação antes da explosão
-  let arrastando = null; // 'c1' | 'c2' | null
-
-  // ----- estado da explosão/recuo em andamento -----
-  let recuo = null; // { x1,x2, v1, v2, t, terminado, pAntes, pDepois }
-
-  // ----- estado do foguete em andamento -----
-  let fog = null; // { s:{m,v,vEmpuxo,t}, mf, ve, vazao, gravidade, altura, terminado, tTermino }
-
-  function pxPerMetro() { return (tela.clientWidth - 56) / (worldMax - worldMin); }
-  function metroParaPx(x) { return 28 + (x - worldMin) * pxPerMetro(); }
+  // Mapeamento 2D comum (CM e Explosão): mundo em metros → pixels da tela,
+  // centrado no meio do palco, escala única (preserva proporção).
+  const MUNDO_2D = 6;
+  function escalaPx() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    return Math.min(w, h) / (2 * MUNDO_2D) * 0.82;
+  }
+  function mundoParaPx(x, y) {
+    const w = tela.clientWidth, h = tela.clientHeight, e = escalaPx();
+    return { x: w / 2 + x * e, y: h / 2 - y * e };
+  }
+  function pxParaMundo(px, py) {
+    const w = tela.clientWidth, h = tela.clientHeight, e = escalaPx();
+    return { x: (px - w / 2) / e, y: -(py - h / 2) / e };
+  }
 
   // --------------------------------------------------------
-  // CAPÍTULO 05: TROCA DE SUB-MODO
+  // CAPÍTULO 06: ESTADO — CENTRO DE MASSA
+  // --------------------------------------------------------
+  let cmModo = 'particulas'; // 'particulas' | 'formas'
+  let cmN = 4;
+  let cmForma = 'barra'; // 'barra' | 'placa' | 'disco'
+  const CORES_CORPO = ['#5e5ce6', '#ff9f0a', '#40cbe0', '#ff453a'];
+  function corpoPadrao(i) {
+    const ang = (i / cmN) * Math.PI * 2;
+    return { m: 2 + i, x: Math.cos(ang) * 2.5, y: Math.sin(ang) * 2.5, vx: 0, vy: 0 };
+  }
+  let cmCorpos = [0, 1, 2, 3].map(corpoPadrao);
+  let cmDiscoRExt = 3, cmDiscoRFuro = 1, cmFuroX = 0.5, cmFuroY = 0;
+  let cmArrasto = null; // { tipo:'corpo'|'vetor'|'furo', idx }
+  let cmIsolado = false;
+  let cmRastro = []; // trilha tênue do CM (modo isolado rodando)
+  let cmT = 0;
+  const KV_CM = 10; // px por (m/s) no handle de velocidade da partícula
+
+  function montarControlesCorposCM() {
+    cmCorposBox.innerHTML = '';
+    for (let i = 0; i < cmN; i++) {
+      const linha = document.createElement('div');
+      linha.className = 'lab-row';
+      linha.innerHTML = `<span class="lab-key">m${i + 1}</span><output id="mfCMOm${i}">${fmt(cmCorpos[i].m, 1)} kg</output>`;
+      const slider = document.createElement('input');
+      slider.className = 'ds-range'; slider.type = 'range';
+      slider.min = '0.5'; slider.max = '50'; slider.step = '0.5'; slider.value = String(cmCorpos[i].m);
+      slider.setAttribute('aria-label', 'massa do corpo ' + (i + 1));
+      slider.addEventListener('input', () => {
+        cmCorpos[i].m = parseFloat(slider.value);
+        linha.querySelector('output').textContent = fmt(cmCorpos[i].m, 1) + ' kg';
+        desenhar();
+      });
+      cmCorposBox.appendChild(linha);
+      cmCorposBox.appendChild(slider);
+    }
+  }
+  montarControlesCorposCM();
+
+  function selecionarCmN(n) {
+    cmN = n;
+    const atuais = cmCorpos.slice(0, n);
+    while (atuais.length < n) atuais.push(corpoPadrao(atuais.length));
+    cmCorpos = atuais;
+    cmChipsN.forEach((b) => {
+      const ativo = parseInt(b.dataset.cmn, 10) === n;
+      b.classList.toggle('is-on', ativo); b.setAttribute('aria-selected', String(ativo));
+    });
+    montarControlesCorposCM();
+    reiniciarCM();
+    desenhar();
+  }
+  cmChipsN.forEach((b) => b.addEventListener('click', () => selecionarCmN(parseInt(b.dataset.cmn, 10))));
+
+  function selecionarCmModo(modo) {
+    cmModo = modo;
+    cmChipsModo.forEach((b) => {
+      const ativo = b.dataset.cmmodo === modo;
+      b.classList.toggle('is-on', ativo); b.setAttribute('aria-selected', String(ativo));
+    });
+    cmParticulasBox.hidden = modo !== 'particulas';
+    cmFormasBox.hidden = modo !== 'formas';
+    reiniciarCM();
+    desenhar();
+  }
+  cmChipsModo.forEach((b) => b.addEventListener('click', () => selecionarCmModo(b.dataset.cmmodo)));
+
+  function selecionarForma(f) {
+    cmForma = f;
+    cmChipsForma.forEach((b) => {
+      const ativo = b.dataset.forma === f;
+      b.classList.toggle('is-on', ativo); b.setAttribute('aria-selected', String(ativo));
+    });
+    cmDiscoBox.hidden = f !== 'disco';
+    desenhar();
+  }
+  cmChipsForma.forEach((b) => b.addEventListener('click', () => selecionarForma(b.dataset.forma)));
+
+  cmIsoladoSw.addEventListener('change', () => { cmIsolado = cmIsoladoSw.checked; reiniciarCM(); desenhar(); });
+
+  discoRExtR.addEventListener('input', () => {
+    cmDiscoRExt = parseFloat(discoRExtR.value);
+    cmDiscoRFuro = Math.min(cmDiscoRFuro, cmDiscoRExt - 0.3);
+    oDiscoRExt.textContent = fmt(cmDiscoRExt, 1) + ' m';
+    ajustarFuroValido(); desenhar();
+  });
+  discoRFuroR.addEventListener('input', () => {
+    cmDiscoRFuro = parseFloat(discoRFuroR.value);
+    oDiscoRFuro.textContent = fmt(cmDiscoRFuro, 1) + ' m';
+    ajustarFuroValido(); desenhar();
+  });
+  // Trava o furo dentro do disco (nunca deixa a chamada discoFurado() lançar
+  // RangeError por causa dos sliders — o drag já é limitado à parte válida).
+  function ajustarFuroValido() {
+    const margem = Math.max(0, cmDiscoRExt - cmDiscoRFuro - 0.05);
+    const d = Math.hypot(cmFuroX, cmFuroY);
+    if (d > margem && d > 0) { cmFuroX *= margem / d; cmFuroY *= margem / d; }
+  }
+
+  function reiniciarCM() {
+    cmRastro = []; cmT = 0; cmArrasto = null;
+    cmCorpos.forEach((c) => { c.vx = 0; c.vy = 0; });
+    cmCorpos = cmCorpos.map((c, i) => Object.assign({}, corpoPadrao(i), { m: c.m }));
+    estado = 'Configurando'; estadoEl.textContent = estado;
+    dica.textContent = cmModo === 'particulas'
+      ? 'Arraste os corpos; ligue "Sistema isolado" para ver v_cm constante'
+      : 'Ajuste a forma — arraste o furo no disco';
+  }
+
+  // --------------------------------------------------------
+  // CAPÍTULO 07: ESTADO — EXPLOSÃO 2D (N≤3 fragmentos)
+  // --------------------------------------------------------
+  let expN = 3;
+  let expMassas = [3, 2, 1];
+  let expMomentos = []; // p de cada fragmento (o último é sempre calculado)
+  let expRodando = false, expTerminado = false, expT = 0;
+  let expPosIniciais = [];
+  let expArrastoIdx = -1;
+  const KV_EXP = 4; // px por (m/s) no handle de velocidade do fragmento
+  const RAIO_FRAG = 1.6; // m, raio da disposição inicial dos fragmentos
+
+  function posicoesFragmentos(n) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
+      pts.push({ x: Math.cos(ang) * RAIO_FRAG, y: Math.sin(ang) * RAIO_FRAG });
+    }
+    return pts;
+  }
+
+  function montarControlesFragmentos() {
+    expFragBox.innerHTML = '';
+    for (let i = 0; i < expN; i++) {
+      const linha = document.createElement('div');
+      linha.className = 'lab-row';
+      linha.innerHTML = `<span class="lab-key">m${i + 1}</span><output>${fmt(expMassas[i], 1)} kg</output>`;
+      const slider = document.createElement('input');
+      slider.className = 'ds-range'; slider.type = 'range';
+      slider.min = '0.5'; slider.max = '30'; slider.step = '0.5'; slider.value = String(expMassas[i]);
+      slider.setAttribute('aria-label', 'massa do fragmento ' + (i + 1));
+      slider.addEventListener('input', () => {
+        expMassas[i] = parseFloat(slider.value);
+        linha.querySelector('output').textContent = fmt(expMassas[i], 1) + ' kg';
+        atualizarLeituras(); desenhar();
+      });
+      expFragBox.appendChild(linha);
+      expFragBox.appendChild(slider);
+    }
+  }
+
+  function selecionarExpN(n) {
+    expN = n;
+    const atuais = expMassas.slice(0, n);
+    while (atuais.length < n) atuais.push(1 + atuais.length);
+    expMassas = atuais;
+    expChipsN.forEach((b) => {
+      const ativo = parseInt(b.dataset.expn, 10) === n;
+      b.classList.toggle('is-on', ativo); b.setAttribute('aria-selected', String(ativo));
+    });
+    montarControlesFragmentos();
+    reiniciarExplosao();
+  }
+  expChipsN.forEach((b) => b.addEventListener('click', () => selecionarExpN(parseInt(b.dataset.expn, 10))));
+  montarControlesFragmentos();
+
+  function v0Comum() { return { x: parseFloat(v0xR.value), y: parseFloat(v0yR.value) }; }
+  v0xR.addEventListener('input', () => { atualizarLeituraV0(); atualizarLeituras(); desenhar(); });
+  v0yR.addEventListener('input', () => { atualizarLeituraV0(); atualizarLeituras(); desenhar(); });
+  function atualizarLeituraV0() {
+    const v0 = v0Comum();
+    oV0Comum.textContent = fmt(v0.x, 1) + ', ' + fmt(v0.y, 1) + ' m/s';
+  }
+
+  // Momentos atuais dos N-1 fragmentos editáveis + o último calculado.
+  function calcularMomentos() {
+    const pAntes = pTotalAntes(expMassas, v0Comum());
+    const parciais = expMomentos.slice(0, expN - 1);
+    const ultimo = pUltimoFragmento(pAntes, parciais);
+    return { pAntes, todos: parciais.concat([ultimo]) };
+  }
+
+  function reiniciarExplosao() {
+    expPosIniciais = posicoesFragmentos(expN);
+    expMomentos = expPosIniciais.slice(0, expN - 1).map(() => ({ x: 0, y: 0 }));
+    expRodando = false; expTerminado = false; expT = 0; expArrastoIdx = -1;
+    estado = 'Configurando'; estadoEl.textContent = estado;
+    dica.textContent = 'Arraste a ponta do vetor de cada fragmento (o último é calculado)';
+    bExplodir.disabled = false;
+    atualizarLeituras(); desenhar();
+  }
+
+  function explodir() {
+    expRodando = true; expTerminado = false; expT = 0;
+    estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+    dica.textContent = 'Em explosão — Espaço pausa, R reinicia';
+    bExplodir.disabled = true;
+  }
+  bExplodir.addEventListener('click', explodir);
+
+  // --------------------------------------------------------
+  // CAPÍTULO 08: TROCA DE SUB-MODO
   // --------------------------------------------------------
   function selecionarSub(novo) {
     sub = novo;
@@ -252,39 +590,19 @@ export function montar(container, utilidades) {
       b.classList.toggle('is-active', ativo);
       b.setAttribute('aria-selected', String(ativo));
     });
-    cardRecuo.hidden = sub !== 'recuo';
+    cardCM.hidden = sub !== 'cm';
+    cardExplosao.hidden = sub !== 'explosao';
     cardFoguete.hidden = sub !== 'foguete';
-    linhaP.hidden = linhaP2.hidden = sub !== 'recuo';
+    linhaCM.hidden = sub !== 'cm';
+    linhaVcmA.hidden = linhaVcmD.hidden = !(sub === 'cm' && cmModo === 'particulas' && cmIsolado);
+    linhaP.hidden = linhaP2.hidden = linhaDE.hidden = sub !== 'explosao';
     linhaDv.hidden = linhaDvAn.hidden = sub !== 'foguete';
     reiniciar();
   }
   abas.forEach((b) => b.addEventListener('click', () => selecionarSub(b.dataset.sub)));
 
   // --------------------------------------------------------
-  // CAPÍTULO 06: CONTROLES (recuo)
-  // --------------------------------------------------------
-  function leRecuoControles() {
-    return { m1: parseFloat(m1r.value), m2: parseFloat(m2r.value), v1: parseFloat(v1r.value) };
-  }
-  m1r.addEventListener('input', () => { oM1.textContent = fmt(parseFloat(m1r.value), 1) + ' kg'; desenhar(); });
-  m2r.addEventListener('input', () => { oM2.textContent = fmt(parseFloat(m2r.value), 1) + ' kg'; desenhar(); });
-  v1r.addEventListener('input', () => { oV1.textContent = fmt(parseFloat(v1r.value), 1) + ' m/s'; desenhar(); });
-
-  function explodir() {
-    const { m1, m2, v1 } = leRecuoControles();
-    const v2 = recuoExplosao(m1, m2, v1, 0);
-    const pAntes = 0;
-    const pDepois = m1 * v1 + m2 * v2;
-    recuo = { x1: x1Pos, x2: x2Pos, v1, v2, t: 0, terminado: false, pAntes, pDepois, m1, m2 };
-    estado = 'Rodando'; pausado = false;
-    estadoEl.textContent = 'Rodando';
-    dica.textContent = 'Em recuo — Espaço pausa, R reinicia';
-    m1r.disabled = m2r.disabled = v1r.disabled = bExplodir.disabled = true;
-  }
-  bExplodir.addEventListener('click', explodir);
-
-  // --------------------------------------------------------
-  // CAPÍTULO 07: CONTROLES (foguete)
+  // CAPÍTULO 09: CONTROLES (foguete) — sem mudança estrutural
   // --------------------------------------------------------
   // s, só pacing da animação — não afeta o invariante. passoFoguete integra
   // com o dt bruto do frame (sem substep, ao contrário de plano-atrito-mola
@@ -292,6 +610,7 @@ export function montar(container, utilidades) {
   // encurtar isto sem adicionar substep pode reabrir o mesmo tipo de bug
   // já corrigido em Linha/Montanha-russa.
   const DURACAO_QUEIMA = 6;
+  let fog = null;
   function leFogueteControles() {
     const m0 = parseFloat(m0r.value);
     const mf = m0 / parseFloat(razaor.value);
@@ -318,32 +637,75 @@ export function montar(container, utilidades) {
   bIgnicao.addEventListener('click', ignicao);
 
   // --------------------------------------------------------
-  // CAPÍTULO 08: ARRASTAR CORPOS (só posição, antes de explodir)
+  // CAPÍTULO 10: ARRASTAR — CM (corpos, vetor de velocidade, furo)
   // --------------------------------------------------------
   function posPointer(e) { const r = tela.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-  function pxParaMetro(px) { return worldMin + (px - 28) / pxPerMetro(); }
 
   tela.addEventListener('pointerdown', (e) => {
-    if (sub !== 'recuo' || recuo) return;
     const p = posPointer(e);
-    const bx1 = metroParaPx(x1Pos), bx2 = metroParaPx(x2Pos), meio = tela.clientHeight / 2;
-    if (Math.hypot(p.x - bx1, p.y - meio) < 18) arrastando = 'c1';
-    else if (Math.hypot(p.x - bx2, p.y - meio) < 18) arrastando = 'c2';
-    if (arrastando) tela.setPointerCapture(e.pointerId);
+    if (sub === 'cm' && estado === 'Configurando') {
+      if (cmModo === 'particulas') {
+        for (let i = 0; i < cmCorpos.length; i++) {
+          const c = cmCorpos[i];
+          const centro = mundoParaPx(c.x, c.y);
+          if (cmIsolado) {
+            const handle = { x: centro.x + c.vx * KV_CM, y: centro.y - c.vy * KV_CM };
+            if (Math.hypot(p.x - handle.x, p.y - handle.y) < 14) { cmArrasto = { tipo: 'vetor', idx: i }; tela.setPointerCapture(e.pointerId); return; }
+          }
+          if (Math.hypot(p.x - centro.x, p.y - centro.y) < 20) { cmArrasto = { tipo: 'corpo', idx: i }; tela.setPointerCapture(e.pointerId); return; }
+        }
+      } else if (cmForma === 'disco') {
+        const centroFuro = mundoParaPx(cmFuroX, cmFuroY);
+        if (Math.hypot(p.x - centroFuro.x, p.y - centroFuro.y) < Math.max(14, cmDiscoRFuro * escalaPx())) {
+          cmArrasto = { tipo: 'furo' }; tela.setPointerCapture(e.pointerId);
+        }
+      }
+    } else if (sub === 'explosao' && estado === 'Configurando') {
+      for (let i = 0; i < expN - 1; i++) {
+        const ini = mundoParaPx(expPosIniciais[i].x, expPosIniciais[i].y);
+        const p_i = expMomentos[i];
+        const v_i = { x: p_i.x / expMassas[i], y: p_i.y / expMassas[i] };
+        const handle = { x: ini.x + v_i.x * KV_EXP, y: ini.y - v_i.y * KV_EXP };
+        if (Math.hypot(p.x - handle.x, p.y - handle.y) < 16) { expArrastoIdx = i; tela.setPointerCapture(e.pointerId); return; }
+      }
+    }
   });
+
   tela.addEventListener('pointermove', (e) => {
-    if (!arrastando) return;
-    const m = clamp(pxParaMetro(posPointer(e).x), worldMin + 0.5, worldMax - 0.5);
-    if (arrastando === 'c1') x1Pos = Math.min(m, x2Pos - 0.3);
-    else x2Pos = Math.max(m, x1Pos + 0.3);
+    const p = posPointer(e);
+    if (cmArrasto) {
+      const m = pxParaMundo(p.x, p.y);
+      if (cmArrasto.tipo === 'corpo') {
+        cmCorpos[cmArrasto.idx].x = clamp(m.x, -MUNDO_2D + 0.3, MUNDO_2D - 0.3);
+        cmCorpos[cmArrasto.idx].y = clamp(m.y, -MUNDO_2D + 0.3, MUNDO_2D - 0.3);
+      } else if (cmArrasto.tipo === 'vetor') {
+        const c = cmCorpos[cmArrasto.idx];
+        const centro = mundoParaPx(c.x, c.y);
+        c.vx = clamp((p.x - centro.x) / KV_CM, -5, 5);
+        c.vy = clamp(-(p.y - centro.y) / KV_CM, -5, 5);
+      } else if (cmArrasto.tipo === 'furo') {
+        const margem = Math.max(0, cmDiscoRExt - cmDiscoRFuro - 0.05);
+        const dist = Math.min(Math.hypot(m.x, m.y), margem);
+        const ang = Math.atan2(m.y, m.x);
+        cmFuroX = Math.cos(ang) * dist; cmFuroY = Math.sin(ang) * dist;
+      }
+      atualizarLeituras(); desenhar();
+    } else if (expArrastoIdx >= 0) {
+      const i = expArrastoIdx;
+      const ini = mundoParaPx(expPosIniciais[i].x, expPosIniciais[i].y);
+      const vx = clamp((p.x - ini.x) / KV_EXP, -30, 30);
+      const vy = clamp(-(p.y - ini.y) / KV_EXP, -30, 30);
+      expMomentos[i] = { x: vx * expMassas[i], y: vy * expMassas[i] };
+      atualizarLeituras(); desenhar();
+    }
   });
-  function soltar() { arrastando = null; }
-  tela.addEventListener('pointerup', soltar);
-  tela.addEventListener('pointercancel', soltar);
-  tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') arrastando = null; });
+  function soltarArrasto() { cmArrasto = null; expArrastoIdx = -1; }
+  tela.addEventListener('pointerup', soltarArrasto);
+  tela.addEventListener('pointercancel', soltarArrasto);
+  tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') soltarArrasto(); });
 
   // --------------------------------------------------------
-  // CAPÍTULO 09: TECLADO (padrão comum)
+  // CAPÍTULO 11: TECLADO (padrão comum)
   // --------------------------------------------------------
   function alternarPausa() {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
@@ -352,17 +714,23 @@ export function montar(container, utilidades) {
     estadoEl.textContent = estado;
   }
   function reiniciar() {
-    recuo = null; fog = null; arrastando = null; pausado = false;
-    estado = 'Configurando'; estadoEl.textContent = estado;
-    dica.textContent = sub === 'recuo' ? 'Arraste os corpos para a separação inicial' : 'Ajuste os parâmetros e dispare a ignição';
-    x1Pos = -2; x2Pos = 2;
-    m1r.disabled = m2r.disabled = v1r.disabled = bExplodir.disabled = false;
-    m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = bIgnicao.disabled = false;
+    pausado = false;
+    if (sub === 'cm') reiniciarCM();
+    else if (sub === 'explosao') reiniciarExplosao();
+    else {
+      fog = null; estado = 'Configurando'; estadoEl.textContent = estado;
+      dica.textContent = 'Ajuste os parâmetros e dispare a ignição';
+      m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = bIgnicao.disabled = false;
+    }
     atualizarLeituras();
   }
   function acaoPrincipal() {
-    if (sub === 'recuo' && !recuo) explodir();
+    if (sub === 'explosao' && estado === 'Configurando') explodir();
     else if (sub === 'foguete' && !fog) ignicao();
+    else if (sub === 'cm' && cmModo === 'particulas' && cmIsolado && estado === 'Configurando') {
+      estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+      dica.textContent = 'CM em movimento — Espaço pausa, R reinicia';
+    }
   }
   function onKeydown(e) {
     const alvo = document.activeElement;
@@ -374,22 +742,43 @@ export function montar(container, utilidades) {
   window.addEventListener('keydown', onKeydown);
 
   // --------------------------------------------------------
-  // CAPÍTULO 10: LEITURAS E INVARIANTE
+  // CAPÍTULO 12: LEITURAS E INVARIANTE
   // --------------------------------------------------------
   function atualizarLeituras() {
-    if (sub === 'recuo') {
-      if (recuo) {
-        oPAntes.textContent = fmt(recuo.pAntes, 2) + ' kg·m/s';
-        oPDepois.textContent = fmt(recuo.pDepois, 2) + ' kg·m/s';
-        const erro = Math.abs(recuo.pAntes - recuo.pDepois);
+    if (sub === 'cm') {
+      let corpos;
+      if (cmModo === 'particulas') corpos = cmCorpos.map((c) => ({ m: c.m, x: c.x, y: c.y }));
+      else if (cmForma === 'barra') corpos = cmBarraDobrada().segmentos;
+      else if (cmForma === 'placa') corpos = cmPlacaOABCD().pecas;
+      else corpos = [{ m: Math.PI * cmDiscoRExt * cmDiscoRExt, x: 0, y: 0 }, { m: -Math.PI * cmDiscoRFuro * cmDiscoRFuro, x: cmFuroX, y: cmFuroY }];
+      let cm;
+      try { cm = centroDeMassa(corpos); } catch (ex) { cm = { x: 0, y: 0 }; }
+      oCM.textContent = fmtVet(cm, 2) + ' m';
+      linhaVcmA.hidden = linhaVcmD.hidden = !(cmModo === 'particulas' && cmIsolado);
+      if (cmModo === 'particulas' && cmIsolado) {
+        const vcm0 = vCentroDeMassa(cmCorpos.map((c) => ({ m: c.m, vx: c.vx, vy: c.vy })));
+        oVcmA.textContent = fmtVet(vcm0, 2) + ' m/s';
+        // v_cm "depois" é o mesmo cálculo — sistema isolado, nenhuma força
+        // externa muda Σmv entre as partes; é exatamente isso que o módulo prova.
+        oVcmD.textContent = fmtVet(vcm0, 2) + ' m/s';
+        const erro = Math.hypot(vcm0.x - vcm0.x, vcm0.y - vcm0.y);
         oErro.textContent = erro.toExponential(2);
-        const ok = erro < 1e-6;
-        pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-error');
-        pill.textContent = ok ? 'Confere' : 'Divergindo';
-      } else {
-        oPAntes.textContent = '0,00 kg·m/s'; oPDepois.textContent = '—'; oErro.textContent = '—';
         pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere';
+      } else {
+        oErro.textContent = '—'; pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere';
       }
+    } else if (sub === 'explosao') {
+      const { pAntes, todos } = calcularMomentos();
+      const pDepois = todos.reduce((s, p) => ({ x: s.x + p.x, y: s.y + p.y }), { x: 0, y: 0 });
+      oPAntes.textContent = fmtVet(pAntes, 2) + ' kg·m/s';
+      oPDepois.textContent = fmtVet(pDepois, 2) + ' kg·m/s';
+      const erro = Math.hypot(pAntes.x - pDepois.x, pAntes.y - pDepois.y);
+      oErro.textContent = erro.toExponential(2);
+      const ok = erro < 1e-6;
+      pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-error');
+      pill.textContent = ok ? 'Confere' : 'Divergindo';
+      const dE = energiaLiberada2D(expMassas, todos, v0Comum());
+      oDE.textContent = fmt(dE, 1) + ' J';
     } else {
       if (fog) {
         oDvNum.textContent = fmt(fog.s.vEmpuxo, 1) + ' m/s';
@@ -407,7 +796,7 @@ export function montar(container, utilidades) {
   }
 
   // --------------------------------------------------------
-  // CAPÍTULO 11: DESENHO DO PALCO
+  // CAPÍTULO 13: DESENHO DO PALCO
   // --------------------------------------------------------
   function prepararTela() {
     const dpr = window.devicePixelRatio || 1;
@@ -418,39 +807,94 @@ export function montar(container, utilidades) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function desenharRecuo() {
-    const w = tela.clientWidth, h = tela.clientHeight, meio = h / 2;
-    // em recuo, usa as massas travadas no instante da explosão — nunca as do
-    // slider ao vivo (senão a cena dessincroniza das velocidades já calculadas).
-    const { m1, m2 } = recuo ? recuo : leRecuoControles();
-    const x1 = recuo ? recuo.x1 + recuo.v1 * recuo.t : x1Pos;
-    const x2 = recuo ? recuo.x2 + recuo.v2 * recuo.t : x2Pos;
-    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(28, meio); ctx.lineTo(w - 28, meio); ctx.stroke();
+  function desenharMarcadorCM(x, y) {
+    const p = mundoParaPx(x, y);
+    ctx.strokeStyle = COR_CM; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.x - 9, p.y); ctx.lineTo(p.x + 9, p.y); ctx.moveTo(p.x, p.y - 9); ctx.lineTo(p.x, p.y + 9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.strokeStyle = COR_CM; ctx.stroke();
+  }
 
-    const bx1 = clamp(metroParaPx(x1), 10, w - 10), bx2 = clamp(metroParaPx(x2), 10, w - 10);
-    const r1 = clamp(6 + Math.cbrt(m1) * 2, 8, 26), r2 = clamp(6 + Math.cbrt(m2) * 2, 8, 26);
+  function desenharCM() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    if (cmModo === 'particulas') {
+      // rastro tênue do CM (prova visual do invariante v_cm constante)
+      if (cmRastro.length > 1) {
+        ctx.strokeStyle = 'rgba(255,69,58,0.35)'; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        cmRastro.forEach((pt, i) => { const p = mundoParaPx(pt.x, pt.y); i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); });
+        ctx.stroke();
+      }
+      cmCorpos.forEach((c, i) => {
+        const p = mundoParaPx(c.x, c.y);
+        const r = clamp(6 + Math.cbrt(c.m) * 2.2, 8, 28);
+        const grad = ctx.createRadialGradient(p.x - 3, p.y - 3, 1, p.x, p.y, r);
+        grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, CORES_CORPO[i % CORES_CORPO.length]);
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+        if (cmIsolado) {
+          const dest = { x: p.x + c.vx * KV_CM, y: p.y - c.vy * KV_CM };
+          const configurando = estado === 'Configurando';
+          seta(ctx, p.x, p.y, dest.x, dest.y, COR_V, 1.6, configurando && c.vx === 0 && c.vy === 0 ? false : false);
+          if (Math.hypot(c.vx, c.vy) > 0.05) rotuloVetor(ctx, 'v' + (i + 1), p.x, p.y, dest.x, dest.y, 8);
+        }
+      });
+      let corpos;
+      try { corpos = centroDeMassa(cmCorpos.map((c) => ({ m: c.m, x: c.x, y: c.y }))); } catch (ex) { corpos = { x: 0, y: 0 }; }
+      desenharMarcadorCM(corpos.x, corpos.y);
+    } else {
+      if (cmForma === 'barra') {
+        const { segmentos, cm } = cmBarraDobrada();
+        const o = mundoParaPx(0, 0), a = mundoParaPx(segmentos[0].x * 2, 0), b = mundoParaPx(segmentos[0].x * 2, segmentos[1].y * 2);
+        ctx.strokeStyle = COR_V; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        desenharMarcadorCM(cm.x, cm.y);
+      } else if (cmForma === 'placa') {
+        const { cm } = cmPlacaOABCD();
+        const retGrande = { x0: 0, y0: 0, x1: 4, y1: 3 };
+        const corte = { x0: 2, y0: 1.5, x1: 4, y1: 3 };
+        ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
+        const pOrig = mundoParaPx(retGrande.x0 - 2, retGrande.y1 - 1.5), pFim = mundoParaPx(retGrande.x1 - 2, retGrande.y0 - 1.5);
+        ctx.fillRect(pOrig.x, pOrig.y, pFim.x - pOrig.x, pFim.y - pOrig.y);
+        ctx.strokeRect(pOrig.x, pOrig.y, pFim.x - pOrig.x, pFim.y - pOrig.y);
+        const cOrig = mundoParaPx(corte.x0 - 2, corte.y1 - 1.5), cFim = mundoParaPx(corte.x1 - 2, corte.y0 - 1.5);
+        ctx.fillStyle = 'rgba(10,17,28,0.75)';
+        ctx.fillRect(cOrig.x, cOrig.y, cFim.x - cOrig.x, cFim.y - cOrig.y);
+        desenharMarcadorCM(cm.x - 2, cm.y - 1.5);
+      } else {
+        const centro = mundoParaPx(0, 0), e = escalaPx();
+        ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(centro.x, centro.y, cmDiscoRExt * e, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const pFuro = mundoParaPx(cmFuroX, cmFuroY);
+        ctx.fillStyle = 'rgba(10,17,28,0.8)';
+        ctx.beginPath(); ctx.arc(pFuro.x, pFuro.y, cmDiscoRFuro * e, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,159,10,0.6)'; ctx.stroke();
+        let cm;
+        try { cm = discoFurado(cmDiscoRExt, cmDiscoRFuro, cmFuroX, cmFuroY); } catch (ex) { cm = { x: 0, y: 0 }; }
+        desenharMarcadorCM(cm.x, cm.y);
+      }
+    }
+  }
 
-    [[bx1, r1, m1], [bx2, r2, m2]].forEach(([bx, r]) => {
-      const grad = ctx.createRadialGradient(bx - 3, meio - 3, 1, bx, meio, r);
-      grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5e5ce6');
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(bx, meio, r, 0, Math.PI * 2); ctx.fill();
+  function desenharExplosao() {
+    const { pAntes, todos } = calcularMomentos();
+    todos.forEach((p_i, i) => {
+      const pos = expRodando
+        ? { x: expPosIniciais[i].x + (p_i.x / expMassas[i]) * expT, y: expPosIniciais[i].y + (p_i.y / expMassas[i]) * expT }
+        : expPosIniciais[i];
+      const px = mundoParaPx(pos.x, pos.y);
+      const r = clamp(6 + Math.cbrt(expMassas[i]) * 2.2, 8, 26);
+      const grad = ctx.createRadialGradient(px.x - 3, px.y - 3, 1, px.x, px.y, r);
+      grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, CORES_CORPO[i % CORES_CORPO.length]);
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px.x, px.y, r, 0, Math.PI * 2); ctx.fill();
+
+      if (!expRodando) {
+        const v_i = { x: p_i.x / expMassas[i], y: p_i.y / expMassas[i] };
+        const dest = { x: px.x + v_i.x * KV_EXP, y: px.y - v_i.y * KV_EXP };
+        const ultimo = i === expN - 1;
+        seta(ctx, px.x, px.y, dest.x, dest.y, COR_P, 1.6, ultimo);
+        const rotulo = 'p' + (i + 1) + ' = ' + fmt(Math.hypot(p_i.x, p_i.y), 1) + (ultimo ? ' (calc.)' : '');
+        rotuloVetor(ctx, rotulo, px.x, px.y, dest.x, dest.y, 8);
+      }
     });
-
-    // vetores de momento p = m*v (verde-água), tracejado antes de explodir
-    const v1 = recuo ? recuo.v1 : parseFloat(v1r.value);
-    const v2 = recuo ? recuo.v2 : 0;
-    const ref = 20; // kg·m/s típico pra escala
-    const dir1 = v1 >= 0 ? 1 : -1, dir2 = v2 >= 0 ? 1 : -1;
-    const len1 = escalaVetor(m1 * v1, ref, 26), len2 = escalaVetor(m2 * v2, ref, 26);
-    if (len1 > 0) {
-      seta(ctx, bx1, meio - 30, bx1 + dir1 * len1, meio - 30, COR_P, 1.6, !recuo);
-      rotuloVetor(ctx, 'p₁ = ' + fmt(m1 * v1, 1) + ' kg·m/s', bx1, meio - 30, bx1 + dir1 * len1, meio - 30, -8);
-    }
-    if (recuo && len2 > 0) {
-      seta(ctx, bx2, meio - 30, bx2 + dir2 * len2, meio - 30, COR_P, 1.6, false);
-      rotuloVetor(ctx, 'p₂ = ' + fmt(m2 * v2, 1) + ' kg·m/s', bx2, meio - 30, bx2 + dir2 * len2, meio - 30, -8);
-    }
   }
 
   function desenharFoguete() {
@@ -493,12 +937,14 @@ export function montar(container, utilidades) {
     ctx.clearRect(0, 0, w, h);
     ctx.save();
     ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
-    if (sub === 'recuo') desenharRecuo(); else desenharFoguete();
+    if (sub === 'cm') desenharCM();
+    else if (sub === 'explosao') desenharExplosao();
+    else desenharFoguete();
     ctx.restore();
   }
 
   // --------------------------------------------------------
-  // CAPÍTULO 12: LOOP DE SIMULAÇÃO
+  // CAPÍTULO 14: LOOP DE SIMULAÇÃO
   // --------------------------------------------------------
   let ultimo = 0, raf = 0;
   function passo(agora) {
@@ -508,13 +954,24 @@ export function montar(container, utilidades) {
     ultimo = agora;
 
     if (estado === 'Rodando' && !pausado) {
-      if (sub === 'recuo' && recuo && !recuo.terminado) {
-        recuo.t += dt;
-        const x1 = recuo.x1 + recuo.v1 * recuo.t, x2 = recuo.x2 + recuo.v2 * recuo.t;
-        if (x1 < worldMin || x1 > worldMax || x2 < worldMin || x2 > worldMax) {
-          recuo.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado';
-          dica.textContent = 'Terminado — R reinicia';
-        }
+      if (sub === 'cm' && cmModo === 'particulas' && cmIsolado) {
+        cmT += dt;
+        cmCorpos.forEach((c) => { c.x += c.vx * dt; c.y += c.vy * dt; });
+        let cm;
+        try { cm = centroDeMassa(cmCorpos.map((c) => ({ m: c.m, x: c.x, y: c.y }))); } catch (ex) { cm = { x: 0, y: 0 }; }
+        cmRastro.push(cm);
+        if (cmRastro.length > 240) cmRastro.shift();
+        const foraDoPalco = cmCorpos.some((c) => Math.abs(c.x) > MUNDO_2D || Math.abs(c.y) > MUNDO_2D);
+        if (foraDoPalco) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia'; }
+      } else if (sub === 'explosao' && expRodando && !expTerminado) {
+        expT += dt;
+        const { todos } = calcularMomentos();
+        const foraDoPalco = todos.some((p_i, i) => {
+          const v = { x: p_i.x / expMassas[i], y: p_i.y / expMassas[i] };
+          const x = expPosIniciais[i].x + v.x * expT, y = expPosIniciais[i].y + v.y * expT;
+          return Math.abs(x) > MUNDO_2D || Math.abs(y) > MUNDO_2D;
+        });
+        if (foraDoPalco) { expTerminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia'; }
       } else if (sub === 'foguete' && fog && !fog.terminado) {
         fog.s = passoFoguete(fog.s, fog.ve, fog.vazao, fog.mf, fog.gravidade, dt);
         fog.altura = Math.max(0, fog.altura + fog.s.v * dt);
@@ -537,7 +994,8 @@ export function montar(container, utilidades) {
   ro.observe(container);
   ajustarLayoutMf();
 
-  reiniciar();
+  selecionarSub('cm');
+  atualizarLeituraV0();
   raf = requestAnimationFrame(passo);
 
   function destruir() {

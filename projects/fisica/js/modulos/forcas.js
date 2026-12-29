@@ -79,6 +79,121 @@ function atwoodASinal(m1, m2, g) {
 function atwoodX(a, t) { return 0.5 * a * t * t; }
 
 // --------------------------------------------------------
+// CAPÍTULO 03b: FÍSICA PURA — Bloco-Peso (cap.4, 4.11/4.12)
+// --------------------------------------------------------
+// 4.11 — corda com massa: sistema inteiro (M+m) acelera com a=F/(M+m).
+// T(x) = (M + (x/L)·m)·a, x medido a partir do bloco (x=0) até a mão
+// que aplica F (x=L). T(0)=M·a, T(L) deveria bater com F (ΣF=ma).
+function blocoPesoCorda(M, m, F, L) {
+  M = Math.max(0, M); m = Math.max(0, m); L = Math.max(1e-9, L);
+  const soma = M + m;
+  const a = soma > 0 ? F / soma : 0;
+  function T(x) {
+    const xc = Math.max(0, Math.min(L, x));
+    return (M + (xc / L) * m) * a;
+  }
+  return { a, T, tBloco: T(0), tMao: T(L) };
+}
+
+// 4.12 — peso suspenso via polia de canto: disco de massa m na mesa
+// (sem atrito) puxado por massa m' pendurada. a=m'g/(m+m'); T=m·a
+// (igual T=m'(g-a), cruzado no autoteste).
+function blocoPesoSuspenso(m, mLinha, g) {
+  g = g === undefined ? G : g;
+  m = Math.max(0, m); mLinha = Math.max(0, mLinha);
+  const soma = m + mLinha;
+  const a = soma > 0 ? (mLinha * g) / soma : 0;
+  const T = m * a;
+  return { a, T };
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 03c: FÍSICA PURA — Pêndulo cônico (cap.4, 4.13)
+// --------------------------------------------------------
+// T senθ = mω²(d+l senθ) [centrípeta]; T cosθ = mg [vertical].
+// Dividindo: tanθ·g = ω²(d+l senθ) → resolve θ por bissecção (função
+// monótona crescente em θ∈[0,π/2)). ω=0 trava θ=0 sem NaN.
+function penduloConicoTheta(omega, d, l, g) {
+  g = g === undefined ? G : g;
+  if (omega <= 0) return 0;
+  const f = (theta) => Math.tan(theta) * g - omega * omega * (d + l * Math.sin(theta));
+  let lo = 0, hi = Math.PI / 2 - 1e-6;
+  // f(0) = -ω²d ≤ 0; f(hi)→+∞ (tan diverge) — raiz sempre existe em (0,hi).
+  if (f(hi) <= 0) return hi; // ω extremo: satura perto da horizontal
+  for (let i = 0; i < 60; i++) {
+    const meio = (lo + hi) / 2;
+    if (f(meio) > 0) hi = meio; else lo = meio;
+  }
+  return (lo + hi) / 2;
+}
+function penduloConico(omega, d, l, m, g) {
+  g = g === undefined ? G : g;
+  const theta = penduloConicoTheta(omega, d, l, g);
+  const T = m * g / Math.max(Math.cos(theta), 1e-9);
+  const r = d + l * Math.sin(theta);
+  return { theta, T, r };
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 03d: FÍSICA PURA — Curva com atrito / centrífuga (cap.5)
+// --------------------------------------------------------
+// Pista (curva plana, atrito horizontal faz a centrípeta): v_max=√(μgR).
+function curvaVmax(mu, R, g) { g = g === undefined ? G : g; return Math.sqrt(Math.max(0, mu * g * R)); }
+// Parede vertical (rotor): atrito vertical sustenta o peso, N=mω²r faz
+// a centrípeta (girado 90° — mesma fórmula N, eixo trocado). ω_min=√(g/(μR)).
+function curvaOmegaMin(mu, R, g) {
+  g = g === undefined ? G : g;
+  if (mu <= 0 || R <= 0) return Infinity;
+  return Math.sqrt(g / (mu * R));
+}
+function curvaNormal(m, omega, R) { return Math.max(0, m) * omega * omega * Math.max(0, R); }
+
+// --------------------------------------------------------
+// CAPÍTULO 03e: FÍSICA PURA — Atwood generalizado Plano+Plano (cap.5)
+// --------------------------------------------------------
+// Cada lado com ângulo próprio (90°=vertical degenera no Atwood comum).
+// Atrito: troca senθ por (senθ∓μcosθ) do lado que resiste ao movimento,
+// decidido pelo sinal de (m2senθ2-m1senθ1) sem atrito (direção que o
+// sistema tenderia a mover).
+function atwoodGeralA(m1, m2, theta1Graus, theta2Graus, mu, g) {
+  g = g === undefined ? G : g; mu = Math.max(0, mu || 0);
+  const t1 = (theta1Graus * Math.PI) / 180, t2 = (theta2Graus * Math.PI) / 180;
+  const soma = m1 + m2;
+  if (soma <= 0) return 0;
+  const semAtrito = m2 * Math.sin(t2) - m1 * Math.sin(t1);
+  const dir = Math.sign(semAtrito);
+  if (dir === 0) return 0;
+  // lado que "puxa" (dir>0 → m2 desce) perde atrito; lado que "resiste" ganha.
+  const a = dir > 0
+    ? g * (m2 * (Math.sin(t2) - mu * Math.cos(t2)) - m1 * (Math.sin(t1) + mu * Math.cos(t1))) / soma
+    : g * (m1 * (Math.sin(t1) - mu * Math.cos(t1)) - m2 * (Math.sin(t2) + mu * Math.cos(t2))) / soma;
+  return Math.max(0, a) * dir; // magnitude não pode inverter de sinal pelo atrito (travaria em repouso, não inverteria)
+}
+// Tensão pelo corpo 1 (ΣF=ma nele), consistente com atwoodGeralA.
+function atwoodGeralT(m1, m2, theta1Graus, theta2Graus, mu, g) {
+  g = g === undefined ? G : g; mu = Math.max(0, mu || 0);
+  const t1 = (theta1Graus * Math.PI) / 180;
+  const aSinal = atwoodGeralA(m1, m2, theta1Graus, theta2Graus, mu, g);
+  const dir = Math.sign(aSinal) || Math.sign(m2 * Math.sin((theta2Graus * Math.PI) / 180) - m1 * Math.sin(t1));
+  const a = Math.abs(aSinal);
+  const f1 = mu * m1 * g * Math.cos(t1);
+  // dir>0: corpo1 sobe no seu plano → T = m1(a+g·senθ1)+f1.
+  // dir<0: corpo1 desce → T = m1(g·senθ1-a)-f1.
+  return dir >= 0 ? m1 * (a + g * Math.sin(t1)) + f1 : m1 * (g * Math.sin(t1) - a) - f1;
+}
+// Modo Equilíbrio (5.15): faixa [m2_min,m2_max] de m2 (lado solto) que
+// mantém m1 parado no plano θ1 com atrito μ (θ2=90° = fio vertical
+// degenera no caso clássico testado na especificação).
+function atwoodGeralEquilibrio(m1, theta1Graus, theta2Graus, mu) {
+  const t1 = (theta1Graus * Math.PI) / 180;
+  const t2 = (theta2Graus * Math.PI) / 180;
+  const senT2 = Math.max(Math.sin(t2), 1e-9);
+  const base = m1 * Math.sin(t1);
+  const folga = mu * m1 * Math.cos(t1);
+  return { m2Min: Math.max(0, (base - folga) / senT2), m2Max: (base + folga) / senT2 };
+}
+
+// --------------------------------------------------------
 // CAPÍTULO 03: AUTOTESTE DE BIBLIOTECA (node --check + console.assert)
 // --------------------------------------------------------
 function autoteste() {
@@ -105,12 +220,29 @@ function autoteste() {
   const esquerda = m1 * G - T, direita = m1 * aSinal;
   console.assert(Math.abs(esquerda - direita) < 1e-9, 'Forças: invariante Atwood ΣF=ma não bateu');
 
-  return { s3, s2, dec, T, aSinal };
+  // Atwood generalizado degenera exatamente no Atwood comum (θ1=θ2=90°,μ=0).
+  const aGeral = atwoodGeralA(m1, m2, 90, 90, 0);
+  console.assert(Math.abs(Math.abs(aGeral) - atwoodA(m1, m2)) < 1e-9, 'Forças: Atwood geral não degenerou em atwoodA');
+
+  // Pêndulo cônico: ω=0 trava θ=0 sem NaN; T senθ=mω²(d+l senθ) e T cosθ=mg lado a lado.
+  const pc0 = penduloConico(0, 1, 1, 2);
+  console.assert(pc0.theta === 0, 'Forças: pêndulo ω=0 deveria travar θ=0');
+  const pc = penduloConico(3, 0.5, 1, 2);
+  const ladoCentripeto = pc.T * Math.sin(pc.theta);
+  const ladoCentripetoEsperado = 2 * 3 * 3 * pc.r;
+  console.assert(Math.abs(ladoCentripeto - ladoCentripetoEsperado) < 1e-6, 'Forças: pêndulo T senθ ≠ mω²r');
+  console.assert(Math.abs(pc.T * Math.cos(pc.theta) - 2 * G) < 1e-6, 'Forças: pêndulo T cosθ ≠ mg');
+
+  return { s3, s2, dec, T, aSinal, aGeral, pc };
 }
 
 export const fisica = {
   G, componentesForca, somaForcas, pesoForca, planoDecompor,
   atwoodA, atwoodT, atwoodASinal, atwoodX, autoteste,
+  blocoPesoCorda, blocoPesoSuspenso,
+  penduloConicoTheta, penduloConico,
+  curvaVmax, curvaOmegaMin, curvaNormal,
+  atwoodGeralA, atwoodGeralT, atwoodGeralEquilibrio,
 };
 
 // --------------------------------------------------------
@@ -118,6 +250,7 @@ export const fisica = {
 // --------------------------------------------------------
 const COR_RES = '#ff453a';   // força resultante
 const COR_F = '#5e5ce6';     // forças individuais (inclui peso)
+const COR_ESCORA = '#2a8f8f'; // escora rígida (teal, nunca a cor de tração)
 
 function escalaVetorPx(mag, ref, basePx) {
   basePx = basePx || 40;
@@ -188,10 +321,18 @@ export function montar(container /*, utilidades */) {
     '</div>' +
     '<aside class="lab-panel" id="fsPainel">' +
       '<section class="lab-card">' +
-        '<h2>Modo</h2>' +
-        '<div class="ds-segmented" role="tablist" aria-label="Sub-modo" id="fsAbas">' +
+        '<h2>Modo · Estática</h2>' +
+        '<div class="ds-segmented" role="tablist" aria-label="Sub-modo estático" id="fsAbasEstatica">' +
           '<button class="ds-segment is-active" type="button" role="tab" aria-selected="true" data-modo="dcl">DCL</button>' +
+          '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="nos">Nós/Polias</button>' +
+        '</div>' +
+        '<h2 style="margin-top:var(--s-3)">Modo · Dinâmica</h2>' +
+        '<div class="ds-segmented" role="tablist" aria-label="Sub-modo dinâmico" id="fsAbasDinamica" style="flex-wrap:wrap;">' +
           '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="atwood">Atwood</button>' +
+          '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="blocopeso">Bloco-Peso</button>' +
+          '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="pendulo">Pêndulo</button>' +
+          '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="curva">Curva</button>' +
+          '<button class="ds-segment" type="button" role="tab" aria-selected="false" data-modo="atwoodgeral">Atwood+Plano</button>' +
         '</div>' +
       '</section>' +
       '<section class="lab-card" id="fsCardDcl">' +
@@ -218,6 +359,97 @@ export function montar(container /*, utilidades */) {
         '<div class="lab-row"><label class="lab-key" for="fsM2">m₂</label><output id="fsOM2">5,0 kg</output></div>' +
         '<input class="ds-range" id="fsM2" type="range" min="0.1" max="10" step="0.1" value="5">' +
         '<button class="lab-btn is-primary" id="fsSoltar" type="button" aria-keyshortcuts="Enter">Soltar</button>' +
+      '</section>' +
+      '<section class="lab-card" id="fsCardNos" hidden>' +
+        '<h2>Nó</h2>' +
+        '<div class="lab-chips" id="fsChipsNo">' +
+          '<button class="lab-chip is-on" type="button" data-no="0">Nó 1</button>' +
+          '<button class="lab-chip" type="button" data-no="1">Nó 2</button>' +
+          '<button class="lab-chip" type="button" data-no="2">Nó 3</button>' +
+        '</div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsNoMassa">m pendurada</label><output id="fsONoMassa">2,0 kg</output></div>' +
+        '<input class="ds-range" id="fsNoMassa" type="range" min="0" max="10" step="0.5" value="2">' +
+        '<h2 style="margin-top:var(--s-3)">Fio/escora</h2>' +
+        '<div class="lab-chips" id="fsChipsFio">' +
+          '<button class="lab-chip is-on" type="button" data-fio="0">1</button>' +
+          '<button class="lab-chip" type="button" data-fio="1">2</button>' +
+        '</div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsFioTipo">Escora (rígida)</label><label class="ds-switch"><input id="fsFioTipo" type="checkbox"><span></span></label></div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsFioModulo">F</label><output id="fsOFioModulo">20 N</output></div>' +
+        '<input class="ds-range" id="fsFioModulo" type="range" min="0" max="80" step="1" value="20">' +
+        '<div class="lab-row"><label class="lab-key" for="fsFioAngulo">θ</label><output id="fsOFioAngulo">45°</output></div>' +
+        '<input class="ds-range" id="fsFioAngulo" type="range" min="0" max="360" step="1" value="45">' +
+      '</section>' +
+      '<section class="lab-card" id="fsCardBlocoPeso" hidden>' +
+        '<h2>Bloco-Peso</h2>' +
+        '<div class="lab-row"><label class="lab-key" for="fsBpSuspenso">Peso suspenso (polia de canto)</label><label class="ds-switch"><input id="fsBpSuspenso" type="checkbox"><span></span></label></div>' +
+        '<div id="fsBpCorda">' +
+          '<div class="lab-row"><label class="lab-key" for="fsBpM">M (bloco)</label><output id="fsOBpM">2,0 kg</output></div>' +
+          '<input class="ds-range" id="fsBpM" type="range" min="0.5" max="20" step="0.5" value="2">' +
+          '<div class="lab-row"><label class="lab-key" for="fsBpm">m (corda)</label><output id="fsOBpm">1,0 kg</output></div>' +
+          '<input class="ds-range" id="fsBpm" type="range" min="0" max="10" step="0.5" value="1">' +
+          '<div class="lab-row"><label class="lab-key" for="fsBpF">F</label><output id="fsOBpF">30 N</output></div>' +
+          '<input class="ds-range" id="fsBpF" type="range" min="0" max="100" step="1" value="30">' +
+        '</div>' +
+        '<div id="fsBpSusp" hidden>' +
+          '<div class="lab-row"><label class="lab-key" for="fsBpMesa">m (mesa)</label><output id="fsOBpMesa">2,0 kg</output></div>' +
+          '<input class="ds-range" id="fsBpMesa" type="range" min="0.5" max="20" step="0.5" value="2">' +
+          '<div class="lab-row"><label class="lab-key" for="fsBpPend">m\' (pendurada)</label><output id="fsOBpPend">1,0 kg</output></div>' +
+          '<input class="ds-range" id="fsBpPend" type="range" min="0.1" max="10" step="0.1" value="1">' +
+        '</div>' +
+        '<div class="lab-row"><span class="lab-key">a</span><output id="fsOBpA">—</output></div>' +
+        '<div class="lab-row"><span class="lab-key">T(bloco)</span><output id="fsOBpT1">—</output></div>' +
+        '<div class="lab-row"><span class="lab-key">T(outra ponta)</span><output id="fsOBpT2">—</output></div>' +
+      '</section>' +
+      '<section class="lab-card" id="fsCardPendulo" hidden>' +
+        '<h2>Pêndulo cônico</h2>' +
+        '<div class="lab-row"><label class="lab-key" for="fsPdOmega">ω</label><output id="fsOPdOmega">3,0 rad/s</output></div>' +
+        '<input class="ds-range" id="fsPdOmega" type="range" min="0" max="10" step="0.1" value="3">' +
+        '<div class="lab-row"><label class="lab-key" for="fsPdD">d</label><output id="fsOPdD">0,3 m</output></div>' +
+        '<input class="ds-range" id="fsPdD" type="range" min="0" max="2" step="0.05" value="0.3">' +
+        '<div class="lab-row"><label class="lab-key" for="fsPdL">l</label><output id="fsOPdL">1,0 m</output></div>' +
+        '<input class="ds-range" id="fsPdL" type="range" min="0.2" max="3" step="0.05" value="1">' +
+        '<div class="lab-row"><label class="lab-key" for="fsPdM">m</label><output id="fsOPdM">1,0 kg</output></div>' +
+        '<input class="ds-range" id="fsPdM" type="range" min="0.1" max="10" step="0.1" value="1">' +
+        '<div class="lab-row"><span class="lab-key">θ</span><output id="fsOPdTheta">—</output></div>' +
+        '<div class="lab-row"><span class="lab-key">r=d+l senθ</span><output id="fsOPdR">—</output></div>' +
+        '<span class="ds-pill is-info" id="fsPPendulo">cônico</span>' +
+      '</section>' +
+      '<section class="lab-card" id="fsCardCurva" hidden>' +
+        '<h2>Curva/Centrífuga</h2>' +
+        '<div class="lab-row"><label class="lab-key" for="fsCvParede">Parede vertical</label><label class="ds-switch"><input id="fsCvParede" type="checkbox"><span></span></label></div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsCvR">R</label><output id="fsOCvR">30 m</output></div>' +
+        '<input class="ds-range" id="fsCvR" type="range" min="1" max="50" step="1" value="30">' +
+        '<div class="lab-row"><label class="lab-key" for="fsCvMu">μ</label><output id="fsOCvMu">0,6</output></div>' +
+        '<input class="ds-range" id="fsCvMu" type="range" min="0" max="1.2" step="0.05" value="0.6">' +
+        '<div class="lab-row"><label class="lab-key" for="fsCvM">m</label><output id="fsOCvM">1,0 kg</output></div>' +
+        '<input class="ds-range" id="fsCvM" type="range" min="0.5" max="20" step="0.5" value="1">' +
+        '<div class="lab-row"><label class="lab-key" for="fsCvValor">v/ω teste</label><output id="fsOCvValor">10,0</output></div>' +
+        '<input class="ds-range" id="fsCvValor" type="range" min="0" max="30" step="0.1" value="10">' +
+        '<div class="lab-row"><span class="lab-key" id="fsCvLimiteLabel">v_max</span><output id="fsOCvLimite">—</output></div>' +
+        '<div class="lab-row"><span class="lab-key">F_cent</span><output id="fsOCvN">—</output></div>' +
+        '<span class="ds-pill is-ok" id="fsPCurva">seguro</span>' +
+      '</section>' +
+      '<section class="lab-card" id="fsCardAtwoodGeral" hidden>' +
+        '<h2>Atwood · Plano+Plano</h2>' +
+        '<div class="ds-segmented" role="tablist" aria-label="Modo" id="fsAgModo">' +
+          '<button class="ds-segment is-active" type="button" data-ag="dinamica">Dinâmica</button>' +
+          '<button class="ds-segment" type="button" data-ag="equilibrio">Equilíbrio</button>' +
+        '</div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgM1">m₁</label><output id="fsOAgM1">3,0 kg</output></div>' +
+        '<input class="ds-range" id="fsAgM1" type="range" min="0.1" max="10" step="0.1" value="3">' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgM2">m₂</label><output id="fsOAgM2">5,0 kg</output></div>' +
+        '<input class="ds-range" id="fsAgM2" type="range" min="0.1" max="10" step="0.1" value="5">' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgT1">θ₁</label><output id="fsOAgT1">90°</output></div>' +
+        '<input class="ds-range" id="fsAgT1" type="range" min="0" max="90" step="1" value="90">' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgT2">θ₂</label><output id="fsOAgT2">90°</output></div>' +
+        '<input class="ds-range" id="fsAgT2" type="range" min="0" max="90" step="1" value="90">' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgAtrito">Atrito</label><label class="ds-switch"><input id="fsAgAtrito" type="checkbox"><span></span></label></div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsAgMu">μ</label><output id="fsOAgMu">0,3</output></div>' +
+        '<input class="ds-range" id="fsAgMu" type="range" min="0" max="1" step="0.05" value="0.3">' +
+        '<div class="lab-row" id="fsAgLinhaA"><span class="lab-key">a</span><output id="fsOAgA">—</output></div>' +
+        '<div class="lab-row" id="fsAgLinhaT"><span class="lab-key">T</span><output id="fsOAgT">—</output></div>' +
+        '<div class="lab-row" id="fsAgLinhaFaixa" hidden><span class="lab-key">m₂ ∈</span><output id="fsOAgFaixa">—</output></div>' +
       '</section>' +
       '<section class="lab-card">' +
         '<h2 id="fsInvTitulo">Invariante: ΣF=ma</h2>' +
@@ -260,9 +492,15 @@ export function montar(container /*, utilidades */) {
   const ctx = tela.getContext('2d');
   const dica = container.querySelector('#fsDica');
   const legenda = container.querySelector('#fsLegenda');
-  const abas = container.querySelectorAll('#fsAbas .ds-segment');
+  const abas = container.querySelectorAll('#fsAbasEstatica .ds-segment, #fsAbasDinamica .ds-segment');
   const cardDcl = container.querySelector('#fsCardDcl');
   const cardAtwood = container.querySelector('#fsCardAtwood');
+  const cardNos = container.querySelector('#fsCardNos');
+  const cardBlocoPeso = container.querySelector('#fsCardBlocoPeso');
+  const cardPendulo = container.querySelector('#fsCardPendulo');
+  const cardCurva = container.querySelector('#fsCardCurva');
+  const cardAtwoodGeral = container.querySelector('#fsCardAtwoodGeral');
+  const todosOsCards = [cardDcl, cardAtwood, cardNos, cardBlocoPeso, cardPendulo, cardCurva, cardAtwoodGeral];
   const linhaEquilibrio = container.querySelector('#fsLinhaEquilibrio');
 
   const rMassa = container.querySelector('#fsMassa'), oMassa = container.querySelector('#fsOMassa');
@@ -275,6 +513,52 @@ export function montar(container /*, utilidades */) {
   const rM1 = container.querySelector('#fsM1'), oM1 = container.querySelector('#fsOM1');
   const rM2 = container.querySelector('#fsM2'), oM2 = container.querySelector('#fsOM2');
   const bSoltar = container.querySelector('#fsSoltar');
+
+  // Nós e Polias
+  const chipsNo = container.querySelectorAll('#fsChipsNo .lab-chip');
+  const chipsFio = container.querySelectorAll('#fsChipsFio .lab-chip');
+  const rNoMassa = container.querySelector('#fsNoMassa'), oNoMassa = container.querySelector('#fsONoMassa');
+  const chkFioTipo = container.querySelector('#fsFioTipo');
+  const rFioModulo = container.querySelector('#fsFioModulo'), oFioModulo = container.querySelector('#fsOFioModulo');
+  const rFioAngulo = container.querySelector('#fsFioAngulo'), oFioAngulo = container.querySelector('#fsOFioAngulo');
+
+  // Bloco-Peso
+  const chkBpSuspenso = container.querySelector('#fsBpSuspenso');
+  const divBpCorda = container.querySelector('#fsBpCorda'), divBpSusp = container.querySelector('#fsBpSusp');
+  const rBpM = container.querySelector('#fsBpM'), oBpM = container.querySelector('#fsOBpM');
+  const rBpm = container.querySelector('#fsBpm'), oBpm = container.querySelector('#fsOBpm');
+  const rBpF = container.querySelector('#fsBpF'), oBpF = container.querySelector('#fsOBpF');
+  const rBpMesa = container.querySelector('#fsBpMesa'), oBpMesa = container.querySelector('#fsOBpMesa');
+  const rBpPend = container.querySelector('#fsBpPend'), oBpPend = container.querySelector('#fsOBpPend');
+  const oBpA = container.querySelector('#fsOBpA'), oBpT1 = container.querySelector('#fsOBpT1'), oBpT2 = container.querySelector('#fsOBpT2');
+
+  // Pêndulo cônico
+  const rPdOmega = container.querySelector('#fsPdOmega'), oPdOmega = container.querySelector('#fsOPdOmega');
+  const rPdD = container.querySelector('#fsPdD'), oPdD = container.querySelector('#fsOPdD');
+  const rPdL = container.querySelector('#fsPdL'), oPdL = container.querySelector('#fsOPdL');
+  const rPdM = container.querySelector('#fsPdM'), oPdM = container.querySelector('#fsOPdM');
+  const oPdTheta = container.querySelector('#fsOPdTheta'), oPdR = container.querySelector('#fsOPdR');
+  const pPendulo = container.querySelector('#fsPPendulo');
+
+  // Curva/Centrífuga
+  const chkCvParede = container.querySelector('#fsCvParede');
+  const rCvR = container.querySelector('#fsCvR'), oCvR = container.querySelector('#fsOCvR');
+  const rCvMu = container.querySelector('#fsCvMu'), oCvMu = container.querySelector('#fsOCvMu');
+  const rCvM = container.querySelector('#fsCvM'), oCvM = container.querySelector('#fsOCvM');
+  const rCvValor = container.querySelector('#fsCvValor'), oCvValor = container.querySelector('#fsOCvValor');
+  const lblCvLimite = container.querySelector('#fsCvLimiteLabel'), oCvLimite = container.querySelector('#fsOCvLimite');
+  const oCvN = container.querySelector('#fsOCvN'), pCurva = container.querySelector('#fsPCurva');
+
+  // Atwood generalizado Plano+Plano
+  const abasAg = container.querySelectorAll('#fsAgModo .ds-segment');
+  const rAgM1 = container.querySelector('#fsAgM1'), oAgM1 = container.querySelector('#fsOAgM1');
+  const rAgM2 = container.querySelector('#fsAgM2'), oAgM2 = container.querySelector('#fsOAgM2');
+  const rAgT1 = container.querySelector('#fsAgT1'), oAgT1 = container.querySelector('#fsOAgT1');
+  const rAgT2 = container.querySelector('#fsAgT2'), oAgT2 = container.querySelector('#fsOAgT2');
+  const chkAgAtrito = container.querySelector('#fsAgAtrito');
+  const rAgMu = container.querySelector('#fsAgMu'), oAgMu = container.querySelector('#fsOAgMu');
+  const linhaAgA = container.querySelector('#fsAgLinhaA'), linhaAgT = container.querySelector('#fsAgLinhaT'), linhaAgFaixa = container.querySelector('#fsAgLinhaFaixa');
+  const oAgA = container.querySelector('#fsOAgA'), oAgT = container.querySelector('#fsOAgT'), oAgFaixa = container.querySelector('#fsOAgFaixa');
 
   const invTitulo = container.querySelector('#fsInvTitulo');
   const invLabelEsq = container.querySelector('#fsInvLabelEsq');
@@ -304,29 +588,88 @@ export function montar(container /*, utilidades */) {
   let tSim = 0;
   let refAtwood = { m1: 3, m2: 5, a: 0, aSinal: 0, T: 0, xMax: 1.1 };
 
+  // Nós e Polias: até 3 nós independentes, cada um com massa pendurada
+  // (peso automático) + 2 forças (fio ou escora) arrastáveis pela ponta.
+  const nos = [0, 1, 2].map(() => ({
+    massa: 2,
+    forcas: [
+      { modulo: 20, angulo: 45, ativa: true, escora: false },
+      { modulo: 20, angulo: 135, ativa: true, escora: false },
+    ],
+  }));
+  let noSelecionado = 0, fioSelecionado = 0;
+  let arrastandoNo = -1, arrastandoFio = -1; // qual nó/força está sendo arrastado no DCL de nós
+
+  let agModo = 'dinamica'; // 'dinamica' | 'equilibrio'
+  let tPendulo = 0; // tempo acumulado (s), só pro giro visual do pêndulo cônico
+
   function valoresDcl() { return { massa: parseFloat(rMassa.value) }; }
   function valoresAtwood() { return { m1: parseFloat(rM1.value), m2: parseFloat(rM2.value) }; }
+  function valoresBlocoPeso() {
+    return {
+      suspenso: chkBpSuspenso.checked,
+      M: parseFloat(rBpM.value), m: parseFloat(rBpm.value), F: parseFloat(rBpF.value),
+      mMesa: parseFloat(rBpMesa.value), mPend: parseFloat(rBpPend.value),
+    };
+  }
+  function valoresPendulo() {
+    return { omega: parseFloat(rPdOmega.value), d: parseFloat(rPdD.value), l: parseFloat(rPdL.value), m: parseFloat(rPdM.value) };
+  }
+  function valoresCurva() {
+    return { parede: chkCvParede.checked, R: parseFloat(rCvR.value), mu: parseFloat(rCvMu.value), m: parseFloat(rCvM.value), valor: parseFloat(rCvValor.value) };
+  }
+  function valoresAtwoodGeral() {
+    return {
+      m1: parseFloat(rAgM1.value), m2: parseFloat(rAgM2.value),
+      t1: parseFloat(rAgT1.value), t2: parseFloat(rAgT2.value),
+      mu: chkAgAtrito.checked ? parseFloat(rAgMu.value) : 0,
+    };
+  }
 
   // --------------------------------------------------------
   // CAPÍTULO 07: TROCA DE SUB-MODO
   // --------------------------------------------------------
+  const TITULOS_INV = {
+    dcl: ['Invariante: ΣF=ma', 'ΣF', 'm·a'],
+    atwood: ['Invariante: ΣF=ma (Atwood)', 'm₁g - T', 'm₁·a'],
+    nos: ['Invariante: ΣF=0 por nó', 'ΣF (nó ativo)', 'esperado (equilíbrio)'],
+    blocopeso: ['Invariante: ΣF=ma por corpo', 'F aplicada / m\'g', '(M+m)·a / T+m·a'],
+    pendulo: ['Invariante: T senθ=mω²r, T cosθ=mg', 'T senθ', 'mω²r'],
+    curva: ['Invariante: F_cent=mv²/R=mω²R', 'via v', 'via ω'],
+    atwoodgeral: ['Invariante: ΣF=ma (cada lado)', 'm₁g senθ₁ ± atrito', 'm₁·a'],
+  };
+  const DICAS = {
+    dcl: 'Arraste a ponta de uma força', atwood: 'Ajuste m₁, m₂ — Soltar inicia',
+    nos: 'Arraste a ponta do fio/escora do nó ativo', blocopeso: 'Ajuste as massas e a força',
+    pendulo: 'Ajuste ω, d, l, m', curva: 'Ajuste R, μ, m e a velocidade/rotação de teste',
+    atwoodgeral: 'Ajuste θ₁, θ₂, m₁, m₂',
+  };
+  const LEGENDAS = {
+    dcl: '● F  ● ΣF', atwood: '● F', nos: '● F  ● ΣF', blocopeso: '● F',
+    pendulo: '● T', curva: '● N', atwoodgeral: '● F',
+  };
   function selecionarModo(novo) {
     if (novo === modo) return;
     modo = novo;
-    rodando = false; pausado = false; terminado = 0; arrastando = -1;
+    rodando = false; pausado = false; terminado = 0; arrastando = -1; arrastandoNo = -1;
     abas.forEach((b) => {
       const ativo = b.dataset.modo === modo;
       b.classList.toggle('is-active', ativo);
       b.setAttribute('aria-selected', String(ativo));
     });
-    cardDcl.hidden = modo !== 'dcl';
-    cardAtwood.hidden = modo !== 'atwood';
+    todosOsCards.forEach((c) => { c.hidden = true; });
+    const cardPorModo = {
+      dcl: cardDcl, atwood: cardAtwood, nos: cardNos, blocopeso: cardBlocoPeso,
+      pendulo: cardPendulo, curva: cardCurva, atwoodgeral: cardAtwoodGeral,
+    };
+    cardPorModo[modo].hidden = false;
     linhaEquilibrio.hidden = modo !== 'dcl';
-    invTitulo.textContent = modo === 'dcl' ? 'Invariante: ΣF=ma' : 'Invariante: ΣF=ma (Atwood)';
-    invLabelEsq.textContent = modo === 'dcl' ? 'ΣF' : 'm₁g - T';
-    invLabelDir.textContent = modo === 'dcl' ? 'm·a' : 'm₁·a';
-    dica.textContent = modo === 'dcl' ? 'Arraste a ponta de uma força' : 'Ajuste m₁, m₂ — Soltar inicia';
-    legenda.textContent = modo === 'dcl' ? '● F  ● ΣF' : '● F';
+    const [titulo, esq, dir] = TITULOS_INV[modo];
+    invTitulo.textContent = titulo;
+    invLabelEsq.textContent = esq;
+    invLabelDir.textContent = dir;
+    dica.textContent = DICAS[modo];
+    legenda.textContent = LEGENDAS[modo];
     atualizar();
   }
   abas.forEach((b) => b.addEventListener('click', () => selecionarModo(b.dataset.modo)));
@@ -399,6 +742,98 @@ export function montar(container /*, utilidades */) {
   ligarRange(rM1, () => { oM1.textContent = fmt(parseFloat(rM1.value), 1) + ' kg'; atualizar(); });
   ligarRange(rM2, () => { oM2.textContent = fmt(parseFloat(rM2.value), 1) + ' kg'; atualizar(); });
 
+  // --------------------------------------------------------
+  // CAPÍTULO 09b: NÓS E POLIAS — chips de nó/fio, sliders, switch
+  // --------------------------------------------------------
+  function sincronizarPainelFio() {
+    const f = nos[noSelecionado].forcas[fioSelecionado];
+    rFioModulo.value = String(f.modulo);
+    rFioAngulo.value = String(f.angulo);
+    chkFioTipo.checked = f.escora;
+    oFioModulo.textContent = Math.round(f.modulo) + ' N';
+    oFioAngulo.textContent = Math.round(f.angulo) + '°';
+    oNoMassa.textContent = fmt(nos[noSelecionado].massa, 1) + ' kg';
+    rNoMassa.value = String(nos[noSelecionado].massa);
+  }
+  chipsNo.forEach((chip) => chip.addEventListener('click', () => {
+    noSelecionado = parseInt(chip.dataset.no, 10);
+    chipsNo.forEach((c) => c.classList.toggle('is-on', c === chip));
+    sincronizarPainelFio();
+  }));
+  chipsFio.forEach((chip) => chip.addEventListener('click', () => {
+    fioSelecionado = parseInt(chip.dataset.fio, 10);
+    chipsFio.forEach((c) => c.classList.toggle('is-on', c === chip));
+    sincronizarPainelFio();
+  }));
+  rNoMassa.addEventListener('input', () => {
+    nos[noSelecionado].massa = parseFloat(rNoMassa.value);
+    oNoMassa.textContent = fmt(nos[noSelecionado].massa, 1) + ' kg';
+    atualizar();
+  });
+  rFioModulo.addEventListener('input', () => {
+    nos[noSelecionado].forcas[fioSelecionado].modulo = parseFloat(rFioModulo.value);
+    oFioModulo.textContent = Math.round(nos[noSelecionado].forcas[fioSelecionado].modulo) + ' N';
+    atualizar();
+  });
+  rFioAngulo.addEventListener('input', () => {
+    nos[noSelecionado].forcas[fioSelecionado].angulo = parseFloat(rFioAngulo.value);
+    oFioAngulo.textContent = Math.round(nos[noSelecionado].forcas[fioSelecionado].angulo) + '°';
+    atualizar();
+  });
+  chkFioTipo.addEventListener('change', () => {
+    nos[noSelecionado].forcas[fioSelecionado].escora = chkFioTipo.checked;
+    atualizar();
+  });
+
+  // --------------------------------------------------------
+  // CAPÍTULO 09c: BLOCO-PESO — toggle corda/suspenso, sliders
+  // --------------------------------------------------------
+  function sincronizarBlocoPeso() {
+    const susp = chkBpSuspenso.checked;
+    divBpCorda.hidden = susp; divBpSusp.hidden = !susp;
+  }
+  chkBpSuspenso.addEventListener('change', () => { sincronizarBlocoPeso(); atualizar(); });
+  ligarRange(rBpM, () => { oBpM.textContent = fmt(parseFloat(rBpM.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rBpm, () => { oBpm.textContent = fmt(parseFloat(rBpm.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rBpF, () => { oBpF.textContent = Math.round(parseFloat(rBpF.value)) + ' N'; atualizar(); });
+  ligarRange(rBpMesa, () => { oBpMesa.textContent = fmt(parseFloat(rBpMesa.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rBpPend, () => { oBpPend.textContent = fmt(parseFloat(rBpPend.value), 1) + ' kg'; atualizar(); });
+
+  // --------------------------------------------------------
+  // CAPÍTULO 09d: PÊNDULO CÔNICO — sliders
+  // --------------------------------------------------------
+  ligarRange(rPdOmega, () => { oPdOmega.textContent = fmt(parseFloat(rPdOmega.value), 1) + ' rad/s'; atualizar(); });
+  ligarRange(rPdD, () => { oPdD.textContent = fmt(parseFloat(rPdD.value), 2) + ' m'; atualizar(); });
+  ligarRange(rPdL, () => { oPdL.textContent = fmt(parseFloat(rPdL.value), 2) + ' m'; atualizar(); });
+  ligarRange(rPdM, () => { oPdM.textContent = fmt(parseFloat(rPdM.value), 1) + ' kg'; atualizar(); });
+
+  // --------------------------------------------------------
+  // CAPÍTULO 09e: CURVA/CENTRÍFUGA — toggle pista/parede, sliders
+  // --------------------------------------------------------
+  chkCvParede.addEventListener('change', () => { atualizar(); });
+  ligarRange(rCvR, () => { oCvR.textContent = Math.round(parseFloat(rCvR.value)) + ' m'; atualizar(); });
+  ligarRange(rCvMu, () => { oCvMu.textContent = fmt(parseFloat(rCvMu.value), 2); atualizar(); });
+  ligarRange(rCvM, () => { oCvM.textContent = fmt(parseFloat(rCvM.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rCvValor, () => { oCvValor.textContent = fmt(parseFloat(rCvValor.value), 1); atualizar(); });
+
+  // --------------------------------------------------------
+  // CAPÍTULO 09f: ATWOOD · PLANO+PLANO — toggle modo, atrito, sliders
+  // --------------------------------------------------------
+  abasAg.forEach((b) => b.addEventListener('click', () => {
+    agModo = b.dataset.ag;
+    abasAg.forEach((c) => { c.classList.toggle('is-active', c === b); c.setAttribute('aria-selected', String(c === b)); });
+    linhaAgA.hidden = agModo === 'equilibrio';
+    linhaAgT.hidden = agModo === 'equilibrio';
+    linhaAgFaixa.hidden = agModo !== 'equilibrio';
+    atualizar();
+  }));
+  chkAgAtrito.addEventListener('change', () => atualizar());
+  ligarRange(rAgM1, () => { oAgM1.textContent = fmt(parseFloat(rAgM1.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rAgM2, () => { oAgM2.textContent = fmt(parseFloat(rAgM2.value), 1) + ' kg'; atualizar(); });
+  ligarRange(rAgT1, () => { oAgT1.textContent = Math.round(parseFloat(rAgT1.value)) + '°'; atualizar(); });
+  ligarRange(rAgT2, () => { oAgT2.textContent = Math.round(parseFloat(rAgT2.value)) + '°'; atualizar(); });
+  ligarRange(rAgMu, () => { oAgMu.textContent = fmt(parseFloat(rAgMu.value), 2); atualizar(); });
+
   // Shift = passo grande nos ranges com foco (convenção do padrão comum).
   function passoGrande(input, e) {
     if (!e.shiftKey) return false;
@@ -410,7 +845,14 @@ export function montar(container /*, utilidades */) {
     e.preventDefault();
     return true;
   }
-  [rMassa, rModulo, rAngulo, rM1, rM2].forEach((input) => {
+  [
+    rMassa, rModulo, rAngulo, rM1, rM2,
+    rNoMassa, rFioModulo, rFioAngulo,
+    rBpM, rBpm, rBpF, rBpMesa, rBpPend,
+    rPdOmega, rPdD, rPdL, rPdM,
+    rCvR, rCvMu, rCvM, rCvValor,
+    rAgM1, rAgM2, rAgT1, rAgT2, rAgMu,
+  ].forEach((input) => {
     input.addEventListener('keydown', (e) => {
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) passoGrande(input, e);
     });
@@ -485,6 +927,54 @@ export function montar(container /*, utilidades */) {
   tela.addEventListener('pointercancel', soltarArrasto);
 
   // --------------------------------------------------------
+  // CAPÍTULO 11b: ARRASTO — ponta do fio/escora (Nós e Polias)
+  // --------------------------------------------------------
+  // 3 nós lado a lado no palco, espaçados por 1/4 da largura.
+  function origemNo(i) {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    return { x: w * (i + 1) / 4, y: h / 2 };
+  }
+  tela.addEventListener('pointerdown', (e) => {
+    if (modo !== 'nos') return;
+    const p = posPointer(e);
+    for (let n = 0; n < nos.length; n++) {
+      const origem = origemNo(n);
+      for (let i = 0; i < nos[n].forcas.length; i++) {
+        const f = nos[n].forcas[i];
+        if (!f.ativa) continue;
+        const pv = pontaForcaPx(f, origem);
+        if (Math.hypot(p.x - pv.x, p.y - pv.y) <= 18) {
+          arrastandoNo = n; arrastandoFio = i;
+          noSelecionado = n; fioSelecionado = i;
+          chipsNo.forEach((c) => c.classList.toggle('is-on', parseInt(c.dataset.no, 10) === n));
+          chipsFio.forEach((c) => c.classList.toggle('is-on', parseInt(c.dataset.fio, 10) === i));
+          sincronizarPainelFio();
+          tela.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+    }
+  });
+  tela.addEventListener('pointermove', (e) => {
+    if (arrastandoNo < 0) return;
+    const p = posPointer(e);
+    const origem = origemNo(arrastandoNo);
+    const dx = p.x - origem.x, dy = origem.y - p.y;
+    const comp = Math.max(0, Math.min(70, Math.hypot(dx, dy)));
+    const anguloRad = Math.atan2(dy, dx);
+    let angulo = (anguloRad * 180) / Math.PI;
+    if (angulo < 0) angulo += 360;
+    const modulo = Math.max(0, Math.min(80, magnitudeDePx(comp, refForcaPx, 40)));
+    nos[arrastandoNo].forcas[arrastandoFio].modulo = modulo;
+    nos[arrastandoNo].forcas[arrastandoFio].angulo = angulo;
+    sincronizarPainelFio();
+    atualizar();
+  });
+  function soltarArrastoNo() { arrastandoNo = -1; arrastandoFio = -1; }
+  tela.addEventListener('pointerup', soltarArrastoNo);
+  tela.addEventListener('pointercancel', soltarArrastoNo);
+
+  // --------------------------------------------------------
   // CAPÍTULO 12: TECLADO (Espaço/R/Enter/Esc, sem roubar foco)
   // --------------------------------------------------------
   function onKeydown(e) {
@@ -493,7 +983,7 @@ export function montar(container /*, utilidades */) {
     if (e.key === ' ' && !emControle) { alternarPausa(); e.preventDefault(); }
     else if (e.key.toLowerCase() === 'r' && !emControle) { reiniciar(); e.preventDefault(); }
     else if (e.key === 'Enter' && !emControle) { acaoPrincipal(); e.preventDefault(); }
-    else if (e.key === 'Escape') { cancelarArrasto(); atualizar(); e.preventDefault(); }
+    else if (e.key === 'Escape') { cancelarArrasto(); soltarArrastoNo(); atualizar(); e.preventDefault(); }
   }
   window.addEventListener('keydown', onKeydown);
 
@@ -525,7 +1015,7 @@ export function montar(container /*, utilidades */) {
       const equilibrio = modSoma < 0.5;
       pEquilibrio.className = 'ds-pill ' + (equilibrio ? 'is-ok' : 'is-wait');
       pEquilibrio.textContent = equilibrio ? 'Equilíbrio' : '|ΣF| = ' + fmt(modSoma, 1) + ' N';
-    } else {
+    } else if (modo === 'atwood') {
       const v = valoresAtwood();
       const a = rodando ? refAtwood.a : atwoodA(v.m1, v.m2);
       const T = rodando ? refAtwood.T : atwoodT(v.m1, v.m2);
@@ -543,6 +1033,99 @@ export function montar(container /*, utilidades */) {
       pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
 
       if (terminado) dica.textContent = 'Parou — a = ' + fmt(refAtwood.a, 2) + ' m/s², T = ' + fmt(refAtwood.T, 1) + ' N';
+    } else if (modo === 'nos') {
+      // ΣF=0 do nó ativo (os outros nós continuam calculados no desenho).
+      const no = nos[noSelecionado];
+      const peso = { modulo: Math.max(0, no.massa) * G, angulo: 270, ativa: true };
+      const todas = no.forcas.concat([peso]);
+      const soma = somaForcas(todas);
+      const modSoma = Math.hypot(soma.fx, soma.fy);
+      oInvEsq.textContent = '(' + fmt(soma.fx, 1) + ', ' + fmt(soma.fy, 1) + ') N';
+      oInvDir.textContent = '(0,0) N';
+      oInvErro.textContent = fmt(modSoma, 4);
+      const ok = modSoma < 0.5;
+      pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
+      pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+    } else if (modo === 'blocopeso') {
+      const v = valoresBlocoPeso();
+      if (v.suspenso) {
+        const r = blocoPesoSuspenso(v.mMesa, v.mPend);
+        oBpA.textContent = fmt(r.a, 3) + ' m/s²';
+        oBpT1.textContent = fmt(r.T, 2) + ' N (= m·a)';
+        oBpT2.textContent = fmt(v.mPend * (G - r.a), 2) + ' N (= m\'(g-a))';
+        const erro = Math.abs(r.T - v.mPend * (G - r.a));
+        oInvEsq.textContent = fmt(r.T, 3) + ' N'; oInvDir.textContent = fmt(v.mPend * (G - r.a), 3) + ' N'; oInvErro.textContent = fmt(erro, 4);
+        const ok = erro < 1e-6;
+        pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+      } else {
+        const r = blocoPesoCorda(v.M, v.m, v.F, 1);
+        oBpA.textContent = fmt(r.a, 3) + ' m/s²';
+        oBpT1.textContent = fmt(r.tBloco, 2) + ' N (= M·a)';
+        oBpT2.textContent = fmt(r.tMao, 2) + ' N (= F)';
+        const erro = Math.abs(r.tMao - v.F);
+        oInvEsq.textContent = fmt(r.tMao, 3) + ' N'; oInvDir.textContent = fmt(v.F, 3) + ' N'; oInvErro.textContent = fmt(erro, 4);
+        const ok = erro < 1e-6;
+        pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+      }
+    } else if (modo === 'pendulo') {
+      const v = valoresPendulo();
+      const r = penduloConico(v.omega, v.d, v.l, v.m);
+      oPdTheta.textContent = fmt((r.theta * 180) / Math.PI, 1) + '°';
+      oPdR.textContent = fmt(r.r, 2) + ' m';
+      pPendulo.className = 'ds-pill ' + (v.omega > 0 ? 'is-info' : 'is-wait');
+      pPendulo.textContent = v.omega > 0 ? 'cônico' : 'vertical (ω=0)';
+      const ladoCentripeto = r.T * Math.sin(r.theta);
+      const ladoCentripetoEsp = v.m * v.omega * v.omega * r.r;
+      oInvEsq.textContent = fmt(ladoCentripeto, 3) + ' N';
+      oInvDir.textContent = fmt(ladoCentripetoEsp, 3) + ' N';
+      const erro = Math.abs(ladoCentripeto - ladoCentripetoEsp);
+      oInvErro.textContent = fmt(erro, 4);
+      const ok = erro < 1e-6;
+      pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+    } else if (modo === 'curva') {
+      const v = valoresCurva();
+      // na Pista, "valor" é v (m/s); na Parede, "valor" já é ω (rad/s).
+      // mesmo ponto físico calculado por dois caminhos independentes:
+      // F=mv²/R (cinemática linear) × F=mω²R (angular), v=ωR.
+      const vLinear = v.parede ? v.valor * v.R : v.valor;
+      const omegaAng = v.parede ? v.valor : v.valor / Math.max(v.R, 1e-9);
+      const viaV = (v.m * vLinear * vLinear) / Math.max(v.R, 1e-9);
+      const viaOmega = v.m * omegaAng * omegaAng * v.R;
+      lblCvLimite.textContent = v.parede ? 'ω_min' : 'v_max';
+      const limite = v.parede ? curvaOmegaMin(v.mu, v.R) : curvaVmax(v.mu, v.R);
+      oCvLimite.textContent = fmt(limite, 2) + (v.parede ? ' rad/s' : ' m/s');
+      oCvN.textContent = fmt(viaOmega, 2) + ' N';
+      const seguro = v.parede ? v.valor >= limite : v.valor <= limite;
+      pCurva.className = 'ds-pill ' + (seguro ? 'is-ok' : 'is-wait');
+      pCurva.textContent = seguro ? 'seguro' : 'derrapando';
+      oInvEsq.textContent = fmt(viaV, 3) + ' N'; oInvDir.textContent = fmt(viaOmega, 3) + ' N';
+      const erro = Math.abs(viaV - viaOmega);
+      oInvErro.textContent = fmt(erro, 4);
+      const ok = erro < 1e-6;
+      pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+    } else if (modo === 'atwoodgeral') {
+      const v = valoresAtwoodGeral();
+      if (agModo === 'equilibrio') {
+        const faixa = atwoodGeralEquilibrio(v.m1, v.t1, v.t2, v.mu);
+        oAgFaixa.textContent = '[' + fmt(faixa.m2Min, 1) + ', ' + fmt(faixa.m2Max, 1) + '] kg';
+        oInvEsq.textContent = '—'; oInvDir.textContent = '—'; oInvErro.textContent = '—';
+        pInvErro.className = 'ds-pill is-ok'; pInvErro.textContent = 'Confere';
+      } else {
+        const a = atwoodGeralA(v.m1, v.m2, v.t1, v.t2, v.mu);
+        const T = atwoodGeralT(v.m1, v.m2, v.t1, v.t2, v.mu);
+        oAgA.textContent = fmt(Math.abs(a), 3) + ' m/s²';
+        oAgT.textContent = fmt(T, 2) + ' N';
+        // cruza ΣF=ma do corpo 1 com a fórmula fechada de a (dois caminhos).
+        const t1r = (v.t1 * Math.PI) / 180;
+        const f1 = v.mu * v.m1 * G * Math.cos(t1r);
+        const esquerda = a >= 0 ? T - v.m1 * G * Math.sin(t1r) - f1 : v.m1 * G * Math.sin(t1r) - T - f1;
+        const direita = v.m1 * Math.abs(a);
+        oInvEsq.textContent = fmt(esquerda, 3) + ' N'; oInvDir.textContent = fmt(direita, 3) + ' N';
+        const erro = Math.abs(esquerda - direita);
+        oInvErro.textContent = fmt(erro, 4);
+        const ok = erro < 1e-6;
+        pInvErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pInvErro.textContent = ok ? 'Confere' : 'Divergindo';
+      }
     }
   }
 
@@ -632,10 +1215,182 @@ export function montar(container /*, utilidades */) {
     if (pausado) { ctx.fillStyle = 'rgba(10,17,28,0.15)'; ctx.fillRect(0, 0, w, h); }
   }
 
+  function desenharNos() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    nos.forEach((no, n) => {
+      const origem = origemNo(n);
+      const ativo = n === noSelecionado;
+      ctx.globalAlpha = ativo ? 1 : 0.45;
+      ctx.fillStyle = 'rgba(169,211,255,0.18)'; ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(origem.x, origem.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const peso = { modulo: Math.max(0, no.massa) * G, angulo: 270, ativa: true };
+      const todas = no.forcas.concat([peso]);
+      todas.forEach((f, i) => {
+        if (!f.ativa || f.modulo <= 0) return;
+        const comp = escalaVetorPx(f.modulo, refForcaPx, 40);
+        const rad = (f.angulo * Math.PI) / 180;
+        const angTela = -rad;
+        const cor = (i < no.forcas.length && f.escora) ? COR_ESCORA : COR_F;
+        const espessura = (i < no.forcas.length && f.escora) ? 2.2 : 1.4;
+        seta(ctx, origem.x, origem.y, angTela, comp, cor, espessura, (i < no.forcas.length && f.escora));
+        const rotulo = (i < no.forcas.length ? (f.escora ? 'C' : 'F') + (i + 1) : 'P') + ' = ' + Math.round(f.modulo) + ' N';
+        rotuloVetor(ctx, origem.x, origem.y, angTela, comp, rotulo, cor);
+      });
+      const soma = somaForcas(todas);
+      const modSoma = Math.hypot(soma.fx, soma.fy);
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.fillStyle = modSoma < 0.5 ? '#30d158' : '#ff9f0a';
+      ctx.textAlign = 'center';
+      ctx.fillText('Nó ' + (n + 1), origem.x, origem.y + 36);
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  function desenharBlocoPeso() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    const v = valoresBlocoPeso();
+    const mesaY = h * 0.45;
+    ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(20, mesaY); ctx.lineTo(w - 20, mesaY); ctx.stroke();
+    // hachurado simples sob a mesa
+    ctx.strokeStyle = 'rgba(169,211,255,0.25)'; ctx.lineWidth = 1;
+    for (let x = 20; x < w - 20; x += 10) { ctx.beginPath(); ctx.moveTo(x, mesaY); ctx.lineTo(x - 6, mesaY + 10); ctx.stroke(); }
+
+    if (v.suspenso) {
+      const r = blocoPesoSuspenso(v.mMesa, v.mPend);
+      const bx = w * 0.55, by = mesaY - 16;
+      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
+      ctx.fillRect(bx - 16, by, 32, 16); ctx.strokeRect(bx - 16, by, 32, 16);
+      rotuloVetor(ctx, bx, by, 0, 0, 'm', COR_F);
+      // polia de canto (quina exata a 90°)
+      const px = w - 40, py = mesaY - 16;
+      ctx.strokeStyle = 'rgba(169,211,255,0.5)';
+      ctx.beginPath(); ctx.moveTo(bx + 16, by + 8); ctx.lineTo(px, by + 8); ctx.lineTo(px, mesaY + 60); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, by + 8, 5, 0, Math.PI * 2); ctx.stroke();
+      const lado = 14 + Math.min(16, v.mPend * 1.6);
+      ctx.fillStyle = 'rgba(94,92,230,0.25)';
+      ctx.fillRect(px - lado / 2, mesaY + 60, lado, lado); ctx.strokeRect(px - lado / 2, mesaY + 60, lado, lado);
+      rotuloVetor(ctx, px, mesaY + 60 + lado, 0, 0, 'm\'', COR_F);
+      rotuloVetor(ctx, (bx + px) / 2, by + 8, 0, 0, 'T→m\'g', COR_RES);
+      void r;
+    } else {
+      const r = blocoPesoCorda(v.M, v.m, v.F, 1);
+      const bx = w * 0.2, by = mesaY - 16;
+      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
+      ctx.fillRect(bx - 16, by, 32, 16); ctx.strokeRect(bx - 16, by, 32, 16);
+      rotuloVetor(ctx, bx, by, 0, 0, 'M', COR_F);
+      // corda com gradiente de cor ~ T(x), de bx+16 até bx2 (mão)
+      const x0 = bx + 16, x1 = w * 0.85, y = by + 8;
+      const passos = 14;
+      for (let i = 0; i < passos; i++) {
+        const t0 = i / passos, t1 = (i + 1) / passos;
+        const tx = r.T(t0 * 1), txProx = r.T(t1 * 1);
+        void txProx;
+        const cor = 'rgba(' + Math.round(94 + 161 * t0) + ',' + Math.round(92 - 40 * t0) + ',230,0.9)';
+        ctx.strokeStyle = cor; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x0 + (x1 - x0) * t0, y); ctx.lineTo(x0 + (x1 - x0) * t1, y); ctx.stroke();
+        void tx;
+      }
+      seta(ctx, x1, y, 0, 24, COR_RES, 2.2, false);
+      rotuloVetor(ctx, x1, y, 0, 24, 'F→T(x)', COR_RES);
+    }
+  }
+
+  function desenharPendulo() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    const v = valoresPendulo();
+    const r = penduloConico(v.omega, v.d, v.l, v.m);
+    const topoX = w / 2, topoY = 30;
+    const escalaPx = Math.min(w, h) / 4;
+    // azimute gira de verdade com o tempo (ω rad/s), projeção elíptica simples.
+    const azimute = v.omega * tPendulo;
+    const raioBaseoPx = r.r * escalaPx;
+    const bobX = topoX + Math.cos(azimute) * raioBaseoPx;
+    const bobY = topoY + v.l * Math.cos(r.theta) * escalaPx * 0.6 + Math.sin(azimute) * raioBaseoPx * 0.35;
+    ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(topoX, topoY); ctx.lineTo(topoX, topoY + v.d * escalaPx); ctx.stroke(); // haste d
+    seta(ctx, topoX, topoY + v.d * escalaPx, Math.atan2(bobY - (topoY + v.d * escalaPx), bobX - topoX),
+      Math.hypot(bobX - topoX, bobY - (topoY + v.d * escalaPx)), COR_F, 1.6, false);
+    ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(bobX, bobY, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    rotuloVetor(ctx, bobX, bobY, 0, 0, 'm', COR_F);
+    // elipse pontilhada = trajetória circular vista em perspectiva
+    ctx.strokeStyle = 'rgba(169,211,255,0.25)'; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.ellipse(topoX, topoY + v.d * escalaPx + v.l * Math.cos(r.theta) * escalaPx * 0.6, raioBaseoPx, raioBaseoPx * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function desenharCurva() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    const v = valoresCurva();
+    const cx = w / 2, cy = h / 2;
+    const raioPx = Math.min(w, h) * 0.32;
+    if (!v.parede) {
+      // Pista: vista de cima, curva circular, atrito (seta) horizontal pra dentro.
+      ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 1.4); ctx.stroke();
+      const ang = Math.PI * 0.7;
+      const bx = cx + Math.cos(ang) * raioPx, by = cy + Math.sin(ang) * raioPx;
+      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_F;
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const paraCentro = Math.atan2(cy - by, cx - bx);
+      seta(ctx, bx, by, paraCentro, 30, COR_RES, 2.2, false);
+      rotuloVetor(ctx, bx, by, paraCentro, 30, 'f = N', COR_RES);
+    } else {
+      // Parede vertical (rotor): corpo contra a parede, N horizontal pro centro, atrito vertical.
+      ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 2); ctx.stroke();
+      const bx = cx + raioPx, by = cy;
+      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_F;
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      seta(ctx, bx, by, Math.PI, 30, COR_RES, 2.2, false); // N pro centro (-x)
+      rotuloVetor(ctx, bx, by, Math.PI, 30, 'N', COR_RES);
+      seta(ctx, bx, by, Math.PI / 2, 20, COR_F, 1.4, false); // atrito pra cima (-y em tela é pra cima: PI/2 é +y tela = baixo; usar -PI/2)
+      rotuloVetor(ctx, bx, by, -Math.PI / 2, 20, 'f=mg', COR_F);
+    }
+  }
+
+  function desenharAtwoodGeral() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+    const v = valoresAtwoodGeral();
+    const cx = w / 2, topoY = 40;
+    const comp = Math.min(w, h) * 0.32;
+    const t1 = (v.t1 * Math.PI) / 180, t2 = (v.t2 * Math.PI) / 180;
+    // dois planos inclinados em espelho, ápice no topo central.
+    const x1 = cx - Math.cos(t1) * comp, y1 = topoY + Math.sin(t1) * comp;
+    const x2 = cx + Math.cos(t2) * comp, y2 = topoY + Math.sin(t2) * comp;
+    ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(cx, topoY); ctx.lineTo(x2, y2); ctx.stroke();
+    function massa(x, y, m, rotulo) {
+      const lado = 14 + Math.min(16, m * 1.2);
+      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
+      ctx.fillRect(x - lado / 2, y - lado / 2, lado, lado); ctx.strokeRect(x - lado / 2, y - lado / 2, lado, lado);
+      rotuloVetor(ctx, x, y, 0, lado, rotulo, COR_F);
+    }
+    massa(x1, y1, v.m1, 'm₁'); massa(x2, y2, v.m2, 'm₂');
+    if (agModo === 'equilibrio') {
+      const faixa = atwoodGeralEquilibrio(v.m1, v.t1, v.t2, v.mu);
+      ctx.font = '600 12px system-ui, sans-serif'; ctx.fillStyle = COR_RES; ctx.textAlign = 'center';
+      ctx.fillText('m₂ ∈ [' + fmt(faixa.m2Min, 1) + ', ' + fmt(faixa.m2Max, 1) + '] kg', cx, h - 20);
+      ctx.textAlign = 'left';
+    }
+  }
+
   function desenhar() {
     prepararTela();
-    if (modo === 'dcl') desenharDcl(); else desenharAtwood();
-    if (pausado && modo === 'dcl') { /* DCL não roda, pausa só vale pro Atwood */ }
+    if (modo === 'dcl') desenharDcl();
+    else if (modo === 'atwood') desenharAtwood();
+    else if (modo === 'nos') desenharNos();
+    else if (modo === 'blocopeso') desenharBlocoPeso();
+    else if (modo === 'pendulo') desenharPendulo();
+    else if (modo === 'curva') desenharCurva();
+    else if (modo === 'atwoodgeral') desenharAtwoodGeral();
   }
 
   // --------------------------------------------------------
@@ -656,6 +1411,7 @@ export function montar(container /*, utilidades */) {
         tSim = tFim; rodando = false; terminado = agora;
       }
     }
+    if (modo === 'pendulo') tPendulo += dt; // giro visual em tempo real, não afeta a física fechada
     atualizar();
     desenhar();
   }
@@ -674,6 +1430,8 @@ export function montar(container /*, utilidades */) {
   // --------------------------------------------------------
   ajustarLayout();
   sincronizarPainelForca();
+  sincronizarPainelFio();
+  sincronizarBlocoPeso();
   reiniciar();
   raf = requestAnimationFrame(passo);
 

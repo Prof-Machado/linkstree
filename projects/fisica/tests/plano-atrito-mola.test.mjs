@@ -6,6 +6,8 @@
 import {
   normalPlano, forcaMotrizPlano, anguloCriticoPlano, passoPlano,
   periodoMola, energiaPotencialMola, energiaCineticaMola, passoMola, medirPeriodoMola,
+  fMaxPrancha, aBlocoPrancha, aPranchaPrancha, tempoQuedaPrancha,
+  kSerie, kParalelo,
 } from '../js/modulos/plano-atrito-mola.js';
 
 let falhas = 0;
@@ -99,6 +101,41 @@ const grau = (d) => d * Math.PI / 180;
   const erroRel = (eMax - eMin) / eInicial;
   verifica('energia oscila mas não diverge (Euler semi-implícito), amplitude do erro<1%',
     erroRel < 0.01, `ΔE/E0=${(erroRel * 100).toFixed(3)}%`);
+}
+
+// ================================================================
+// CAPÍTULO 06: PRANCHA — m=0,1, M=0,5, μₑ=0,4 → F_max=2,35N (5.14)
+// ================================================================
+{
+  const m = 0.1, M = 0.5, mue = 0.4;
+  const fmax = fMaxPrancha(m, M, mue);
+  verifica('F_max=(M+m)μₑg = 2,35N', Math.abs(fmax - 2.35) < 0.01, `F_max=${fmax.toFixed(3)}N`);
+
+  const muc = 0.3, F = fmax + 1, L = 1;
+  const aB = aBlocoPrancha(muc), aP = aPranchaPrancha(F, m, M, muc);
+  verifica('acima de F_max a prancha acelera mais que o bloco', aP > aB, `aBloco=${aB.toFixed(3)} aPrancha=${aP.toFixed(3)}`);
+  const t = tempoQuedaPrancha(L, aP, aB);
+  verifica('tempo de queda finito e positivo quando aPrancha>aBloco', Number.isFinite(t) && t > 0, `t=${t.toFixed(4)}s`);
+  verifica('nunca cai (Infinity) quando F≤F_max', tempoQuedaPrancha(L, aBlocoPrancha(muc), aBlocoPrancha(muc)) === Infinity, 'sem relativo');
+}
+
+// ================================================================
+// CAPÍTULO 07: MOLA — associação série/paralelo (5.6, 5.8)
+// ================================================================
+{
+  const k1 = 100, k2 = 300;
+  const ks = kSerie(k1, k2), kp = kParalelo(k1, k2);
+  verifica('k_série=k1k2/(k1+k2)=75N/m', Math.abs(ks - 75) < 1e-9, `k_série=${ks}`);
+  verifica('k_paralelo=k1+k2=400N/m', Math.abs(kp - 400) < 1e-9, `k_paralelo=${kp}`);
+
+  // motor passoMola reaproveitado: período bate com a fórmula fechada
+  // usando k_série/k_paralelo como se fosse a mola equivalente
+  const m = 1;
+  const tSerieAnalitico = periodoMola(ks, m);
+  const tSerieMedido = medirPeriodoMola(ks, m, 0.2, 1e-5);
+  verifica('período da associação série medido × analítico, erro<0,5%',
+    Math.abs(tSerieMedido - tSerieAnalitico) / tSerieAnalitico < 0.005,
+    `medido=${tSerieMedido.toFixed(5)}s analítico=${tSerieAnalitico.toFixed(5)}s`);
 }
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }

@@ -3,7 +3,8 @@
 // Roda com: node tests/colisoes.test.mjs
 'use strict';
 
-import { colisao1D, colisao2D, tempoColisao, energiaCinetica, zerarEpsilon, clampRestituicao }
+import { colisao1D, colisao2D, tempoColisao, energiaCinetica, zerarEpsilon, clampRestituicao,
+  calcularCM, anguloVetor, velocidadeQueda, quicarAlturas, penduloBalistico, penduloAtravessa }
   from '../js/modulos/colisoes.js';
 
 let falhou = false;
@@ -120,5 +121,65 @@ function verifica(nome, ok, detalhe) {
   verifica('energiaCinetica = ½m|v|² (v=(3,4), |v|=5)', Math.abs(ke - 25) < 1e-9, 'ke=' + ke);
 }
 
-console.log(falhou ? '\nFALHOU' : '\nOK colisoes.test.mjs — todos os casos da seção 7 conferem');
+// --------------------------------------------------------
+// CAPÍTULO 10: Referencial do CM — p1'+p2'=0 (1D e 2D) e χ no CM
+// --------------------------------------------------------
+{
+  const m1 = 2, v1 = { x: 5, y: 0 }, m2 = 3, v2 = { x: -2, y: 0 };
+  const cm = calcularCM(m1, v1, m2, v2);
+  const pSoma = { x: m1 * cm.v1cm.x + m2 * cm.v2cm.x, y: m1 * cm.v1cm.y + m2 * cm.v2cm.y };
+  verifica('CM: p1\'+p2\'=0 antes da colisão', Math.hypot(pSoma.x, pSoma.y) < 1e-9, '|soma|=' + Math.hypot(pSoma.x, pSoma.y));
+
+  const theta = 20 * Math.PI / 180;
+  const normal = { x: Math.cos(theta), y: Math.sin(theta) };
+  const r = colisao2D(m1, v1, m2, v2, 1, normal);
+  const cmDepois = calcularCM(m1, r.v1, m2, r.v2);
+  const pSomaDepois = { x: m1 * cmDepois.v1cm.x + m2 * cmDepois.v2cm.x, y: m1 * cmDepois.v1cm.y + m2 * cmDepois.v2cm.y };
+  verifica('CM: p1\'+p2\'=0 depois da colisão (2D)', Math.hypot(pSomaDepois.x, pSomaDepois.y) < 1e-9);
+  const magRelAntes = Math.hypot(cm.v1cm.x - cm.v2cm.x, cm.v1cm.y - cm.v2cm.y);
+  const magRelDepois = Math.hypot(cmDepois.v1cm.x - cmDepois.v2cm.x, cmDepois.v1cm.y - cmDepois.v2cm.y);
+  verifica('CM: e=1 preserva |v_rel| no referencial do CM', Math.abs(magRelAntes - magRelDepois) < 1e-9,
+    'antes=' + magRelAntes + ' depois=' + magRelDepois);
+  const chi = anguloVetor(cmDepois.v1cm) - anguloVetor(cm.v1cm);
+  verifica('CM: χ (ângulo de espalhamento) é finito e não-nulo', Number.isFinite(chi) && Math.abs(chi) > 1e-3, 'χ=' + chi);
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 11: Quique — e_medido=√(h_depois/h_antes) bate com e
+// --------------------------------------------------------
+{
+  const h0 = 2.5, e = 0.8;
+  const quiques = quicarAlturas(h0, e);
+  verifica('Quique: gera ao menos um salto', quiques.length > 0);
+  const erroMax = Math.max(...quiques.map((q) => Math.abs(q.eMedido - e)));
+  verifica('Quique: e_medido bate com e ajustado (erro<1e-3)', erroMax < 1e-3, 'erroMax=' + erroMax);
+  verifica('Quique: alturas decaem monotonicamente', quiques.every((q) => q.hDepois < q.hAntes));
+  const vQueda = velocidadeQueda(5, 9.8);
+  verifica('velocidadeQueda: v=√(2gh) (h=5m,g=9,8)', Math.abs(vQueda - Math.sqrt(2 * 9.8 * 5)) < 1e-9);
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 12: Pêndulo balístico — momento na colisão (e=0 exato),
+// energia só na subida; v_medido reconstrói v_bala quando não excede
+// ------------------------------------------------------------
+{
+  const mBala = 0.01, vBala = 300, mBloco = 2, g = 9.8, L = 1;
+  const r = colisao1D(mBala, vBala, mBloco, 0, 0);
+  const pend = penduloBalistico(mBala, vBala, mBloco, g, L);
+  verifica('Pêndulo: V da colisão bate com colisao1D perfeitamente inelástica',
+    Math.abs(pend.V - r.v1p) < 1e-12, 'V=' + pend.V + ' r.v1p=' + r.v1p);
+  verifica('Pêndulo: momento m·v=(m+M)·V', Math.abs(mBala * vBala - (mBala + mBloco) * pend.V) < 1e-9);
+  verifica('Pêndulo: v_medido reconstrói v_bala (erro<2%) quando não excede L',
+    !pend.excedeu && Math.abs(pend.vMedido - vBala) / vBala < 0.02, 'vMedido=' + pend.vMedido);
+
+  const pendForte = penduloBalistico(0.05, 1000, 0.5, g, L);
+  verifica('Pêndulo: projétil forte demais sinaliza "excedeu" em vez de extrapolar h>L',
+    pendForte.excedeu === true && pendForte.h <= L, 'h=' + pendForte.h);
+
+  const vAtravessa = penduloAtravessa(0.01, 300, 80, 2);
+  verifica('Pêndulo (atravessa): m(v_entra-v_saída)=M·V',
+    Math.abs(0.01 * (300 - 80) - 2 * vAtravessa) < 1e-9, 'V=' + vAtravessa);
+}
+
+console.log(falhou ? '\nFALHOU' : '\nOK colisoes.test.mjs — todos os casos conferem (cap. 9 + sub-modos CM/quique/pêndulo)');
 if (falhou) process.exit(1);

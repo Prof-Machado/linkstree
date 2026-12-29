@@ -3,17 +3,23 @@
 /* Ajustes locais: só tokens e componentes de css/system.css.    */
 /* ============================================================ */
 
-/* ---------------------------------------------------------- */
-/* CAPÍTULO 01: PALCO — fundo da linha de posição               */
-/* ---------------------------------------------------------- */
-#palco { background: radial-gradient(120% 120% at 20% -10%, var(--bg-3), var(--bg) 60%); }
-#tela:focus-visible { outline: 2px solid var(--steel); outline-offset: -2px; }
-
-/* Container genérico dos 6 módulos isolados (js/shell.js): precisa
+/* Container genérico dos 17 módulos isolados (js/shell.js): precisa
    ocupar as duas colunas da grade de .lab-app. Fica em classe, não em
    style inline, porque cada módulo sobrescreve container.style por
    completo ao montar sua própria cena. */
 #palcoGenerico { grid-column: 1 / -1; min-height: 0; overflow: hidden; }
+
+/* Vários módulos (os que têm sub-modo interno: Momento/Foguete,
+   Plano-Atrito-Mola, Gravitação, Rotações, Corpos Rígidos, Forças de
+   Inércia, Queda+Arrasto) montam .lab-subbar/.lab-status como irmãos
+   de .lab-stage/.lab-panel dentro do flex-row de #palcoGenerico — sem
+   isto eles viram 4 colunas lado a lado (barra de sub-modo e rodapé
+   espremidos, palco colapsado a ~0px). Força os dois a ocuparem a
+   própria linha só quando o container está em flex-direction:row (tela
+   larga); em column (estreita) cada filho já ocupa 100% por padrão. */
+#palcoGenerico[style*="flex-direction: row"] { flex-wrap: wrap; }
+#palcoGenerico[style*="flex-direction: row"] > .lab-subbar,
+#palcoGenerico[style*="flex-direction: row"] > .lab-status { flex: 1 0 100%; }
 
 /* ---------------------------------------------------------- */
 /* CAPÍTULO 02: PAINEL — pares valor+estado e rótulos de gráfico */
@@ -25,4 +31,4 @@
 /* ---------------------------------------------------------- */
 /* CAPÍTULO 03: STATUS — lista de atalhos                       */
 /* ---------------------------------------------------------- */
-.fis-teclas { display: inline-flex; align-items: center; gap: 6px; }
+.fis-teclas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
