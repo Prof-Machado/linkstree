@@ -235,7 +235,7 @@ function calculatePasses() {
             <div class="pass-time">${p.timeStr}</div>
             <div class="pass-detail">AOS ${p.azIn}° ${orb._azToCompass(p.azIn)} → máx ${p.maxElev.toFixed(1)}° → LOS ${p.azOut}° ${orb._azToCompass(p.azOut)}</div>
             <div class="pass-detail">Duração: ~${p.duration}min</div>
-            <div class="pass-quality ${p.quality}">${p.qualityLabel}${p.visible ? ' · Visível a olho nu' : ''}</div>
+            <div class="ds-pill ${p.quality === 'excellent' ? 'is-ok' : p.quality === 'good' ? 'is-info' : 'is-wait'}">${p.qualityLabel}${p.visible ? ' · Visível a olho nu' : ''}</div>
         </div>
     `).join('');
 }

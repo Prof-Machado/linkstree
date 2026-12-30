@@ -311,10 +311,7 @@ button, input, select { font-family: var(--font); }
 .pass-item:first-child { border-top: 0; }
 .pass-time { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pass-detail { margin-top: 2px; font-size: 12px; color: var(--label-2); font-variant-numeric: tabular-nums; }
-.pass-quality { display: inline-flex; margin-top: var(--s-2); height: 22px; align-items: center; padding: 0 9px; border-radius: var(--r-pill); font-size: 12px; font-weight: 500; }
-.pass-quality.excellent { background: rgba(48, 209, 88, 0.2); color: #5ee383; }
-.pass-quality.good      { background: var(--tint); color: var(--steel-2); }
-.pass-quality.poor      { background: var(--fill); color: var(--label-2); }
+.pass-item .ds-pill { margin-top: var(--s-2); }
 
 .fact-card { padding: var(--s-4); margin-bottom: var(--s-2); border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--sep); }
 .fact-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
