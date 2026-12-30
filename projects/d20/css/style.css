@@ -90,6 +90,7 @@
 .lab-grid + .lab-row { margin-top: var(--s-2); }
 .d20-note { font-size: 11px; color: var(--label-3); }
 .d20-spark { display: block; width: 100%; height: 36px; margin-top: var(--s-2); }
+.d20-segrow { flex-wrap: wrap; row-gap: var(--s-2); }
 
 
 /* ============================================================ */
