@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { ELEMENTOS, configuracao, ocupacao, estado } from '../js/data.js';
+import { orbitais } from '../js/orbitais.js';
 
 let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n++; };
@@ -108,5 +109,31 @@ const cont = {};
 for (const e of ELEMENTOS) cont[a298(e.simbolo)] = (cont[a298(e.simbolo)] || 0) + 1;
 eq(cont.liquido, 2, 'só Hg e Br líquidos a 298 K');
 eq(cont.gasoso, 11, '11 gases a 298 K');
+
+// ================================================================
+// CAPÍTULO 06: MEIA-VIDA DOS INSTÁVEIS
+// ================================================================
+for (const e of ELEMENTOS) {
+  if (!e.instavel) eq(e.meiaVida, null, `estável sem meia-vida em ${e.simbolo}`);
+  else ok(/^\d.*[a-zãéô]/i.test(e.meiaVida), `meia-vida de ${e.simbolo} tem número e unidade`);
+}
+eq(el('U').meiaVida, null, 'U não usa [massa]: sem entrada de meia-vida aqui');
+eq(el('Tc').meiaVida, '4,2 × 10⁶ anos', 'meia-vida do Tc');
+eq(el('Po').meiaVida, '125,2 anos', 'meia-vida do Po');
+
+// ================================================================
+// CAPÍTULO 07: DIAGRAMA DE ORBITAIS (REGRA DE HUND)
+// ================================================================
+for (const e of ELEMENTOS) {
+  const { soma, ok: certo } = orbitais(e.Z);
+  eq(soma, e.Z, `orbitais de ${e.simbolo} somam Z`);
+  ok(certo, `invariante de orbitais de ${e.simbolo}`);
+}
+// Fe (Z=26): 3d⁶ -> 5 caixas, regra de Hund dá 4 caixas com 2 e 1 caixa com 1 (máxima multiplicidade antes de parear)
+const fe3d = orbitais(26).grupos.find((g) => g.sub === '3d').caixas;
+eq(fe3d.join(','), '2,1,1,1,1', '3d⁶ do Fe pela regra de Hund');
+// N (Z=7): 2p³ -> 3 caixas, cada uma com 1 elétron (máxima multiplicidade, nenhum par)
+const n2p = orbitais(7).grupos.find((g) => g.sub === '2p').caixas;
+eq(n2p.join(','), '1,1,1', '2p³ do N totalmente desemparelhado');
 
 console.log(`ok · ${n} verificações · gases ${cont.gasoso} · líquidos ${cont.liquido} · sólidos ${cont.solido} · desconhecidos ${cont.desconhecido}`);

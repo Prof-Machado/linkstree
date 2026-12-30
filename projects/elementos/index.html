@@ -129,6 +129,10 @@
                     </div>
                     <canvas class="bohr" id="bohr" aria-label="Modelo de Bohr"></canvas>
                     <p class="bohr-nota">Modelo de Bohr: esquema didático, não órbitas reais.</p>
+                    <div class="orb-card" aria-label="Diagrama de orbitais">
+                        <div class="orb-diagrama" id="orbitais"></div>
+                        <span class="ds-pill is-ok" id="orb-soma"></span>
+                    </div>
                     <div class="lab-row"><span class="lab-key">Configuração</span><span class="lab-val conf" id="f-conf"></span></div>
                     <div class="lab-row"><span class="lab-key">Camadas</span><span class="lab-val" id="f-cam"></span></div>
                     <div class="lab-row"><span class="lab-key">Grupo · período · bloco</span><span class="lab-val" id="f-pos"></span></div>
@@ -138,6 +142,7 @@
                     <div class="lab-row" id="f-ea-row"><span class="lab-key">Afinidade eletrônica</span><span class="lab-val" id="f-ea"></span></div>
                     <div class="lab-row"><span class="lab-key" id="f-fus-k">Fusão</span><span class="lab-val" id="f-fus"></span></div>
                     <div class="lab-row"><span class="lab-key" id="f-ebu-k">Ebulição</span><span class="lab-val" id="f-ebu"></span></div>
+                    <div class="lab-row" id="f-meia-row"><span class="lab-key">Meia-vida</span><span class="lab-val" id="f-meia"></span></div>
                     <div class="lab-row"><span class="lab-key">Densidade</span><span class="lab-val" id="f-den"></span></div>
                     <div class="lab-row"><span class="lab-key">Descoberta</span><span class="lab-val" id="f-ano"></span></div>
                     <div class="lab-row"><span class="lab-key" id="f-est-k">Estado</span><span class="lab-val" id="f-est"></span></div>
@@ -178,6 +183,9 @@
                         <option value="ebulicao">Ponto de ebulição</option>
                         <option value="densidade">Densidade</option>
                         <option value="ano">Ano de descoberta</option>
+                        <option value="ie1">1ª energia de ionização</option>
+                        <option value="rcov">Raio covalente</option>
+                        <option value="ea">Afinidade eletrônica</option>
                     </select>
                 </div>
                 <div class="lab-row">

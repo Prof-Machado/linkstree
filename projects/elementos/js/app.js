@@ -14,6 +14,7 @@
 import { ELEMENTOS, CATEGORIAS, estado } from './data.js';
 import { LAYOUTS, ROTULOS_BLOCOS } from './layouts.js';
 import { Bohr } from './atom.js';
+import { desenharOrbitais } from './orbitais.js';
 
 // ================================================================
 // CAPÍTULO 01: ESTADO E CONSTANTES
@@ -39,6 +40,9 @@ const PROPS = {
   ebulicao: { nome: 'Ponto de ebulição', un: 'K', v: (e) => e.ebulicao },
   densidade: { nome: 'Densidade', un: 'g/cm³', v: (e) => (e.densidade === null ? null : e.gas ? e.densidade / 1000 : e.densidade) },
   ano: { nome: 'Ano de descoberta', un: '', v: (e) => (e.ano === null ? 1600 : e.ano), semLog: true }, // Antiguidade no piso
+  ie1: { nome: '1ª energia de ionização', un: 'kJ/mol', v: (e) => e.ie1 },
+  rcov: { nome: 'Raio covalente', un: 'pm', v: (e) => e.rcov },
+  ea: { nome: 'Afinidade eletrônica', un: 'kJ/mol', v: (e) => e.ea },
 };
 
 const H_MAX = 150;                 // altura máxima da coluna (px)
@@ -439,6 +443,7 @@ function ficha(e) {
   linha('f-rcov-row', e.rcov, () => `${fmt(e.rcov, 0)} pm`);
   linha('f-ie-row', e.ie1, () => `${fmt(e.ie1, 1)} kJ/mol`);
   linha('f-ea-row', e.ea, () => `${fmt(e.ea, 1)} kJ/mol`);
+  linha('f-meia-row', e.instavel ? e.meiaVida : null, () => e.meiaVida);
   const kc = (k) => (k === null ? '—' : `${fmt(k)} K · ${K2C(k)} °C`);
   $('f-fus-k').textContent = 'Fusão';
   $('f-ebu-k').textContent = e.sublima ? 'Sublimação' : 'Ebulição';
@@ -449,6 +454,11 @@ function ficha(e) {
   $('f-est-k').textContent = `Estado a ${S.T} K`;
   $('f-est').textContent = NOME_EST[estado(e, S.T)];
   bohr.mostrar(e.Z, e.camadas);
+  const { soma, ok } = desenharOrbitais($('orbitais'), e.Z);
+  const pill = $('orb-soma');
+  pill.textContent = `Σ elétrons = ${soma} (Z = ${e.Z})`;
+  pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-error');
+  console.assert(ok, `orbitais de ${e.simbolo} não somam Z`);
 }
 
 function fecharFicha() {

@@ -248,6 +248,18 @@
 .bohr { display: block; width: 100%; height: 176px; margin: var(--s-2) 0; }
 .bohr-nota { margin: -4px 0 var(--s-2); font-size: 11px; color: var(--label-3); }
 .conf { font-size: 13px; text-align: right; letter-spacing: 0; }
+
+/* --- 04.2b Diagrama de orbitais (regra de Hund) --- */
+.orb-card { display: flex; flex-direction: column; gap: 6px; margin: 0 0 var(--s-2); }
+.orb-diagrama { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.orb-sub { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--label-2); }
+.orb-sub b { font-weight: 600; color: var(--label); min-width: 20px; }
+.orb-caixas { display: flex; gap: 1px; }
+.orb-caixa {
+  display: grid; place-items: center; width: 16px; height: 16px; font-size: 10px; line-height: 1;
+  border: 1px solid color-mix(in srgb, var(--steel) 45%, transparent); background: var(--peca-fundo);
+}
+.orb-card .ds-pill { align-self: flex-start; font-variant-numeric: tabular-nums; }
 .detalhe .lab-row { min-height: 28px; }
 
 /* --- 04.3 Temperatura e verificação --- */

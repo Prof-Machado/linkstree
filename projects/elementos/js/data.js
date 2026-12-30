@@ -190,6 +190,22 @@ const EXTRA = {
   Pb: { ie1: 715.6, rcov: 146, ea: 35.1 }, Rn: { ie1: 1037.0, rcov: 150, ea: null },
 };
 
+// Meia-vida do isótopo mais estável de cada elemento instável (massa entre [ ]).
+// Fonte: NUBASE2020 (Kondev, Wang, Huang, Naimi & Audi, Chinese Physics C 45, 030001, 2021).
+// Transurânicos super-pesados têm meia-vida revisada com frequência; valor aproximado quando a
+// literatura diverge entre medições.
+const MEIA_VIDA = {
+  Tc: '4,2 × 10⁶ anos', Pm: '17,7 anos', Po: '125,2 anos', At: '8,1 horas',
+  Rn: '3,82 dias', Fr: '22,0 minutos', Ra: '1600 anos', Ac: '21,77 anos',
+  Np: '2,14 × 10⁶ anos', Pu: '8,00 × 10⁷ anos', Am: '7370 anos', Cm: '1,56 × 10⁷ anos',
+  Bk: '1380 anos', Cf: '898 anos', Es: '471,7 dias', Fm: '100,5 dias',
+  Md: '51,5 dias', No: '58 minutos', Lr: '11 horas', Rf: '1,3 hora',
+  Db: '28 horas', Sg: '14 minutos', Bh: '3,8 minutos', Hs: '9,7 segundos',
+  Mt: '7,6 segundos', Ds: '12,7 segundos', Rg: '100 segundos', Cn: '29 segundos',
+  Nh: '9,5 segundos', Fl: '1,9 segundo', Mc: '0,65 segundo', Lv: '57 milissegundos',
+  Ts: '51 milissegundos', Og: '0,69 milissegundo',
+};
+
 export const CATEGORIAS = {
   am: 'Metal alcalino',
   at: 'Alcalino-terroso',
@@ -331,6 +347,7 @@ export const ELEMENTOS = RAW.map((r, i) => {
     ie1: EXTRA[simbolo]?.ie1 ?? null,
     rcov: EXTRA[simbolo]?.rcov ?? null,
     ea: EXTRA[simbolo]?.ea ?? null,
+    meiaVida: MEIA_VIDA[simbolo] ?? null,
   };
   Object.assign(e, celula(e));
   return e;
