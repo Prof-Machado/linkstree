@@ -205,5 +205,42 @@ const preset = id => PRESETS.find(p => p.id === id);
   verifica('mu ≤ 0 recusado', erro === 'RangeError', erro || 'sem erro');
 }
 
+// ================================================================
+// CAPÍTULO 12: VETOR DE FORÇA — Sistema.forcas()
+// ================================================================
+/* F = m·a corpo a corpo, e Σ F = 0 (3ª lei de Newton, já testada via
+   momentoLinear noutro bloco — aqui confere o vetor por corpo). */
+{
+  const s = criarSistema(preset('solar'));
+  s.acel(s.x, s.a);
+  const F = s.forcas();
+  let piorRazao = 0, soma = [0, 0, 0];
+  for (let i = 0; i < s.n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const esperado = s.m[i] * s.a[3 * i + k];
+      piorRazao = Math.max(piorRazao, Math.abs(F[3 * i + k] - esperado));
+      soma[k] += F[3 * i + k];
+    }
+  }
+  verifica('forcas(): F = m·a por corpo', piorRazao < 1e-300, `max |F − m·a| = ${piorRazao}`);
+  verifica('forcas(): soma nula (3ª lei)', Math.hypot(...soma) < 1e-18, `|ΣF| = ${Math.hypot(...soma).toExponential(2)}`);
+}
+
+// ================================================================
+// CAPÍTULO 13: IR PARA UMA DATA — época deslocada bate com a integração
+// ================================================================
+/* criarSistema(preset, opcoes, dias) desloca L pelo movimento médio; o
+   resultado deve coincidir com integrar o sistema em J2000 por "dias" dias
+   (tolerância solta: Kepler de 2 corpos vs. N corpos com todas as perturbações). */
+{
+  const dias = 100;
+  const s0 = criarSistema(preset('solar'));
+  let t = 0; while (t < dias) { const h = Math.min(s0.dt, dias - t); s0.passo(h); t += h; }
+  const sD = criarSistema(preset('solar'), {}, dias);
+  const iT0 = s0.corpos.findIndex(c => c.nome === 'Terra'), iTD = sD.corpos.findIndex(c => c.nome === 'Terra');
+  const dx = Math.hypot(s0.x[3 * iT0] - sD.x[3 * iTD], s0.x[3 * iT0 + 1] - sD.x[3 * iTD + 1], s0.x[3 * iT0 + 2] - sD.x[3 * iTD + 2]);
+  verifica('Ir para uma data: Terra em J2000+100d', dx < 0.01, `|Δx| = ${dx.toExponential(2)} UA (integrado vs. elementos deslocados)`);
+}
+
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }
 console.log('\nTodos os testes passaram.');

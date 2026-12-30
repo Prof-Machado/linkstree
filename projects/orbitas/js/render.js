@@ -106,15 +106,18 @@ export class Rastros {
 // CAPÍTULO 03: CORES E TAMANHOS
 // ================================================================
 
-const AÇO = '90,168,245', LARANJA = '255,159,10';
+const AÇO = '90,168,245', LARANJA = '255,159,10', VERDE = '48,209,88';
 
 const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const mistura = (a, b, t) => a.map((c, i) => Math.round(c + (b[i] - c) * t));
 const css = (c, al = 1) => `rgba(${c[0]},${c[1]},${c[2]},${al})`;
 const TINTA = rgb('#0b131b');
 
-/* Tópico: raio na tela em escala log da massa (legível de asteroide a buraco negro) */
-export function raioPx(m, tipo) {
+/* Tópico: raio na tela em escala log da massa (legível de asteroide a buraco negro).
+   Modo 'real': raio físico do corpo (UA) projetado por s = cam.f/d, sem piso visual —
+   shortcut: sub-pixel vira menos de 1 px; ainda clicável pelo raio mínimo de corpoEm(). */
+export function raioPx(m, tipo, real, R, s) {
+  if (real && R > 0) return Math.max(0.4, R * s);
   if (tipo === 'asteroide') return 1.7;
   return Math.min(11, Math.max(1.8, 1.5 + 0.62 * (Math.log10(m) + 12)));
 }
@@ -298,7 +301,8 @@ export class Renderer {
     for (let i = 0; i < n; i++) {
       const f = this.quadro(sim.x[3 * i], sim.x[3 * i + 1], sim.x[3 * i + 2]);
       if (!cam.projetar(f[0], f[1], f[2], p)) continue;
-      lista.push({ i, x: p.x, y: p.y, d: p.d, f, r: raioPx(sim.m[i], sim.corpos[i].tipo) });
+      const real = op.escala === 'real';
+      lista.push({ i, x: p.x, y: p.y, d: p.d, f, r: raioPx(sim.m[i], sim.corpos[i].tipo, real, sim.R[i], p.s) });
     }
     lista.sort((a, b) => b.d - a.d);
     this.tela = lista;
@@ -307,20 +311,27 @@ export class Renderer {
     let luz = null, mluz = 0;
     for (const o of lista) { const c = sim.corpos[o.i]; if (c.tipo === 'estrela' && sim.m[o.i] > mluz) { mluz = sim.m[o.i]; luz = o; } }
 
-    // vetores v (aço) e a (laranja): direção projetada, módulo comprimido
-    if (op.vetV || op.vetA) {
-      const vs = [], as = [];
+    // vetores v (aço), a (laranja) e F (verde): direção projetada, módulo comprimido
+    if (op.vetV || op.vetA || op.vetF) {
+      const vs = [], as = [], fs = [];
       const vrel = i => {
         const px = sim.x[3 * i] - O[0], py = sim.x[3 * i + 1] - O[1];
         return [sim.v[3 * i] - VO[0] + w * py, sim.v[3 * i + 1] - VO[1] - w * px, sim.v[3 * i + 2] - VO[2]];
       };
       const arel = i => [sim.a[3 * i] - AO[0], sim.a[3 * i + 1] - AO[1], sim.a[3 * i + 2] - AO[2]];
-      for (const o of lista) { o.v = this.gira(...vrel(o.i)); o.a = this.gira(...arel(o.i)); vs.push(Math.hypot(...o.v)); as.push(Math.hypot(...o.a)); }
-      const vref = mediana(vs), aref = mediana(as);
+      // força resultante (cap. 03 de physics.js): F = m·a, no mesmo referencial que o vetor a
+      const F = op.vetF ? sim.forcas() : null;
+      const frel = i => [F[3 * i] - sim.m[i] * AO[0], F[3 * i + 1] - sim.m[i] * AO[1], F[3 * i + 2] - sim.m[i] * AO[2]];
+      for (const o of lista) {
+        o.v = this.gira(...vrel(o.i)); o.a = this.gira(...arel(o.i)); vs.push(Math.hypot(...o.v)); as.push(Math.hypot(...o.a));
+        if (F) { o.F = this.gira(...frel(o.i)); fs.push(Math.hypot(...o.F)); }
+      }
+      const vref = mediana(vs), aref = mediana(as), fref = mediana(fs);
       for (const o of lista) {
         if (sim.corpos[o.i].tipo === 'asteroide') continue;          // nuvem de asteroides: só rastros
         if (op.vetV) this._vetor(o, o.v, vref, 22, 0.5, `rgba(${AÇO},0.8)`);
         if (op.vetA) this._vetor(o, o.a, aref, 18, 1 / 3, `rgba(${LARANJA},0.6)`);
+        if (op.vetF) this._vetor(o, o.F, fref, 18, 1 / 3, `rgba(${VERDE},0.6)`);
       }
     }
 

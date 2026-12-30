@@ -42,6 +42,22 @@ Ao lado da aba 3D, mostra o que um telescópio "veria" do sistema:
 
 No card "Corpo", o botão **Transferir** calcula Δv e tempo de viagem (equação vis-viva) entre o corpo selecionado e outro do mesmo primário (ex.: Terra → Marte no Sistema Solar) e desenha a elipse de transferência sobre o canvas 3D. Supõe órbitas circulares e coplanares, como o cálculo clássico de Hohmann.
 
+## Vetor de força
+
+Ao lado dos vetores de velocidade e aceleração, a chave **Vetor força** (painel Visual) desenha F = m·a por corpo (`Sistema.forcas()`, cap. 03 de `physics.js`), reaproveitando a aceleração par a par já calculada em `acel()`. Cor verde, para não colidir com o aço (v) e o laranja (a).
+
+## Alça de massa
+
+No card "Corpo", a massa do corpo selecionado vira um controle deslizante em escala log (ligado direto a `sim.m[i]`, sem clonar o sistema). Disponível só fora do preset Figura-8 (adimensional) e nunca na estrela central de um sistema real (Sol, binárias) — para não quebrar a hierarquia orbital que o preset descreve. No preset "Lançar corpo" a estrela também pode ser ajustada, já que não há hierarquia fixa ali. Arrastar reinicia o invariante de referência (E₀), como depois de uma fusão.
+
+## Ir para uma data
+
+No card "Tempo", o campo de data (só nos presets com época real: Solar e Terra–Lua) reconstrói o sistema na nova data trocando a longitude média L pelo valor em J2000+dias (movimento médio de Kepler, `planeta()`/`elementosParaEstado` em `presets.js`). **Simplificação assumida:** no par Terra–Lua, o deslocamento usa o movimento médio da órbita relativa Terra–Lua, não as perturbações do Sol sobre ela (precessão da linha dos nós e do periélio lunar) — por isso a posição real da Lua se afasta aos poucos da aproximada, conforme "dias" cresce. Elementos válidos só de 1800 a 2050 (Standish, tabela 1); fora disso, o ano pedido é fixado na borda com um aviso.
+
+## Tamanho real × tamanho visível
+
+A chave **Tamanho real** (painel Visual) troca o raio do corpo na tela, de uma escala log legível (padrão) para o raio físico projetado em UA. **Simplificação assumida:** com o raio real, a maioria dos corpos fica sub-pixel (um planeta real, visto do Sistema Solar inteiro, é pontos); o raio mínimo de clique (16 px) é mantido mesmo assim, para dar para selecionar o corpo.
+
 ## Controles
 
 | Controle | Função |

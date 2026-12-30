@@ -54,9 +54,12 @@ function aleatorio(semente) {
   };
 }
 
-/* Tópico: um planeta pelos elementos J2000, em torno do Sol */
-function planeta(p) {
-  const s = elementosParaEstado(p, G_GAUSS * (1 + p.m));
+/* Tópico: um planeta pelos elementos J2000, em torno do Sol, avançado "dias"
+   pelo movimento médio n = √(μ/a³) (3ª lei de Kepler): L(J2000+dias) = L + n·dias. */
+function planeta(p, dias = 0) {
+  const mu = G_GAUSS * (1 + p.m);
+  const L = dias ? p.L + Math.sqrt(mu / p.a ** 3) * dias * 180 / Math.PI : p.L;
+  const s = elementosParaEstado({ ...p, L }, mu);
   return { nome: p.nome, m: p.m, x: s.x, v: s.v, R: p.R, cor: p.cor };
 }
 
@@ -76,7 +79,7 @@ export const PRESETS = [
   {
     id: 'solar', nome: 'Sistema Solar', dt: 0.2, eps: 1e-5, rastroDt: 2, taxa: 1, mult: 30,
     raio: 7, inclinacao: 55, epoca: J2000_MS,
-    corpos: () => [SOL, ...PLANETAS.map(planeta)]
+    corpos: (dias = 0) => [SOL, ...PLANETAS.map(p => planeta(p, dias))]
   },
 
   /* --- 2. Terra–Lua (Sol ao fundo) ---
@@ -88,10 +91,12 @@ export const PRESETS = [
   {
     id: 'terra-lua', nome: 'Terra–Lua', dt: 0.02, eps: 1e-7, rastroDt: 0.1, taxa: 0.5, mult: 4,
     raio: 0.0065, inclinacao: 50, epoca: J2000_MS, seguir: 'Terra',
-    corpos: () => {
-      const bar = planeta(PLANETAS[2]);
+    corpos: (dias = 0) => {
+      const bar = planeta(PLANETAS[2], dias);
       const mL = M_TERRA * 0.0123000371;
-      const rel = elementosParaEstado({ a: 381850 / 149597870.7, e: 0.0549, i: 5.145, Omega: 125.0445, varpi: 83.3531, L: 218.3164 }, G_GAUSS * (M_TERRA + mL));
+      const muRel = G_GAUSS * (M_TERRA + mL), aRel = 381850 / 149597870.7;
+      const L = dias ? 218.3164 + Math.sqrt(muRel / aRel ** 3) * dias * 180 / Math.PI : 218.3164;
+      const rel = elementosParaEstado({ a: aRel, e: 0.0549, i: 5.145, Omega: 125.0445, varpi: 83.3531, L }, muRel);
       const fT = mL / (M_TERRA + mL), fL = M_TERRA / (M_TERRA + mL);
       return [
         SOL,
@@ -212,10 +217,11 @@ export const MASSAS = [
 // CAPÍTULO 03: MONTAGEM
 // ================================================================
 
-/* Tópico: cria o Sistema do preset já no referencial do centro de massa */
-export function criarSistema(p, opcoes = {}) {
+/* Tópico: cria o Sistema do preset já no referencial do centro de massa.
+   "dias" desloca a época (só tem efeito nos presets com elementos reais: Solar e Terra–Lua). */
+export function criarSistema(p, opcoes = {}, dias = 0) {
   const s = new Sistema({ G: p.G ?? G_GAUSS, eps: p.eps, dt: p.dt, fusao: p.fusao ?? true, ...opcoes });
-  for (const c of p.corpos()) s.adicionar(c);
+  for (const c of p.corpos(dias)) s.adicionar(c);
   s.centralizar();
   return s;
 }

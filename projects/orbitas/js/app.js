@@ -25,16 +25,17 @@ const est = {
   pausado: reduzido, mult: 1,
   seguirId: 0, giranteId: 0, selId: 0,
   integrador: 'verlet',
-  op: { rastros: true, vetV: true, vetA: false, rotulos: true, grade: true, girante: false, fusao: true, adaptativo: true },
+  op: { rastros: true, vetV: true, vetA: false, vetF: false, rotulos: true, grade: true, girante: false, fusao: true, adaptativo: true, escala: 'px' },
   lancar: false, massa: MASSAS[1], lanc: null,
-  E0: 1, serie: [], orb: [], fusoes: 0, proxAmostra: 0, p0fusao: true,
+  E0: 1, serie: [], orb: [], fusoes: 0, proxAmostra: 0, p0fusao: true, epocaBase: 0,
   // Observação: linha de visada fixa pela inclinação da câmera do preset (capítulo 13)
   sky: null, serieObs: [], hohmann: null
 };
 
 const CHAVES = [
-  ['rastros', 'Rastros'], ['vetV', 'Vetor velocidade'], ['vetA', 'Vetor aceleração'], ['rotulos', 'Rótulos'],
-  ['grade', 'Grade da eclíptica'], ['girante', 'Referencial girante'], ['fusao', 'Fusão em colisões'], ['adaptativo', 'Passo adaptativo']
+  ['rastros', 'Rastros'], ['vetV', 'Vetor velocidade'], ['vetA', 'Vetor aceleração'], ['vetF', 'Vetor força'], ['rotulos', 'Rótulos'],
+  ['grade', 'Grade da eclíptica'], ['girante', 'Referencial girante'], ['fusao', 'Fusão em colisões'], ['adaptativo', 'Passo adaptativo'],
+  ['escala', 'Tamanho real']
 ];
 
 
@@ -87,6 +88,7 @@ const idPorNome = nome => (est.sim.corpos.find(c => c.nome === nome) || {}).id |
 function carregar(k) {
   est.k = k; est.p = PRESETS[k];
   const p = est.p;
+  est.epocaBase = p.epoca || 0;
   est.op.fusao = p.fusao === false ? false : est.p0fusao;
   est.sim = criarSistema(p, { integrador: est.integrador, adaptativo: est.op.adaptativo, fusao: est.op.fusao });
   est.seguirId = p.seguir ? idPorNome(p.seguir) : 0;
@@ -107,6 +109,8 @@ function carregar(k) {
   est.orb = est.sim.orbitas();
   $('selPreset').value = String(k);
   $('linhaData').hidden = !p.epoca;
+  $('linhaIrData').hidden = !p.epoca;
+  if (p.epoca) $('iData').value = new Date(p.epoca).toISOString().slice(0, 10);
   $('uE').textContent = adim() ? 'Energia E' : 'E (M☉·UA²/d²)';
   $('uL').textContent = adim() ? 'Momento angular |L|' : '|L| (M☉·UA²/d)';
   sincronizarUI();
@@ -195,6 +199,43 @@ function desenharTransferencia() {
   ctx.stroke(); ctx.setLineDash([]);
 }
 
+/* Tópico: reconstrói o sistema na data escolhida (só nos presets com época:
+   Solar e Terra–Lua), trocando a longitude média L pelo valor em J2000+dias
+   (elementosParaEstado/planeta, cap. 02 de presets.js). Elementos válidos só
+   de 1800 a 2050 (Standish, tabela 1): fora disso, o ano é fixado na borda. */
+const ANO_MIN = 1800, ANO_MAX = 2050;
+function irParaData() {
+  const p = est.p; if (!p.epoca) return;
+  const v = $('iData').value; if (!v) return;
+  let [y, m, d] = v.split('-').map(Number);
+  if (y < ANO_MIN || y > ANO_MAX) {
+    y = Math.min(ANO_MAX, Math.max(ANO_MIN, y));
+    dica(`Elementos válidos só de ${ANO_MIN} a ${ANO_MAX}: ano ajustado para ${y}`, true);
+  }
+  const novaMs = Date.UTC(y, m - 1, d, 12);
+  const dias = (novaMs - p.epoca) / 864e5;
+  est.sim = criarSistema(p, { integrador: est.integrador, adaptativo: est.op.adaptativo, fusao: est.op.fusao }, dias);
+  est.epocaBase = novaMs;
+  est.seguirId = p.seguir ? idPorNome(p.seguir) : 0;
+  est.giranteId = p.girante ? idPorNome(p.girante) : 0;
+  est.selId = 0; est.fusoes = 0;
+  est.E0 = est.sim.energia(); est.serie = [];
+  rastros.limpar(); rastros.amostrar(est.sim); est.proxAmostra = p.rastroDt;
+  est.orb = est.sim.orbitas();
+  painel(true);
+}
+
+/* Tópico: arrasta a massa do corpo selecionado (escala log, escrita O(1) em
+   sim.m, um Float64Array) — mesmo padrão de aposFusao(): muda o invariante
+   de referência, não o estado dinâmico (x, v ficam como estavam). */
+function ajustarMassa(ev) {
+  const i = indice(est.selId); if (i < 0) return;
+  est.sim.m[i] = 10 ** +ev.target.value;
+  est.sim._aOk = false;                               // força depende da massa: recalcula no próximo passo
+  est.E0 = est.sim.energia(); est.serie = [];
+  $('oMassa').textContent = fmtMassa(est.sim.m[i]);
+}
+
 /* Tópico: depois de uma fusão, a energia mecânica muda: E₀ recomeça */
 function aposFusao() {
   est.fusoes = est.sim.fusoes;
@@ -217,7 +258,7 @@ function painel(forcar) {
   $('oMult').textContent = `×${fmt(est.mult, est.mult < 1 ? 1 : 2)}`;
   $('oTaxa').textContent = adim() ? `${fmt(taxa, 3)} u.t.` : fmtTempo(taxa);
   $('oTempo').textContent = fmtTempo(sim.t);
-  if (p.epoca) $('oData').textContent = new Date(p.epoca + sim.t * 864e5).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  if (p.epoca) $('oData').textContent = new Date(est.epocaBase + sim.t * 864e5).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
   // invariantes
   const E = sim.energia(), L = sim.momentoAngular();
@@ -319,7 +360,15 @@ function cardCorpo() {
   cardTransferencia(i, c, o);
   const prim = o.prim >= 0 ? sim.corpos[o.prim].nome || 'primário' : '';
   const ad = adim();
-  const linhas = [['Massa', fmtMassa(sim.m[i])]];
+  // alça de massa: só o corpo selecionado, fora do preset adimensional (Figura-8) e
+  // nunca na estrela central de um sistema real (Sol, binárias) — livre nenhuma tem "central"
+  const ajustavel = !ad && (c.tipo !== 'estrela' || est.p.id === 'livre');
+  $('linhaMassa').hidden = !ajustavel; $('rMassa').hidden = !ajustavel;
+  if (ajustavel) {
+    if (document.activeElement !== $('rMassa')) $('rMassa').value = Math.log10(sim.m[i]);
+    $('oMassa').textContent = fmtMassa(sim.m[i]);
+  }
+  const linhas = ajustavel ? [] : [['Massa', fmtMassa(sim.m[i])]];
   if (o.prim >= 0) {
     linhas.push(
       [`Distância a ${prim}`, fmtDist(o.r)],
@@ -648,6 +697,8 @@ function montarUI() {
   $('bLancar').addEventListener('click', () => definirLancar(!est.lancar));
   $('bSeguir').addEventListener('click', () => seguir(est.seguirId === est.selId ? 0 : est.selId));
   $('rVel').addEventListener('input', ev => { est.mult = 10 ** +ev.target.value; painel(); });
+  $('bIrData').addEventListener('click', irParaData);
+  $('rMassa').addEventListener('input', ajustarMassa);
 
   document.querySelectorAll('[data-int]').forEach(b => b.addEventListener('click', () => {
     est.integrador = b.dataset.int; est.sim.integrador = est.integrador; sincronizarUI(); painel();
@@ -657,6 +708,7 @@ function montarUI() {
     `<div class="lab-row orb-chave"><label class="lab-key" for="ch-${k}">${nome}</label><label class="ds-switch"><input type="checkbox" id="ch-${k}" data-op="${k}"><span></span></label></div>`).join('');
   $('chaves').addEventListener('change', ev => {
     const k = ev.target.dataset.op; if (!k) return;
+    if (k === 'escala') { est.op.escala = ev.target.checked ? 'real' : 'px'; painel(); return; }
     est.op[k] = ev.target.checked;
     if (k === 'fusao') { est.sim.fusao = est.op.fusao; est.p0fusao = est.op.fusao; }
     if (k === 'adaptativo') est.sim.adaptativo = est.op.adaptativo;
@@ -683,7 +735,7 @@ function sincronizarUI() {
   $('bPausar').textContent = est.pausado ? 'Continuar' : 'Pausar';
   $('bPausar').classList.toggle('is-on', est.pausado);
   $('rVel').value = Math.log10(est.mult);
-  for (const [k] of CHAVES) $('ch-' + k).checked = est.op[k];
+  for (const [k] of CHAVES) $('ch-' + k).checked = k === 'escala' ? est.op.escala === 'real' : est.op[k];
   document.querySelectorAll('[data-int]').forEach(b => {
     const on = b.dataset.int === est.integrador;
     b.classList.toggle('is-active', on); b.setAttribute('aria-checked', on);

@@ -149,6 +149,14 @@ export class Sistema {
     return tau2;
   }
 
+  /* Tópico: força resultante em cada corpo (F = m·a), reaproveitando a aceleração de acel() */
+  forcas() {
+    if (!this._aOk) { this._tau2 = this.acel(this.x, this.a); this._aOk = true; }
+    const F = new Float64Array(3 * this.n);
+    for (let i = 0; i < this.n; i++) for (let k = 0; k < 3; k++) F[3 * i + k] = this.m[i] * this.a[3 * i + k];
+    return F;
+  }
+
   /* Tópico: o próximo passo (fixo, ou encurtado em encontros próximos) */
   proximoPasso() {
     if (!this._aOk) { this._tau2 = this.acel(this.x, this.a); this._aOk = true; }
