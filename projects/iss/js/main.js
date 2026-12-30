@@ -229,12 +229,13 @@ function calculatePasses() {
         container.innerHTML = '<div class="pass-empty">Nenhuma passagem prevista nas próximas 24h com elevação > 10°.</div>';
         return;
     }
+    const orb = window.orbitSim;
     container.innerHTML = passes.map(p => `
         <div class="pass-item">
             <div class="pass-time">${p.timeStr}</div>
-            <div class="pass-detail">Elevação máx: ${p.maxElev.toFixed(1)}° · Duração: ~${p.duration}min</div>
-            <div class="pass-detail">Az. entrada: ${p.azIn}° → Az. saída: ${p.azOut}°</div>
-            <div class="pass-quality ${p.quality}">${p.qualityLabel}</div>
+            <div class="pass-detail">AOS ${p.azIn}° ${orb._azToCompass(p.azIn)} → máx ${p.maxElev.toFixed(1)}° → LOS ${p.azOut}° ${orb._azToCompass(p.azOut)}</div>
+            <div class="pass-detail">Duração: ~${p.duration}min</div>
+            <div class="pass-quality ${p.quality}">${p.qualityLabel}${p.visible ? ' · Visível a olho nu' : ''}</div>
         </div>
     `).join('');
 }
@@ -1311,11 +1312,6 @@ class OrbitalSimulation {
         document.getElementById('issCountry').textContent = this._getCountry(geo.latitude, geo.longitude);
         document.getElementById('hudRegion').textContent = locName;
 
-        // Dia/noite
-        const isDay = this._isDay(geo.latitude, geo.longitude);
-        document.getElementById('issDayNight').textContent = isDay ? 'Dia' : 'Noite';
-        document.getElementById('issVisibility').textContent = !isDay ? 'Possivelmente visível' : 'Não visível (céu claro)';
-
         // Hora UTC
         const now = new Date(Date.now() + STATE.simOffset);
         const timeStr = formatTime(now);
@@ -1323,12 +1319,18 @@ class OrbitalSimulation {
         ['timeDisplay','timeUTC'].forEach(id => { const el = document.getElementById(id); if(el) el.textContent = timeStr; });
         document.getElementById('dateDisplay').textContent = dateStr;
 
+        // Dia/noite no ponto sub-satélite (informativo, não é o critério de visibilidade)
+        const isDay = this._isDay(geo.latitude, geo.longitude);
+        document.getElementById('issDayNight').textContent = isDay ? 'Dia' : 'Noite';
+
         // Observer
         const dist = this.orbitalCalc.haversineDistance(STATE.userLat, STATE.userLon, geo.latitude, geo.longitude);
         const elev = this.orbitalCalc.getElevationAngle(geo.latitude, geo.longitude, geo.altitude, STATE.userLat, STATE.userLon);
+        const visibleNow = this._isVisibleToObserver(elev, geo, now);
         document.getElementById('observerDist').textContent = Math.round(dist) + ' km';
         document.getElementById('observerElev').textContent = elev.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°';
-        document.getElementById('observerVisible').textContent = elev > 10 ? 'Sim' : 'Não';
+        document.getElementById('observerVisible').textContent = visibleNow ? 'Sim' : 'Não';
+        document.getElementById('issVisibility').textContent = visibleNow ? 'Visível agora' : 'Não visível';
         document.getElementById('hudNextPass').textContent = elev > 10 ? 'AGORA!' : this._nextPassLabel();
         this._updateDopplerLive(elev, geo);
 
@@ -1537,7 +1539,7 @@ class OrbitalSimulation {
         const totalMin = hoursAhead * 60;
         const baseNow = simNow();
         let inPass = false;
-        let passStart = null, maxElev = 0, azIn = 0, azOut = 0;
+        let passStart = null, maxElev = 0, azIn = 0, azOut = 0, maxElevGeo = null, maxElevMs = null;
 
         for (let minOffset = 0; minOffset <= totalMin; minOffset += stepMin) {
             const t = baseNow + minOffset * 60000;
@@ -1552,18 +1554,21 @@ class OrbitalSimulation {
                     passStart = minOffset;
                     azIn = Math.round(az);
                     maxElev = elev;
+                    maxElevGeo = geo; maxElevMs = t;
                 }
-                if (elev > maxElev) maxElev = elev;
+                if (elev > maxElev) { maxElev = elev; maxElevGeo = geo; maxElevMs = t; }
                 azOut = Math.round(az);
             } else if (inPass) {
                 inPass = false;
                 const passTime = new Date(baseNow + passStart * 60000);
                 const dur = minOffset - passStart;
                 const q = maxElev > 60 ? 'excellent' : maxElev > 30 ? 'good' : 'poor';
+                // visibilidade a olho nu avaliada no ponto de máxima elevação da passagem
+                const visible = this._isVisibleToObserver(maxElev, maxElevGeo, new Date(maxElevMs), userLat, userLon);
                 passes.push({
                     startMs: passTime.getTime(),
                     timeStr: passTime.toLocaleString('pt-BR'),
-                    maxElev, duration: dur, azIn, azOut,
+                    maxElev, duration: dur, azIn, azOut, visible,
                     quality: q,
                     qualityLabel: q === 'excellent' ? 'Excelente - visibilidade máxima' : q === 'good' ? 'Boa passagem' : 'Baixa no horizonte',
                 });
@@ -1665,6 +1670,78 @@ class OrbitalSimulation {
         const solarNoon = 12 - lon/15;
         const hour = ((utcH - solarNoon + 24) % 24);
         return hour >= 6 && hour <= 18;
+    }
+
+    // =====================================================
+    //  CRITÉRIO REAL DE VISIBILIDADE (regra documentada pelo Heavens-Above/N2YO):
+    //  só é "visível a olho nu" quando o céu do observador já escureceu
+    //  (sol abaixo do crepúsculo civil), o satélite não está na sombra da Terra
+    //  e sua elevação está acima do horizonte útil (10°).
+    // =====================================================
+
+    // Declinação solar e equação do tempo pelo algoritmo NOAA de baixa precisão
+    // (fórmula pública, sem rede/API). Erro típico < 0,2° — suficiente para
+    // decidir crepúsculo e sombra, não para efemérides de precisão.
+    _solarDeclEqTime(dateUtc) {
+        const startOfYear = Date.UTC(dateUtc.getUTCFullYear(), 0, 1);
+        const dayOfYear = Math.floor((dateUtc.getTime() - startOfYear) / 86400000) + 1;
+        const hourUtc = dateUtc.getUTCHours() + dateUtc.getUTCMinutes() / 60 + dateUtc.getUTCSeconds() / 3600;
+        const gamma = 2 * Math.PI / 365 * (dayOfYear - 1 + (hourUtc - 12) / 24);
+        const eqTimeMin = 229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+            - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
+        const declRad = 0.006918 - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+            - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+            - 0.002697 * Math.cos(3 * gamma) + 0.00148 * Math.sin(3 * gamma);
+        return { declDeg: declRad * 180 / Math.PI, eqTimeMin, hourUtc };
+    }
+
+    // Elevação solar aparente (graus) vista de um ponto da Terra num instante UTC.
+    // Negativo = sol abaixo do horizonte; < -6° = fim do crepúsculo civil.
+    _solarElevation(lat, lon, dateUtc) {
+        const { declDeg, eqTimeMin, hourUtc } = this._solarDeclEqTime(dateUtc);
+        const haDeg = (hourUtc * 60 + eqTimeMin + 4 * lon) / 4 - 180;
+        const latR = lat * Math.PI / 180, decR = declDeg * Math.PI / 180, haR = haDeg * Math.PI / 180;
+        const cosZenith = Math.sin(latR) * Math.sin(decR) + Math.cos(latR) * Math.cos(decR) * Math.cos(haR);
+        return 90 - Math.acos(Math.max(-1, Math.min(1, cosZenith))) * 180 / Math.PI;
+    }
+
+    // Vetor ECEF (Terra fixa) a partir de lat/lon geográficas (graus) e raio (km).
+    _geoToVec(latDeg, lonDeg, rKm) {
+        const latR = latDeg * Math.PI / 180, lonR = lonDeg * Math.PI / 180;
+        return {
+            x: rKm * Math.cos(latR) * Math.cos(lonR),
+            y: rKm * Math.cos(latR) * Math.sin(lonR),
+            z: rKm * Math.sin(latR),
+        };
+    }
+
+    // O satélite está na sombra da Terra? Modelo cilíndrico simples: projeta a
+    // posição do satélite sobre o eixo Terra-Sol; se cai do lado noturno e a
+    // distância perpendicular a esse eixo é menor que o raio terrestre, está eclipsado.
+    _satInEarthShadow(satGeo, dateUtc) {
+        const { declDeg, eqTimeMin, hourUtc } = this._solarDeclEqTime(dateUtc);
+        const subLon = (((720 - hourUtc * 60 - eqTimeMin) / 4) % 360 + 540) % 360 - 180;
+        const earthR = this.orbitalCalc.constants.EARTH.radiusKm;
+        const sat = this._geoToVec(satGeo.latitude, satGeo.longitude, earthR + satGeo.altitude);
+        const sunDir = this._geoToVec(declDeg, subLon, 1); // vetor unitário Terra -> Sol
+        const dot = sat.x * sunDir.x + sat.y * sunDir.y + sat.z * sunDir.z;
+        if (dot > 0) return false; // lado diurno do eixo Terra-Sol: não pode estar na sombra
+        const perp = Math.hypot(sat.x - dot * sunDir.x, sat.y - dot * sunDir.y, sat.z - dot * sunDir.z);
+        return perp < earthR;
+    }
+
+    // As 3 condições simultâneas que definem "visível agora" (Heavens-Above/N2YO):
+    // céu escuro do observador + satélite iluminado (fora da sombra) + acima de 10°.
+    _isVisibleToObserver(satElevDeg, satGeo, dateUtc, obsLat = STATE.userLat, obsLon = STATE.userLon) {
+        const observerDark = this._solarElevation(obsLat, obsLon, dateUtc) < -6;
+        const satLit = !this._satInEarthShadow(satGeo, dateUtc);
+        return observerDark && satLit && satElevDeg > 10;
+    }
+
+    // Azimute (0-360°) -> rótulo de bússola de 8 pontos.
+    _azToCompass(deg) {
+        const pts = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+        return pts[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
     }
 
     // =====================================================
