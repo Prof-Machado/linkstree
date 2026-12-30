@@ -428,12 +428,18 @@ function drawSpark() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const pts = state.chiTrail;
-  if (pts.length < 2) return;
+  if (pts.length < 2) {
+    ctx.fillStyle = 'rgba(235, 240, 245, 0.32)';
+    ctx.font = '500 10px ' + getComputedStyle(document.body).fontFamily;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('role de novo para ver a convergência', w / 2, h / 2);
+    return;
+  }
   const nMax = pts[pts.length - 1].N;
   const X = p => (p.N / nMax) * w, Y = p => h - Math.min(1, p.p) * h;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';                 // linha de corte p = 0,01
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';                 // linha de corte p = 0,01
   ctx.beginPath(); ctx.moveTo(0, h - 0.01 * h); ctx.lineTo(w, h - 0.01 * h); ctx.stroke();
-  ctx.strokeStyle = 'rgba(131, 168, 186, 0.9)'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#a9d3ff'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
   ctx.beginPath();
   pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))));
   ctx.stroke();

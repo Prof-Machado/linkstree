@@ -83,6 +83,9 @@
 .d20-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .d20-legend .is-obs::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); }
 .d20-legend .is-exp::before { content: ""; width: 10px; height: 2px; border-radius: 1px; background: #fff; }
+.d20-legend .is-ic::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
+.d20-legend .is-spark::before { content: ""; width: 10px; height: 2px; border-radius: 1px; background: var(--steel-2); }
+.d20-legend .is-cut::before { content: ""; width: 10px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.25); }
 .d20-mean { font-size: 16px !important; }
 .lab-grid + .lab-row { margin-top: var(--s-2); }
 .d20-note { font-size: 11px; color: var(--label-3); }

@@ -115,7 +115,7 @@
                     </div>
                 </div>
                 <canvas class="d20-chart" id="chart" role="img" aria-label="Frequência observada e distribuição exata"></canvas>
-                <p class="d20-legend"><span class="is-obs">observado</span><span class="is-exp">exato</span></p>
+                <p class="d20-legend"><span class="is-obs">observado</span><span class="is-exp">exato</span><span class="is-ic">IC 95%</span></p>
                 <div class="lab-grid">
                     <div class="ds-stat"><p class="ds-stat-value" id="chi">—</p><p class="ds-stat-label">χ²</p></div>
                     <div class="ds-stat"><p class="ds-stat-value" id="df">—</p><p class="ds-stat-label">gl</p></div>
@@ -127,6 +127,7 @@
                     <output id="nobs">n = 0</output>
                 </div>
                 <canvas class="d20-spark" id="chispark" role="img" aria-label="Convergência do p-valor conforme n cresce"></canvas>
+                <p class="d20-legend"><span class="is-spark">p-valor por rolagem</span><span class="is-cut">corte 0,01</span></p>
                 <div class="lab-grid d20-gap">
                     <div class="ds-stat"><p class="ds-stat-value" id="runs">—</p><p class="ds-stat-label">corridas R / E[R]</p></div>
                     <div class="ds-stat"><p class="ds-stat-value" id="runsp">—</p><p class="ds-stat-label">p (corridas)</p></div>
