@@ -241,7 +241,7 @@ export function montar(container, utilidades) {
           <span class="fis-par"><output id="fiNumB">—</output></span>
         </div>
         <div class="lab-row">
-          <span class="lab-key">erro</span>
+          <span class="lab-key" id="fiChaveErro">erro</span>
           <span class="fis-par"><output id="fiErro">—</output><span class="ds-pill is-ok" id="fiPill">Confere</span></span>
         </div>
       </section>
@@ -320,6 +320,7 @@ export function montar(container, utilidades) {
   const rotA = container.querySelector('#fiRotA'), numA = container.querySelector('#fiNumA');
   const rotB = container.querySelector('#fiRotB'), numB = container.querySelector('#fiNumB');
   const oErro = container.querySelector('#fiErro'), pill = container.querySelector('#fiPill');
+  const chaveErro = container.querySelector('#fiChaveErro');
 
   let modulo = 'elevador';     // 'elevador' | 'disco'
   let orientacao = 'vertical'; // 'vertical' | 'horizontal'
@@ -375,7 +376,9 @@ export function montar(container, utilidades) {
     linhaTopo.hidden = vista !== 'topo';
     linhaBalde.hidden = vista !== 'balde';
     linhaTerra.hidden = vista !== 'terra';
-    desenhar();
+    // reiniciar (não só desenhar) — senão Balde/Terra herdam o status/dica de
+    // "Saiu do disco"/"Em voo" deixado pelo Topo.
+    reiniciar();
   }
   abasVista.forEach((b) => b.addEventListener('click', () => selecionarVista(b.dataset.vista)));
 
@@ -503,6 +506,7 @@ export function montar(container, utilidades) {
   // CAPÍTULO 12: LEITURAS E INVARIANTE (dois caminhos, lado a lado)
   // --------------------------------------------------------
   function atualizarLeituras() {
+    chaveErro.textContent = 'erro'; // default; cunha troca pra "margem" (não é erro de cálculo)
     if (modulo === 'elevador' && orientacao === 'vertical') {
       const a = aAtual(), m = massaAtual();
       const nBalanca = normalElevador(m, a);          // caminho 1: fórmula fechada
@@ -535,7 +539,11 @@ export function montar(container, utilidades) {
         rotA.textContent = 'A'; numA.textContent = fmt(A, 2) + ' m/s²';
         rotB.textContent = 'A_min'; numB.textContent = fmt(amin, 2) + ' m/s²';
         const ok = A >= amin;
-        oErro.textContent = fmt(Math.abs(A - amin), 3) + ' m/s²';
+        // A_min−A é uma margem física (quanto falta/sobra pra travar o bloco),
+        // não um erro de conservação — rótulo próprio pra não confundir com
+        // o "erro" numérico das outras seções.
+        chaveErro.textContent = 'A_min − A';
+        oErro.textContent = fmt(amin - A, 3) + ' m/s²';
         pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait'); pill.textContent = ok ? 'Bloco fixo' : 'Bloco escorrega';
       }
     } else if (modulo === 'disco' && vista === 'topo') {
@@ -731,9 +739,18 @@ export function montar(container, utilidades) {
 
       const pAtual = emDisco ? pontoChaoParaDisco(pChaoAtual, omega, t) : pChaoAtual;
       const bp = mundoParaPxDisco(pAtual);
-      ctx.fillStyle = '#eaf4ff'; ctx.beginPath(); ctx.arc(bp.x, bp.y, 8, 0, Math.PI * 2); ctx.fill();
+      // depois que sai do disco o marcador fica congelado (estado='Pausado') —
+      // sem clamp ele ficava parado fora da área do palco (às vezes sobre a
+      // barra de navegação) até o R. Trava na borda e esconde F_cent/F_cor,
+      // que só fazem sentido enquanto a bola ainda está em voo sobre o disco.
+      const bpClamp = lancamento.saiu
+        ? { x: clamp(bp.x, cx - raioPx, cx + raioPx), y: clamp(bp.y, cy - raioPx, cy + raioPx) }
+        : bp;
+      ctx.fillStyle = '#eaf4ff'; ctx.globalAlpha = lancamento.saiu ? 0.55 : 1;
+      ctx.beginPath(); ctx.arc(bpClamp.x, bpClamp.y, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
 
-      if (emDisco) {
+      if (emDisco && !lancamento.saiu) {
         const rho = Math.hypot(pAtual.x, pAtual.y);
         const vDisco = velocidadeDisco(pChaoAtual, lancamento.v0, omega, t);
         const fCent = forcaCentrifuga(1, omega, rho);
@@ -839,7 +856,10 @@ export function montar(container, utilidades) {
       } else if (modulo === 'disco' && vista === 'topo' && lancamento && !lancamento.fantasma) {
         lancamento.t += dt;
         const pChao = { x: lancamento.p0.x + lancamento.v0.x * lancamento.t, y: lancamento.p0.y + lancamento.v0.y * lancamento.t };
-        if (Math.hypot(pChao.x, pChao.y) > RAIO_DISCO * 1.6) { estado = 'Pausado'; estadoEl.textContent = 'Saiu do disco'; }
+        if (Math.hypot(pChao.x, pChao.y) > RAIO_DISCO * 1.6) {
+          estado = 'Pausado'; estadoEl.textContent = 'Saiu do disco'; lancamento.saiu = true;
+          dica.textContent = 'Saiu do disco — R reinicia';
+        }
       }
     }
 

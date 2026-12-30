@@ -263,6 +263,8 @@ export function montar(container, utilidades) {
 
   const M_PADRAO = 1; // kg, massa "aparente" comum aos 4 corpos (invariante não depende dela)
   const L_VISIVEL = 3; // m, trecho de rampa/piso até "chegar" — a prova é a ordem, não a distância
+  const F_PUXADO = 6; // N, força de puxão fixa do ioiô-na-mesa (não há slider de F na UI)
+  const S_LIMITE_PUXADO = 0.5; // m, percurso visível antes de "terminar" o puxado
 
   // corpos da corrida: um estado {s,v,omega,rolando,terminado} por forma
   let corpos = null;
@@ -349,8 +351,11 @@ export function montar(container, utilidades) {
       ioioVert = { s: 0, v: 0, terminado: false };
       dica.textContent = 'Descendo — Espaço pausa, R reinicia';
     } else {
-      ioioVert = { ativo: true };
-      dica.textContent = 'Arraste φ — Espaço pausa, R reinicia';
+      // φ fica fixo no valor do slider/arrasto no instante do Soltar (puxão a
+      // ângulo constante); antes disso nada rodava: alfaPuxado() existia mas
+      // nunca era chamada no loop de simulação.
+      ioioVert = { ativo: true, phiFixo: phiAtual(), omega: 0, theta: 0, s: 0, terminado: false };
+      dica.textContent = 'Rolando — Espaço pausa, R reinicia';
     }
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
   }
@@ -480,26 +485,36 @@ export function montar(container, utilidades) {
     const topX = subCorrida === 'rampa' ? baseX + compPx * Math.cos(theta) : w - margem;
     const topY = subCorrida === 'rampa' ? baseY - compPx * Math.sin(theta) : baseY;
 
-    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
-    if (subCorrida === 'rampa') {
-      ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(baseX, baseY); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.moveTo(margem, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
-    }
-
     const d = subCorrida === 'rampa' ? { x: -Math.cos(theta), y: Math.sin(theta) } : { x: 1, y: 0 };
     const pxPerMetro = compPx / L_VISIVEL;
     const raioPx = clamp(R * 220, 7, 16);
+    // 4 raias paralelas na rampa (perpendicular à descida) — do contrário os 4
+    // corpos saem do mesmo ponto e, com coeficientes de inércia tão próximos,
+    // ficam visualmente empilhados o jogo inteiro (o objetivo do experimento é
+    // justamente ver a ordem de chegada, que fica ilegível sobreposto).
+    const faixaPx = clamp(raioPx * 2.6, 18, 26);
+    const perp = subCorrida === 'rampa' ? { x: Math.sin(theta), y: Math.cos(theta) } : { x: 0, y: 1 };
+
+    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
+    if (subCorrida === 'rampa') {
+      FORMAS.forEach((f, i) => {
+        const off = (i - (FORMAS.length - 1) / 2) * faixaPx;
+        ctx.beginPath(); ctx.moveTo(baseX + perp.x * off, baseY + perp.y * off); ctx.lineTo(w - margem + perp.x * off, baseY + perp.y * off); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(topX + perp.x * off, topY + perp.y * off); ctx.lineTo(baseX + perp.x * off, baseY + perp.y * off); ctx.stroke();
+      });
+    } else {
+      ctx.beginPath(); ctx.moveTo(margem, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
+    }
 
     FORMAS.forEach((f, i) => {
       const c = corpos ? corpos[i] : { s: 0, omega: 0, rolando: false };
       const origemX = subCorrida === 'rampa' ? topX : margem;
       const sPx = Math.min(c.s, L_VISIVEL) * pxPerMetro;
-      // rampa: todos na mesma linha (descem juntos); boliche: uma raia por forma
-      const cx = subCorrida === 'rampa' ? origemX + d.x * sPx : margem + sPx;
+      const off = subCorrida === 'rampa' ? (i - (FORMAS.length - 1) / 2) * faixaPx : 0;
+      // rampa: uma raia por forma (perpendicular à descida); boliche: uma raia por forma (horizontal)
+      const cx = subCorrida === 'rampa' ? origemX + d.x * sPx + perp.x * off : margem + sPx;
       const cy = subCorrida === 'rampa'
-        ? topY + d.y * sPx
+        ? topY + d.y * sPx + perp.y * off
         : margem + 20 + i * ((h - margem - 20 - margem) / FORMAS.length);
 
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(c.s / Math.max(R, 1e-6));
@@ -510,11 +525,8 @@ export function montar(container, utilidades) {
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx, 0); ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.restore();
 
-      // No início da rampa os 4 corpos coincidem (saem do mesmo ponto,
-      // fisicamente correto) — escalona só o rótulo por índice, senão os
-      // 4 nomes ficam ilegíveis empilhados no mesmo pixel.
       const rotuloY = subCorrida === 'rampa'
-        ? cy + raioPx + 10 + i * 11
+        ? cy + raioPx + 10
         : cy - raioPx - 14;
       ctx.font = '600 10px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.fillStyle = 'rgba(10,17,28,0.75)'; ctx.fillText(f.nome, cx, rotuloY + 1);
@@ -568,22 +580,35 @@ export function montar(container, utilidades) {
       ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(10,17,28,0.75)'; ctx.fillText('θ=90° (caso da rampa)', 12, h - 12);
     } else {
-      const c = centroIoio(), R = raioMesaAtual(), r = eixoAtual();
+      const cCentro = centroIoio(), R = raioMesaAtual(), r = eixoAtual();
       const raioPx = 50;
+      // percurso sobre a mesa (puxado): desloca o desenho inteiro por s, e gira
+      // o círculo interno por θ — antes nada disso existia (alfaPuxado() nunca
+      // era integrada), então soltar não movia nem girava a bobina.
+      const pxPorMetro = 220;
+      const dx = ioioVert ? clamp(ioioVert.s * pxPorMetro, -200, 200) : 0;
+      const c = { x: cCentro.x + dx, y: cCentro.y };
       ctx.beginPath(); ctx.arc(c.x, c.y, raioPx, 0, Math.PI * 2);
       ctx.fillStyle = '#83a8ba'; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
       ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.stroke();
-      ctx.beginPath(); ctx.arc(c.x, c.y, raioPx * (r / R), 0, Math.PI * 2);
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(ioioVert ? ioioVert.theta : 0);
+      ctx.beginPath(); ctx.arc(0, 0, raioPx * (r / R), 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(10,17,28,0.5)'; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx * (r / R), 0);
+      ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.restore();
 
       const phi0 = anguloCriticoPuxado(r, R);
-      // leque tracejado em φ0 (fixo)
-      seta(ctx, c.x, c.y, c.x + raioPx * 1.4 * Math.cos(phi0), c.y - raioPx * 1.4 * Math.sin(phi0), 'rgba(169,211,255,0.5)', 1.2, true);
-      rotuloVetor(ctx, 'φ₀ = ' + fmt(phi0 * 180 / Math.PI, 0) + '°', c.x + raioPx * 1.4 * Math.cos(phi0) + 6, c.y - raioPx * 1.4 * Math.sin(phi0), 'rgba(169,211,255,0.8)');
+      // leque tracejado em φ0 (fixo) — mais curto que o vetor F (abaixo) pra
+      // nunca terminar no mesmo pixel quando φ≈φ0 (ex. φ0≈78° e φ=90°), senão
+      // os dois rótulos ficam ilegíveis sobrepostos ("F, φ=90°0°").
+      const compPhi0 = raioPx * 0.9;
+      seta(ctx, c.x, c.y, c.x + compPhi0 * Math.cos(phi0), c.y - compPhi0 * Math.sin(phi0), 'rgba(169,211,255,0.5)', 1.2, true);
+      rotuloVetor(ctx, 'φ₀ = ' + fmt(phi0 * 180 / Math.PI, 0) + '°', c.x + compPhi0 * Math.cos(phi0) + 6, c.y - compPhi0 * Math.sin(phi0) - 12, 'rgba(169,211,255,0.8)');
 
-      // vetor F arrastável, ângulo φ
-      const phi = phiAtual();
-      const compF = 70;
+      // vetor F arrastável, ângulo φ (fixo em φFixo depois do Soltar)
+      const phi = (ioioVert && ioioVert.ativo) ? ioioVert.phiFixo : phiAtual();
+      const compF = raioPx * 1.6;
       const fx = c.x + compF * Math.cos(phi), fy = c.y - compF * Math.sin(phi);
       seta(ctx, c.x, c.y, fx, fy, COR_RES, 2.2, false);
       rotuloVetor(ctx, 'F, φ = ' + Math.round(phi * 180 / Math.PI) + '°', fx + 6, fy, COR_RES);
@@ -619,15 +644,28 @@ export function montar(container, utilidades) {
       acumulador += dt;
       while (acumulador >= DT_FISICA) {
         if (situacao === 'corrida' && corpos) {
-          const theta = thetaAtual(), R = raioAtual(), muc = mucAtual();
+          tempoCorrida += DT_FISICA;
+          const theta = thetaAtual(), R = raioAtual(), muc = mucAtual(), v0 = v0Atual();
           corpos = corpos.map((c) => {
             if (c.terminado) return c;
             let nova;
             if (subCorrida === 'rampa') {
+              // fórmula fechada exata (a é constante) em vez de integrar passo a
+              // passo — Euler semi-implícito tem viés de O(dt) que, perto do
+              // limiar de 0,1% do invariante, fazia o selo piscar Confere/Divergindo.
               const a = aceleracaoRampa(G, theta, c.forma.coef);
-              nova = { ...c, ...passoRampa(c, a, DT_FISICA) };
+              nova = { ...c, v: a * tempoCorrida, s: 0.5 * a * tempoCorrida * tempoCorrida };
             } else {
-              nova = { ...c, ...passoBoliche(c, G, muc, c.forma.coef, R, DT_FISICA) };
+              const { t: tTrans, v: vRoll, d: dTrans } = transicaoBoliche(v0, G, muc, c.forma.coef);
+              if (tempoCorrida <= tTrans) {
+                const v = v0 - muc * G * tempoCorrida;
+                const omega = (muc * G / (c.forma.coef * R)) * tempoCorrida;
+                const s = v0 * tempoCorrida - 0.5 * muc * G * tempoCorrida * tempoCorrida;
+                nova = { ...c, v, omega, s, rolando: false };
+              } else {
+                const s = dTrans + vRoll * (tempoCorrida - tTrans);
+                nova = { ...c, v: vRoll, omega: vRoll / R, s, rolando: true };
+              }
             }
             if (nova.s >= L_VISIVEL) nova.terminado = true;
             return nova;
@@ -637,6 +675,17 @@ export function montar(container, utilidades) {
           const a = aceleracaoIoioVertical(G, formaIoio);
           ioioVert = { ...ioioVert, ...passoIoioVertical(ioioVert, a, DT_FISICA) };
           if (ioioVert.s >= 1.6) { ioioVert.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim da fita — R reinicia'; }
+        } else if (situacao === 'ioio' && subIoio === 'puxado' && ioioVert && ioioVert.ativo && !ioioVert.terminado) {
+          // integra alfaPuxado() — antes calculada e nunca usada, então soltar
+          // nunca movia nem girava a bobina.
+          const r = eixoAtual(), R = raioMesaAtual();
+          const alpha = alfaPuxado(F_PUXADO, r, R, ioioVert.phiFixo, formaIoio, M_PADRAO);
+          const omega = ioioVert.omega + alpha * DT_FISICA;
+          const theta = ioioVert.theta + omega * DT_FISICA;
+          const s = ioioVert.s + omega * R * DT_FISICA;
+          const terminado = Math.abs(s) >= S_LIMITE_PUXADO;
+          ioioVert = { ...ioioVert, omega, theta, s, terminado };
+          if (terminado) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim do percurso — R reinicia'; }
         }
         acumulador -= DT_FISICA;
       }

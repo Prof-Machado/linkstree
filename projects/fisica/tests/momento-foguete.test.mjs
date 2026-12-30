@@ -6,7 +6,7 @@
 import {
   centroDeMassa, vCentroDeMassa, discoFurado, cmBarraDobrada, cmPlacaOABCD,
   pTotalAntes, pUltimoFragmento, energiaLiberada2D,
-  tsiolkovskyDeltaV, integrarFoguete,
+  tsiolkovskyDeltaV, integrarFoguete, passoFoguete,
 } from '../js/modulos/momento-foguete.js';
 
 let falhas = 0;
@@ -133,6 +133,59 @@ function verifica(nome, ok, detalhe) {
   // — a gravidade entra só na velocidade real (s.v), nunca contamina o invariante.
   const comG = integrarFoguete(m0, mf, ve, vazao, 1e-4, true);
   verifica('vEmpuxo ignora gravidade (invariante isolado)', Math.abs(comG.vEmpuxo - tsiolkovskyDeltaV(m0, mf, ve)) < 1e-3, `vEmpuxo=${comG.vEmpuxo.toFixed(3)}`);
+}
+
+// ================================================================
+// CAPÍTULO 06: CM MIGRA PARA PERTO DA MASSA PESADA (2 e 3 corpos)
+// ================================================================
+{
+  // Reproduz o caso do painel "Partículas → 2 corpos": m1=50kg à direita
+  // (x=2.5), m2=0.5kg à esquerda (x=-2.5) — o CM tem de ficar perto da
+  // massa pesada (índice 0), não da leve.
+  const cm2 = centroDeMassa([{ m: 50, x: 2.5, y: 0 }, { m: 0.5, x: -2.5, y: 0 }]);
+  verifica('CM (2 corpos, m1 pesada) fica perto de m1, não de m2',
+    Math.abs(cm2.x - 2.5) < Math.abs(cm2.x - (-2.5)), `cm.x = ${cm2.x.toFixed(3)}`);
+
+  // 3 corpos: mesma ideia com uma massa muito mais pesada que as outras duas.
+  const cm3 = centroDeMassa([
+    { m: 40, x: 2.5, y: 0 }, { m: 0.5, x: -1.25, y: 2.17 }, { m: 0.5, x: -1.25, y: -2.17 },
+  ]);
+  verifica('CM (3 corpos, m1 pesada) fica perto de m1', Math.hypot(cm3.x - 2.5, cm3.y) < 0.5, `cm = (${cm3.x.toFixed(3)},${cm3.y.toFixed(3)})`);
+}
+
+// ================================================================
+// CAPÍTULO 07: DISCO FURADO CONCÊNTRICO NASCE COM CM=(0,0)
+// ================================================================
+{
+  // Preset padrão da UI (furo no centro) deve dar CM exatamente (0,0),
+  // qualquer que seja o raio do furo — bug corrigido: o padrão anterior
+  // nascia com o furo deslocado (furoX=0.5), dando CM≠0 sem interação.
+  for (const rFuro of [0.3, 1, 1.9]) {
+    const cm = discoFurado(3, rFuro, 0, 0);
+    verifica(`disco furado concêntrico (rFuro=${rFuro}) → CM=(0,0)`, Math.abs(cm.x) < 1e-9 && Math.abs(cm.y) < 1e-9, `cm = (${cm.x},${cm.y})`);
+  }
+}
+
+// ================================================================
+// CAPÍTULO 08: FOGUETE — PASSO FINAL DE QUEIMA NÃO PODE "ESTOURAR" Δv
+// ================================================================
+{
+  // Parâmetros padrão da UI, mas com dt típico de requestAnimationFrame
+  // (não divide os 6s de queima exatamente) — antes da correção, o último
+  // passo aplicava a aceleração de empuxo (maior, perto de m_f) pelo dt
+  // inteiro mesmo após o burnout real, inflando Δv em dezenas de m/s.
+  const m0 = 60000, mf = 10000, ve = 3000, vazao = (m0 - mf) / 6;
+  const dvAn = tsiolkovskyDeltaV(m0, mf, ve);
+  for (const dt of [1 / 60, 0.0168, 0.0171]) {
+    const r = integrarFoguete(m0, mf, ve, vazao, dt, false);
+    const erro = Math.abs(r.vEmpuxo - dvAn);
+    verifica(`Δv numérico com dt≈${dt.toFixed(4)}s confere com Tsiolkovsky`, erro < 1, `erro = ${erro.toFixed(3)} m/s`);
+  }
+
+  // Passo que cruza o burnout no meio: só a fração que ainda queima
+  // pode ganhar aceleração de empuxo.
+  const passo = passoFoguete({ m: mf + 1, v: 0, vEmpuxo: 0, t: 0 }, ve, vazao, mf, false, 1);
+  verifica('passoFoguete nunca deixa a massa cruzar abaixo de m_f', passo.m >= mf, `m = ${passo.m}`);
 }
 
 if (falhas) { console.log(`\n${falhas} falha(s)`); process.exit(1); }

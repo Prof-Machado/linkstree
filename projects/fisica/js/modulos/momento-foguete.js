@@ -102,19 +102,27 @@ export function tsiolkovskyDeltaV(m0, mf, ve) {
 // Um passo de Euler semi-implícito com massa m(t) explícita, travada
 // em m_f (burnout) — nunca cruza abaixo dela. vEmpuxo acumula só a
 // parcela do propulsor (sem gravidade), é o que se compara a Tsiolkovsky.
+//
+// Quando o burnout cai NO MEIO do passo (dt não divide o tempo de queima
+// exatamente — sempre o caso com requestAnimationFrame), só a fração
+// "dtQueima" do passo tem empuxo; o resto do dt não pode herdar a
+// aceleração de empuxo (ela é maior perto de m_f). Sem isto, o último
+// passo "estourava" Δv em até aEmpuxo(m_f)·dt — ~42 m/s com dt≈1/60s
+// nos parâmetros padrão da UI (bug corrigido).
 export function passoFoguete(state, ve, vazao, mf, comGravidade, dt) {
   const mAntes = state.m;
-  const queimando = mAntes > mf;
-  // massa no meio do passo (conhecida em forma fechada) em vez da massa no
-  // início: regra do ponto médio, erro O(dt²) — Euler puro aqui (O(dt)) não
-  // chegava a 1e-3 de erro nem com dt=1e-4 (testado, ficava em ~7e-2).
-  const mMeio = queimando ? Math.max(mf, mAntes - vazao * dt / 2) : mAntes;
-  const aEmpuxo = queimando ? (ve * vazao) / mMeio : 0;
   const aGrav = comGravidade ? -9.8 : 0;
+  if (mAntes <= mf) {
+    return { m: mf, v: state.v + aGrav * dt, vEmpuxo: state.vEmpuxo, t: state.t + dt };
+  }
+  const dtQueima = Math.min(dt, (mAntes - mf) / vazao);
+  // massa no meio da fração realmente queimada (regra do ponto médio, erro O(dt²)).
+  const mMeio = Math.max(mf, mAntes - vazao * dtQueima / 2);
+  const aEmpuxo = (ve * vazao) / mMeio;
   return {
-    m: Math.max(mf, mAntes - vazao * dt),
-    v: state.v + (aEmpuxo + aGrav) * dt,
-    vEmpuxo: state.vEmpuxo + aEmpuxo * dt,
+    m: Math.max(mf, mAntes - vazao * dtQueima),
+    v: state.v + aEmpuxo * dtQueima + aGrav * dt,
+    vEmpuxo: state.vEmpuxo + aEmpuxo * dtQueima,
     t: state.t + dt,
   };
 }
@@ -392,7 +400,11 @@ export function montar(container, utilidades) {
     return { m: 2 + i, x: Math.cos(ang) * 2.5, y: Math.sin(ang) * 2.5, vx: 0, vy: 0 };
   }
   let cmCorpos = [0, 1, 2, 3].map(corpoPadrao);
-  let cmDiscoRExt = 3, cmDiscoRFuro = 1, cmFuroX = 0.5, cmFuroY = 0;
+  // Furo nasce concêntrico (CM exato em (0,0) por simetria) — o usuário
+  // arrasta para fora do centro para ver o CM se deslocar (bug corrigido:
+  // o padrão anterior já nascia com furoX=0.5, dando CM≠0 sem nenhuma
+  // interação, para uma forma que deveria ser perfeitamente simétrica).
+  let cmDiscoRExt = 3, cmDiscoRFuro = 1, cmFuroX = 0, cmFuroY = 0;
   let cmArrasto = null; // { tipo:'corpo'|'vetor'|'furo', idx }
   let cmIsolado = false;
   let cmRastro = []; // trilha tênue do CM (modo isolado rodando)
@@ -448,6 +460,12 @@ export function montar(container, utilidades) {
   }
   cmChipsModo.forEach((b) => b.addEventListener('click', () => selecionarCmModo(b.dataset.cmmodo)));
 
+  // Dica muda conforme a forma — só "Disco furado" tem furo para arrastar.
+  const DICA_FORMA = {
+    barra: 'Barra dobrada — dois trechos retos, massa ∝ comprimento',
+    placa: 'Placa OABCD — retângulo menos o canto recortado',
+    disco: 'Arraste o furo sobre o disco',
+  };
   function selecionarForma(f) {
     cmForma = f;
     cmChipsForma.forEach((b) => {
@@ -455,6 +473,7 @@ export function montar(container, utilidades) {
       b.classList.toggle('is-on', ativo); b.setAttribute('aria-selected', String(ativo));
     });
     cmDiscoBox.hidden = f !== 'disco';
+    if (cmModo === 'formas') dica.textContent = DICA_FORMA[f];
     desenhar();
   }
   cmChipsForma.forEach((b) => b.addEventListener('click', () => selecionarForma(b.dataset.forma)));
@@ -487,7 +506,7 @@ export function montar(container, utilidades) {
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = cmModo === 'particulas'
       ? 'Arraste os corpos; ligue "Sistema isolado" para ver v_cm constante'
-      : 'Ajuste a forma — arraste o furo no disco';
+      : DICA_FORMA[cmForma];
   }
 
   // --------------------------------------------------------

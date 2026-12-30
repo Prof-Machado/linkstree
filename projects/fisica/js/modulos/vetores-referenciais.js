@@ -322,7 +322,7 @@ export function montar(container /*, utilidades */) {
     dica.textContent = aba === 'soma' ? 'Arraste a ponta de a ou b' : 'Arraste a ponta de vA ou vB, ou escolha a rota';
     legenda.textContent = aba === 'soma' ? '● a  ● b  ● a+b  ● b−a' : '● vA  ● vB  ● vA−vB';
     sincronizarPainelVetor();
-    atualizar();
+    renderizar();
   }
   abas.forEach((b) => b.addEventListener('click', () => selecionarAba(b.dataset.modo)));
 
@@ -341,16 +341,17 @@ export function montar(container /*, utilidades */) {
   chips.forEach((chip) => chip.addEventListener('click', () => {
     selecionado = chip.dataset.v;
     sincronizarPainelVetor();
+    desenhar();
   }));
   rModulo.addEventListener('input', () => {
     vetores()[selecionado].modulo = parseFloat(rModulo.value);
     oModulo.textContent = fmt(vetores()[selecionado].modulo, 1) + ' ' + cfg().unidade;
-    atualizar();
+    renderizar();
   });
   rAngulo.addEventListener('input', () => {
     vetores()[selecionado].angulo = parseFloat(rAngulo.value);
     oAngulo.textContent = Math.round(vetores()[selecionado].angulo) + '°';
-    atualizar();
+    renderizar();
   });
 
   function aplicarPreset(indice) {
@@ -364,7 +365,7 @@ export function montar(container /*, utilidades */) {
     estados.relativa.a.angulo = angA;
     estados.relativa.b.angulo = angB;
     sincronizarPainelVetor();
-    atualizar();
+    renderizar();
   }
   presets.forEach((chip, i) => chip.addEventListener('click', () => {
     presets.forEach((c) => c.classList.toggle('is-on', c === chip));
@@ -461,9 +462,9 @@ export function montar(container /*, utilidades */) {
     vetores()[arrastando].modulo = modulo;
     vetores()[arrastando].angulo = angulo;
     if (arrastando === selecionado) sincronizarPainelVetor();
-    atualizar();
+    renderizar();
   });
-  function soltarArrasto() { arrastando = null; snapshotArrasto = null; }
+  function soltarArrasto() { arrastando = null; snapshotArrasto = null; desenhar(); }
   tela.addEventListener('pointerup', soltarArrasto);
   tela.addEventListener('pointercancel', soltarArrasto);
 
@@ -475,13 +476,18 @@ export function montar(container /*, utilidades */) {
     const emControle = alvoFoco && /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(alvoFoco.tagName);
     if (e.key === '1' && !emControle) { selecionarAba('soma'); e.preventDefault(); }
     else if (e.key === '2' && !emControle) { selecionarAba('relativa'); e.preventDefault(); }
-    else if (e.key === 'Escape') { cancelarArrasto(); atualizar(); e.preventDefault(); }
+    else if (e.key === 'Escape') { cancelarArrasto(); renderizar(); e.preventDefault(); }
   }
   window.addEventListener('keydown', onKeydown);
 
   // --------------------------------------------------------
   // CAPÍTULO 12: LEITURAS + INVARIANTES
   // --------------------------------------------------------
+  // Atualiza o painel numérico E redesenha o canvas — antes só o resize
+  // chamava desenhar(), então sliders/chips/presets/abas deixavam o
+  // desenho congelado com valores e rótulos antigos (bug de sincronismo).
+  function renderizar() { atualizar(); desenhar(); }
+
   function atualizar() {
     const v = vetores();
     const a = vDeAngMod((v.a.angulo * Math.PI) / 180, v.a.modulo);

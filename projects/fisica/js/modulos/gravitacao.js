@@ -268,7 +268,7 @@ export function montar(container, utilidades) {
         <div class="lab-row" id="grvLinhaNum"><span class="lab-key" id="grvRotuloNum">numérico</span><output id="grvNum">—</output></div>
         <div class="lab-row" id="grvLinhaAn"><span class="lab-key" id="grvRotuloAn">fechado</span><output id="grvAn">—</output></div>
         <div class="lab-row">
-          <span class="lab-key">erro</span>
+          <span class="lab-key" id="grvRotuloErro">erro</span>
           <span class="fis-par"><output id="grvErro">—</output><span class="ds-pill is-ok" id="grvPill">Confere</span></span>
         </div>
       </section>
@@ -315,6 +315,7 @@ export function montar(container, utilidades) {
   const oAn = container.querySelector('#grvAn');
   const oErro = container.querySelector('#grvErro');
   const pill = container.querySelector('#grvPill');
+  const rotuloErro = container.querySelector('#grvRotuloErro');
 
   let sub = 'orbita'; // 'orbita' | 'peso' | 'tunel'
   let estado = 'Configurando';
@@ -367,6 +368,7 @@ export function montar(container, utilidades) {
   bLancar.addEventListener('click', lancarOrbita);
 
   function atualizarLeiturasOrbita() {
+    rotuloErro.textContent = 'erro';
     oR0.textContent = fmt(parseFloat(r0R.value), 2) + ' R';
     oV0.textContent = fmt(parseFloat(v0R.value), 2) + ' v_c';
     if (!voo) {
@@ -375,6 +377,14 @@ export function montar(container, utilidades) {
       rotuloNum.textContent = 'classificação'; rotuloAn.textContent = 'E específica';
       oNum.textContent = classe; oAn.textContent = fmtCientifico(params.E) + ' J/kg';
       oErro.textContent = '—'; pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere';
+    } else if (voo.colidiu || voo.escapou) {
+      // trajetória não é periódica (colidiu com a superfície ou escapou) —
+      // comparar com T=2π√(a³/GM) não faz sentido (bug corrigido: o painel
+      // continuava validando "Confere" um período que nunca se completou).
+      rotuloNum.textContent = 'T (órbita rompida)'; rotuloAn.textContent = 'T=2π√(a³/GM)';
+      oNum.textContent = voo.colidiu ? 'Colidiu' : 'Escapou';
+      oAn.textContent = 'não aplicável';
+      oErro.textContent = '—'; pill.className = 'ds-pill is-wait'; pill.textContent = 'N/A';
     } else {
       rotuloNum.textContent = 'T medido'; rotuloAn.textContent = 'T=2π√(a³/GM)';
       const Efechada = voo.params.E;
@@ -474,9 +484,14 @@ export function montar(container, utilidades) {
 
     rotuloNum.textContent = 'g(h) calculado'; rotuloAn.textContent = 'g₀ de superfície';
     oNum.textContent = fmt(g, 3) + ' m/s²'; oAn.textContent = fmt(p.g0, 3) + ' m/s²';
-    const erro = altMetros() === 0 ? 0 : Math.abs(g - p.g0) / p.g0;
-    oErro.textContent = (erro * 100).toFixed(2) + ' %';
-    pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere';
+    // Isto não é um erro de cálculo (não há nada "divergindo") — é a
+    // variação natural de g com a altitude, prevista pela própria fórmula.
+    // Bug corrigido: reaproveitar o selo verde "Confere" aqui era enganoso
+    // (ex. h máxima chegava a 93,75% de "erro" e ainda mostrava "Confere").
+    const variacao = altMetros() === 0 ? 0 : Math.abs(g - p.g0) / p.g0;
+    rotuloErro.textContent = 'variação de g';
+    oErro.textContent = (variacao * 100).toFixed(2) + ' %';
+    pill.className = 'ds-pill is-wait'; pill.textContent = 'informativo';
   }
   [selPlaneta, altR, m1R, m2R, dR].forEach((el) => el.addEventListener('input', () => { atualizarLeiturasPeso(); desenhar(); }));
 
@@ -497,14 +512,21 @@ export function montar(container, utilidades) {
 
   rR.addEventListener('input', () => { oR.textContent = fmt(parseFloat(rR.value), 2) + ' R'; atualizarLeiturasTunel(); desenharSpark(); });
 
+  // T_túnel real é ~84min (Terra) — em tempo de parede isso "parece"
+  // travado (bug corrigido: a posição realmente mudava, só que imperceptível
+  // em 10s de animação). Comprime o período inteiro em ~9s de animação.
+  const DURACAO_ANIM_TUNEL = 9;
   function cairNoTunel() {
-    tunelVoo = { t: 0, omega: omegaTunel(GMTerraFixa(), RTerraFixa()) };
+    const omega = omegaTunel(GMTerraFixa(), RTerraFixa());
+    const periodo = 2 * Math.PI / omega;
+    tunelVoo = { t: 0, omega, fatorTempo: periodo / DURACAO_ANIM_TUNEL };
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = 'Caindo pelo túnel — Espaço pausa, R reinicia';
   }
   bCair.addEventListener('click', cairNoTunel);
 
   function atualizarLeiturasTunel() {
+    rotuloErro.textContent = 'erro';
     const GM = GMTerraFixa(), R = RTerraFixa();
     rotuloNum.textContent = 'T túnel'; rotuloAn.textContent = 'T órbita rasante';
     const tTunel = periodoTunel(GM, R), tOrbita = periodoOrbitaRasante(GM, R);
@@ -739,7 +761,7 @@ export function montar(container, utilidades) {
           if (r > r0Metros() * 50) { voo.escapou = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Escapou — R reinicia'; break; }
         }
       } else if (sub === 'tunel' && tunelVoo) {
-        tunelVoo.t += dt;
+        tunelVoo.t += dt * tunelVoo.fatorTempo;
       }
     }
 

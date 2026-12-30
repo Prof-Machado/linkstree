@@ -181,7 +181,7 @@ export function montar(container, utilidades) {
         <div class="lab-row"><span class="lab-key">μs</span><output id="pamOMus">0,40</output></div>
         <input class="ds-range" id="pamMus" type="range" min="0.1" max="2" step="0.05" value="0.4">
         <div class="lab-row"><span class="lab-key">μk</span><output id="pamOMuk">0,20</output></div>
-        <input class="ds-range" id="pamMuk" type="range" min="0" max="0.4" step="0.05" value="0.2">
+        <input class="ds-range" id="pamMuk" type="range" min="0.1" max="0.8" step="0.05" value="0.2">
         <div class="lab-row"><span class="lab-key">m</span><output id="pamOM">2,0 kg</output></div>
         <input class="ds-range" id="pamM" type="range" min="0.5" max="20" step="0.5" value="2">
         <button class="lab-btn is-primary" id="pamSoltar" type="button" aria-keyshortcuts="Enter">Soltar</button>
@@ -488,7 +488,7 @@ export function montar(container, utilidades) {
     const fmax = fMaxPrancha(m, M, mue);
     if (F <= fmax) {
       prancha = { F, fmax, aBloco: 0, aPrancha: 0, tQueda: Infinity, t: 0, terminado: true, desliza: false };
-      estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+      estado = 'Terminado'; estadoEl.textContent = 'Terminado';
       dica.textContent = 'Anda junto — não desliza (R reinicia)';
     } else {
       const aB = aBlocoPrancha(muc), aP = aPranchaPrancha(F, m, M, muc);
@@ -624,10 +624,19 @@ export function montar(container, utilidades) {
     const w = tela.clientWidth, h = tela.clientHeight;
     const margem = 30;
     const theta = thetaAtual(), m = massaAtual(), mus = musAtual(), muk = mukAtual();
-    const compRampaPx = Math.min(w, h) * 0.62;
-    const baseX = margem + 16, baseY = h - margem;
+    const baseX = margem + 16;
+    // Comprimento da rampa: o maior que caiba na largura OU na altura
+    // disponíveis (o que for mais apertado) — em telas estreitas e
+    // altas (mobile), ângulos rasos não "esticam" a rampa na vertical,
+    // então o desenho é centrado na altura do palco em vez de colado
+    // no rodapé, pra não sobrar ~300px vazios no topo.
+    const dispW = w - baseX - margem;
+    const dispH = h - margem * 2;
+    const compRampaPx = Math.min(dispW / Math.cos(theta), dispH / Math.sin(theta));
+    const diagH = compRampaPx * Math.sin(theta);
+    const baseY = margem + (dispH + diagH) / 2;
     const topX = baseX + compRampaPx * Math.cos(theta);
-    const topY = baseY - compRampaPx * Math.sin(theta);
+    const topY = baseY - diagH;
 
     // chão e rampa
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
@@ -652,6 +661,9 @@ export function montar(container, utilidades) {
     ctx.restore();
 
     // ----- vetores: peso decomposto (N e atrito, roxo), resultante (vermelho) -----
+    // Só as hastes seguem o bloco; os valores numéricos vão num HUD fixo
+    // no topo (nunca sobrepostos, mesmo quando o bloco para no canto
+    // inferior esquerdo da rampa — onde as 4 hastes ficam coladas).
     const N = normalPlano(m, theta);
     const motriz = forcaMotrizPlano(m, theta);
     const peso = m * G;
@@ -660,12 +672,10 @@ export function montar(container, utilidades) {
     // peso (vertical, para baixo)
     const lenP = escalaVetor(peso, refF, 30);
     seta(ctx, bx, by, bx, by + lenP, COR_FORCA, 1.4, false);
-    rotuloVetor(ctx, 'P = ' + fmt(peso, 1) + ' N', bx, by, bx, by + lenP, 8, COR_FORCA);
 
     // normal (perpendicular à rampa, roxo)
     const lenN = escalaVetor(N, refF, 30);
     seta(ctx, bx, by, bx + n.x * lenN, by + n.y * lenN, COR_FORCA, 1.4, false);
-    rotuloVetor(ctx, 'N = ' + fmt(N, 1) + ' N', bx, by, bx + n.x * lenN, by + n.y * lenN, 8, COR_FORCA);
 
     // atrito (ao longo da rampa, oposto ao movimento — ou à força motriz, se parado)
     const dirAtrito = bloco && !bloco.parado ? -Math.sign(bloco.v || 1) : -1;
@@ -673,7 +683,6 @@ export function montar(container, utilidades) {
     const lenAt = escalaVetor(fAtrito, refF, 30);
     if (lenAt > 0) {
       seta(ctx, bx, by, bx + d.x * dirAtrito * lenAt, by + d.y * dirAtrito * lenAt, COR_FORCA, 1.4, !bloco);
-      rotuloVetor(ctx, 'f = ' + fmt(fAtrito, 1) + ' N', bx, by, bx + d.x * dirAtrito * lenAt, by + d.y * dirAtrito * lenAt, -8, COR_FORCA);
     }
 
     // resultante ao longo da rampa (vermelho, mais grossa)
@@ -683,14 +692,21 @@ export function montar(container, utilidades) {
     if (lenRes > 0) {
       const dirRes = Math.sign(fRes);
       seta(ctx, bx, by, bx + d.x * dirRes * lenRes, by + d.y * dirRes * lenRes, COR_RES, 2.2, false);
-      rotuloVetor(ctx, 'F = ' + fmt(Math.abs(fRes), 1) + ' N', bx, by, bx + d.x * dirRes * lenRes, by + d.y * dirRes * lenRes, 16, COR_RES);
     }
 
-    // legenda
+    // HUD fixo: P, N, f (roxo) e F (vermelho), uma linha cada
     ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(10,17,28,0.55)'; ctx.fillRect(8, h - 24, 150, 20);
-    ctx.fillStyle = COR_FORCA; ctx.fillText('● P,N,f', 14, h - 14);
-    ctx.fillStyle = COR_RES; ctx.fillText('● F', 96, h - 14);
+    ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
+    const linhas = [
+      ['P = ' + fmt(peso, 1) + ' N', COR_FORCA],
+      ['N = ' + fmt(N, 1) + ' N', COR_FORCA],
+      ['f = ' + fmt(fAtrito, 1) + ' N', COR_FORCA],
+      ['F = ' + fmt(Math.abs(fRes), 1) + ' N', COR_RES],
+    ];
+    linhas.forEach(([texto, cor], i) => {
+      const y = margem - 14 + i * 16;
+      ctx.strokeText(texto, 8, y); ctx.fillStyle = cor; ctx.fillText(texto, 8, y);
+    });
   }
 
   function desenharMola() {
@@ -795,7 +811,7 @@ export function montar(container, utilidades) {
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
+    ctx.globalAlpha = (estado === 'Pausado' || estado === 'Terminado') ? 0.85 : 1;
     if (sub === 'plano') desenharPlano();
     else if (sub === 'mola') desenharMola();
     else desenharPrancha();
@@ -820,7 +836,7 @@ export function montar(container, utilidades) {
         while (acumulador >= DT_FISICA) {
           if (bloco && !bloco.terminado) {
             bloco = passoPlano(bloco, massaAtual(), thetaAtual(), musAtual(), mukAtual(), DT_FISICA);
-            if (bloco.x >= L_VISIVEL) { bloco.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Chegou embaixo — R reinicia'; }
+            if (bloco.x >= L_VISIVEL) { bloco.terminado = true; estado = 'Terminado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Chegou embaixo — R reinicia'; }
           }
           acumulador -= DT_FISICA;
         }
@@ -843,7 +859,7 @@ export function montar(container, utilidades) {
         if (prancha.t >= prancha.tQueda) {
           prancha.t = prancha.tQueda;
           prancha.terminado = true;
-          estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+          estado = 'Terminado'; estadoEl.textContent = 'Terminado';
           dica.textContent = 'Caiu da prancha — R reinicia';
         }
       }

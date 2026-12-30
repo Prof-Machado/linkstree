@@ -904,9 +904,13 @@ export function montar(container /*, utilidades */) {
       ctx.stroke(); ctx.setLineDash([]);
     }
 
+    // em voo OU pousado: mantém a cena no ponto final de queda (não
+    // reseta ao lançamento quando o voo termina — mesmo cuidado do Atwood).
+    const emVooOuPousado = rodando || terminado;
+
     // alvo (arrastável) — móvel/dois ângulos ficam acima do chão
     const av = alvoPx();
-    const alvoAtivo = alvoTipo === 'movel' && rodando
+    const alvoAtivo = alvoTipo === 'movel' && emVooOuPousado
       ? alvoMovelPosAlvo(xAlvo, yAlvo, Math.min(tSim, ref.tQueda))
       : { x: xAlvo, y: yAlvo };
     const avDesenho = { x: c.px(alvoAtivo.x), y: c.py(alvoAtivo.y) };
@@ -915,11 +919,11 @@ export function montar(container /*, utilidades */) {
     void av;
 
     // posição atual (fórmula fechada é a verdade; integração só anima)
-    const t = rodando ? Math.min(tSim, ref.tQueda) : 0;
-    const p = rodando ? projPos(0, ref.y0, ref.v0, ref.theta, t) : { x: 0, y: v.y0, vx: v.v0 * Math.cos(thetaRad), vy: v.v0 * Math.sin(thetaRad) };
+    const t = emVooOuPousado ? Math.min(tSim, ref.tQueda) : 0;
+    const p = emVooOuPousado ? projPos(0, ref.y0, ref.v0, ref.theta, t) : { x: 0, y: v.y0, vx: v.v0 * Math.cos(thetaRad), vy: v.v0 * Math.sin(thetaRad) };
 
-    // trajetória (traço fino, só enquanto em voo)
-    if (rodando) {
+    // trajetória (traço fino, enquanto em voo ou já pousado)
+    if (emVooOuPousado) {
       ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1.5;
       ctx.beginPath();
       const passos = 40;
@@ -937,16 +941,16 @@ export function montar(container /*, utilidades */) {
     // vetor aceleração (sempre visível, aponta pra baixo, cte)
     const refA = G;
     const compA = escalaVetorPx(refA, refA, 34);
-    seta(ctx, bx, by, Math.PI / 2, compA, COR_A, 1.4, !rodando);
+    seta(ctx, bx, by, Math.PI / 2, compA, COR_A, 1.4, !emVooOuPousado);
     rotuloVetor(ctx, bx, by, Math.PI / 2, compA, 'a = ' + fmt(G, 1) + ' m/s²', COR_A);
 
     // vetor velocidade
     const velMag = Math.hypot(p.vx, p.vy);
     const angVelTela = Math.atan2(-p.vy, p.vx); // y da tela invertido
     const refV = Math.max(2, v.v0);
-    const compV = escalaVetorPx(rodando ? velMag : v.v0, refV, 40);
-    seta(ctx, bx, by, angVelTela, compV, COR_V, 1.8, !rodando);
-    rotuloVetor(ctx, bx, by, angVelTela, compV, 'v = ' + fmt(rodando ? velMag : v.v0, 1) + ' m/s', COR_V);
+    const compV = escalaVetorPx(emVooOuPousado ? velMag : v.v0, refV, 40);
+    seta(ctx, bx, by, angVelTela, compV, COR_V, 1.8, !emVooOuPousado);
+    rotuloVetor(ctx, bx, by, angVelTela, compV, 'v = ' + fmt(emVooOuPousado ? velMag : v.v0, 1) + ' m/s', COR_V);
 
     // bola
     const grad = ctx.createRadialGradient(bx - 3, by - 3, 1, bx, by, 9);

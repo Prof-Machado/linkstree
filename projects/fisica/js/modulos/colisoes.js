@@ -267,8 +267,8 @@ export function montar(container, utilidades) {
       </section>
       <section class="lab-card" data-cardAcao>
         <h2>Restituição</h2>
-        <div class="lab-row"><label class="lab-key" for="${uid}E">e</label><output id="${uid}OE">1,00 (elástica)</output></div>
-        <input class="ds-range" id="${uid}E" type="range" min="0" max="1" step="0.05" value="1">
+        <div class="lab-row" data-rowE><label class="lab-key" for="${uid}E">e</label><output id="${uid}OE">1,00 (elástica)</output></div>
+        <input class="ds-range" id="${uid}E" type="range" min="0" max="1" step="0.05" value="1" data-rowE>
         <div class="lab-row">
           <span class="lab-key">Ação</span>
           <button class="lab-btn is-primary" type="button" data-colidir aria-keyshortcuts="Enter">Colidir</button>
@@ -361,6 +361,7 @@ export function montar(container, utilidades) {
   const oVCompara = $('[data-vCompara]'), pVPill = $('[data-vPill]');
   const bRevelar = $('[data-revelar]');
   const cardAcao = $('[data-cardAcao]');
+  const rowE = container.querySelectorAll('[data-rowE]');
 
   function fmt(n, casas) { return n.toFixed(casas == null ? 1 : casas).replace('.', ','); }
   function fmtVet(v, casas) { return fmt(v.x, casas) + ', ' + fmt(v.y, casas); }
@@ -899,11 +900,17 @@ export function montar(container, utilidades) {
     cardEnergia.hidden = !doisCorpos;
     cardQuique.hidden = modo !== 'quique';
     cardPendulo.hidden = modo !== 'pendulo';
-    cardAcao.hidden = modo === 'pendulo';
+    // "Restituição" (e) só faz sentido em 1D/2D/quique — mas o botão de
+    // ação (data-colidir) mora na mesma seção e é o gatilho do pêndulo
+    // (bug corrigido: a seção inteira ficava escondida no modo pêndulo,
+    // deixando o sub-modo sem nenhum jeito de "Lançar"). Só a linha do
+    // slider de e se esconde; o botão continua visível em todo modo.
+    cardAcao.hidden = false;
+    rowE.forEach((el) => { el.hidden = modo === 'pendulo'; });
     rowCm.hidden = !doisCorpos;
     if (!doisCorpos) { cCm.checked = false; cmAtivo = false; }
     rowAngulo.hidden = modo !== '2d'; rAngulo.hidden = modo !== '2d';
-    bColidir.textContent = modo === 'quique' ? 'Soltar' : 'Colidir';
+    bColidir.textContent = modo === 'quique' ? 'Soltar' : modo === 'pendulo' ? 'Lançar' : 'Colidir';
     rowVSaida.hidden = !cAtravessa.checked;
     ajustarLayout();
     atualizarCm();

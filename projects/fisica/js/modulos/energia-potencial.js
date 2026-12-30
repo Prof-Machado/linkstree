@@ -775,6 +775,13 @@ export function montar(container, _utilidades) {
 
   const ro = new ResizeObserver(() => { ajustarLayoutEp(); desenhar(); });
   ro.observe(container);
+  // Reforço: o ResizeObserver pode descartar notificações em lote quando
+  // vários observers da página disparam no mesmo frame ("ResizeObserver
+  // loop completed with undelivered notifications"), deixando o painel
+  // sobreposto ao palco até o próximo gatilho — o resize da window não
+  // depende dessa fila e garante que o layout seja reaplicado.
+  function aoRedimensionarJanela() { ajustarLayoutEp(); desenhar(); }
+  window.addEventListener('resize', aoRedimensionarJanela);
   ajustarLayoutEp();
   mostrarControlesPreset();
 
@@ -788,6 +795,7 @@ export function montar(container, _utilidades) {
     destruir() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener('resize', aoRedimensionarJanela);
       container.innerHTML = '';
     }
   };

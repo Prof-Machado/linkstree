@@ -225,6 +225,11 @@ export function montar(container, _utilidades) {
   let estadoUI = 'configurando'; // configurando | rodando | pausado | terminado
   let bloco = { x: 0, v: 0, a: 0, F: 0 };
   let xLancamento = 0;
+  // Snapshot de v0/massa no instante do lançamento: o invariante usa só
+  // estes valores (não os sliders ao vivo), senão arrastar um slider
+  // depois de terminar recalcula ΔEc com o valor errado — contradição.
+  let v0Lancamento = v0;
+  let massaLancamento = massa;
   let tSim = 0;
   let sinalVAnterior = 1;
   const buf = { t: [], w: [], ec: [] };
@@ -259,6 +264,7 @@ export function montar(container, _utilidades) {
   function lancar() {
     rodando = true; pausado = false; terminando = 0; mensagemFinal = '';
     estadoUI = 'rodando'; tSim = 0; sinalVAnterior = Math.sign(v0) || 1;
+    v0Lancamento = v0; massaLancamento = massa;
     xLancamento = Math.max(xMin(), Math.min(xMax(), xMin()));
     bloco = { x: xLancamento, v: v0, a: avaliarF(pontos, xLancamento) / massa, F: avaliarF(pontos, xLancamento) };
     buf.t.length = 0; buf.w.length = 0; buf.ec.length = 0;
@@ -302,10 +308,13 @@ export function montar(container, _utilidades) {
 
     if (rodando || estadoUI === 'terminado') {
       const W = trabalho(pontos, xLancamento, bloco.x);
-      const Ec0 = energiaCinetica(massa, v0);
-      const dEc = energiaCinetica(massa, bloco.v) - Ec0;
+      const Ec0 = energiaCinetica(massaLancamento, v0Lancamento);
+      const dEc = energiaCinetica(massaLancamento, bloco.v) - Ec0;
       const erro = Math.abs(W - dEc);
-      const erroRel = erro / Math.max(1e-6, Math.abs(dEc), Ec0);
+      // Escala de energia típica do cenário (não ΔEc, que pode ser ~0 por
+      // simetria do movimento mesmo com erro absoluto pequeno): usa Ec0
+      // no lançamento e a amplitude de W possível no trecho, com piso.
+      const escala = Math.max(Ec0, Math.abs(trabalho(pontos, xMin(), xMax())), 0.05);
       const P = potencia(bloco.F, bloco.v);
       const Pmed = tSim > 1e-6 ? W / tSim : 0;
       oP.textContent = fmt(P, 1) + ' W';
@@ -313,7 +322,7 @@ export function montar(container, _utilidades) {
       oW.textContent = fmt(W, 2) + ' J';
       oEc.textContent = fmt(dEc, 2) + ' J';
       oErro.textContent = fmt(erro, 4) + ' J';
-      const ok = erroRel < 0.01;
+      const ok = erro < 0.02 * escala;
       pErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
       pErro.textContent = ok ? 'Confere' : 'Divergindo';
     } else {
@@ -609,7 +618,7 @@ export function montar(container, _utilidades) {
       bloco = passoFisica(dt);
       tSim += dt;
       const W = trabalho(pontos, xLancamento, bloco.x);
-      const dEc = energiaCinetica(massa, bloco.v) - energiaCinetica(massa, v0);
+      const dEc = energiaCinetica(massaLancamento, bloco.v) - energiaCinetica(massaLancamento, v0Lancamento);
       buf.t.push(tSim); buf.w.push(W); buf.ec.push(dEc);
       while (buf.t.length && buf.t[0] < tSim - 6) { buf.t.shift(); buf.w.shift(); buf.ec.shift(); }
     } else if (estadoUI === 'terminado' && terminando && performance.now() - terminando > 400) {

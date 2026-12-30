@@ -373,18 +373,22 @@ export function montar(container, _utilidades) {
       const vTrack = Math.sqrt(v2);
       // checagem da normal no ponto mais crítico (topo, α≈π) — descolou de vez
       if (dirSign > 0 && alphaLoop < Math.PI && alphaLoop + (vTrack / raio) * dt >= Math.PI) {
-        const n = normalLoop(massa, G, v2, raio, Math.PI);
-        if (n < 0) {
+        const nTopo = normalLoop(massa, G, v2, raio, Math.PI);
+        if (nTopo < 0) {
           const xc = L_HILL + raio;
           bal = { x: xc, y: hBase + 2 * raio, vx: vTrack, vy: 0 };
           fase = 'balistico';
-          return { x: L_HILL, v: vTrack, a: G, hx: y };
+          return { x: L_HILL, v: vTrack, a: G, hx: y, n: nTopo };
         }
       }
       alphaLoop += dirSign * (vTrack / raio) * dt;
-      if (alphaLoop >= 2 * Math.PI) { terminar('Completou o loop'); return { x: L_HILL, v: vTrack, a: 0, hx: y }; }
+      // leitura de N congelada aqui: o frame que completa a volta (ou
+      // transiciona pra "colina") precisa levar o último N calculado,
+      // senão o painel mostra "—" bem na hora que o carrinho terminou
+      // o loop (bug: campo nunca preenchido no fim de uma corrida completa).
+      const n = normalLoop(massa, G, v2, raio, Math.min(alphaLoop, 2 * Math.PI));
+      if (alphaLoop >= 2 * Math.PI) { terminar('Completou o loop'); return { x: L_HILL, v: vTrack, a: 0, hx: y, n: n }; }
       if (alphaLoop <= 0) { alphaLoop = 0; fase = 'colina'; xColina = L_HILL; vColina = dirSign * vTrack; }
-      const n = normalLoop(massa, G, v2, raio, alphaLoop);
       return { x: L_HILL + raio * Math.sin(alphaLoop), v: dirSign * vTrack, a: n / massa, hx: y, n: n };
     }
 

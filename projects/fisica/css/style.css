@@ -17,7 +17,16 @@
    espremidos, palco colapsado a ~0px). Força os dois a ocuparem a
    própria linha só quando o container está em flex-direction:row (tela
    larga); em column (estreita) cada filho já ocupa 100% por padrão. */
-#palcoGenerico[style*="flex-direction: row"] { flex-wrap: wrap; }
+/* :has() escopa o wrap só a módulos que de fato têm subbar/status —
+   sem isto, o wrap valia pra TODOS (até os 2 filhos simples
+   stage+panel), e o flex-wrap trocava o stretch de altura pela maior
+   caixa da própria linha: o painel crescia pro tamanho do seu
+   conteúdo (overflow-y:auto virava decoração) e, nos módulos sem
+   height:100% explícito no palco, a tela também ficava com altura de
+   conteúdo em vez da do container — painel cortado e canvas fora da
+   área visível/preto eram o mesmo bug em módulos diferentes. */
+#palcoGenerico[style*="flex-direction: row"]:has(> .lab-subbar),
+#palcoGenerico[style*="flex-direction: row"]:has(> .lab-status) { flex-wrap: wrap; }
 #palcoGenerico[style*="flex-direction: row"] > .lab-subbar,
 #palcoGenerico[style*="flex-direction: row"] > .lab-status { flex: 1 0 100%; }
 

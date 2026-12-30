@@ -45,15 +45,21 @@ export function potencialEfetivo(tipo, r, l, m, p) {
   const dVeffdr = dUdr - (l * l) / (m * r * r * r);
   return { U, Veff, dVeffdr };
 }
-// a_r = -dV_ef/dr / m (Euler semi-implícito em r,vr; θ̇=l/(mr²) exato).
+// a_r = -dV_ef/dr / m (Velocity Verlet em r,vr; θ̇=l/(mr²) exato).
 export function aceleracaoRadial(tipo, r, l, m, p) {
   return -potencialEfetivo(tipo, r, l, m, p).dVeffdr / m;
 }
+// Velocity Verlet (2ª ordem) em vez de Euler semi-implícito (1ª ordem):
+// no periápside, a força central é íngreme e o Euler semi-implícito só
+// fica preciso com passos impraticavelmente curtos (erro de energia na
+// casa de vários % no passo usado pela cena). O Verlet dá a mesma ordem
+// de erro com ~10x menos substeps.
 export function passoOrbital(estado, tipo, l, m, p, dt, rMin) {
   rMin = rMin || 1e-6;
-  const a = aceleracaoRadial(tipo, estado.r, l, m, p);
-  const vr = estado.vr + a * dt;
-  const r = Math.max(rMin, estado.r + vr * dt);
+  const a0 = aceleracaoRadial(tipo, estado.r, l, m, p);
+  const r = Math.max(rMin, estado.r + estado.vr * dt + 0.5 * a0 * dt * dt);
+  const a1 = aceleracaoRadial(tipo, r, l, m, p);
+  const vr = estado.vr + 0.5 * (a0 + a1) * dt;
   const thetaDot = l / (m * r * r);
   const theta = estado.theta + thetaDot * dt;
   return { r, vr, theta };
@@ -226,13 +232,13 @@ export function montar(container, utilidades) {
           <button class="lab-chip" type="button" data-c="dipolo">Dipolo em campo</button>
         </div>
         <div id="rtBlocoImpulso">
-          <p class="lab-hint" style="position:static;">Clique num ponto do corpo, depois arraste a ponta de J</p>
+          <p class="lab-hint" style="position:static;transform:none;white-space:normal;max-width:100%;">Clique num ponto do corpo, depois arraste a ponta de J</p>
           <button class="lab-btn is-primary" id="rtAplicar" type="button" aria-keyshortcuts="Enter" disabled>Aplicar impulso</button>
         </div>
         <div id="rtBlocoDipolo" hidden>
           <div class="lab-row"><label class="lab-key" for="rtCampoE">E (campo)</label><output id="rtOCampoE">4,0 u</output></div>
           <input class="ds-range" id="rtCampoE" type="range" min="0.5" max="10" step="0.1" value="4">
-          <p class="lab-hint" style="position:static;">Arraste a ponta de p pra girar θ</p>
+          <p class="lab-hint" style="position:static;transform:none;white-space:normal;max-width:100%;">Arraste a ponta de p pra girar θ</p>
         </div>
       </section>
 
@@ -369,16 +375,26 @@ export function montar(container, utilidades) {
     chipsForca.forEach((c) => c.classList.toggle('is-on', c === b));
     blocoBohr.hidden = tipoForca !== 'bohr';
     blocoContinuo.hidden = tipoForca === 'bohr';
+    // cada força tem sua própria faixa de E/l fisicamente possível (ex.: Coulomb
+    // repulsiva nunca tem E<0) — reclampar ao trocar de força evita herdar um E
+    // inválido da força anterior (bug: 45966% de erro na Coulomb com E=-0,5 herdado).
+    ajustarEMinimo();
     reiniciar();
   }));
   lr.addEventListener('input', () => { oL.textContent = fmt(parseFloat(lr.value), 2) + ' u'; ajustarEMinimo(); desenhar(); });
   er.addEventListener('input', () => { oE.textContent = fmt(parseFloat(er.value), 2) + ' u'; desenhar(); });
-  nr.addEventListener('input', () => { oN.textContent = nr.value; desenhar(); });
+  nr.addEventListener('input', () => { oN.textContent = nr.value; iniciarOrbita(); atualizarLeituras(); desenhar(); });
   function ajustarEMinimo() {
     const l = parseFloat(lr.value), p = PARAMS[tipoForca];
     const min = vEfMin(tipoForca, l, p.m, p);
-    er.min = String(Math.ceil(min * 100) / 100);
-    if (parseFloat(er.value) < min) { er.value = String(min); oE.textContent = fmt(min, 2) + ' u'; }
+    const minArred = Math.ceil(min * 100) / 100;
+    er.min = String(minArred);
+    // definir er.min já clampa er.value no próprio input (nativo do browser) quando
+    // o valor atual fica abaixo do novo mínimo — por isso o rótulo é resincronizado
+    // a partir de er.value (pós-clamp), nunca a partir do "min" calculado aqui, senão
+    // o rótulo "E" fica preso no valor antigo mesmo com o slider já tendo mudado.
+    if (parseFloat(er.value) < minArred) er.value = String(minArred);
+    oE.textContent = fmt(parseFloat(er.value), 2) + ' u';
   }
 
   function iniciarOrbita() {
@@ -397,7 +413,7 @@ export function montar(container, utilidades) {
     for (let r = 0.05; r <= 10; r += 0.005) {
       if (potencialEfetivo(tipoForca, r, l, p.m, p).Veff <= E) { rp = r; break; }
     }
-    orb = { tipo: tipoForca, l, m: p.m, r: rp, vr: 0, theta: 0, E0: E, params: p, escapou: false };
+    orb = { tipo: tipoForca, l, m: p.m, r: rp, vr: 0, theta: 0, E0: E, params: p, escapou: false, colapsou: false };
   }
 
   // --------------------------------------------------------
@@ -476,7 +492,11 @@ export function montar(container, utilidades) {
         const px = c.x + pt.x * esc, py = c.y + pt.y * esc;
         if (!achou && Math.hypot(p.x - px, p.y - py) < 20) { pontoAplicacao = pt; jVetor = { x: 0, y: 0 }; achou = true; }
       });
-      if (!achou && pontoAplicacao) { arrastandoJ = true; tela.setPointerCapture(e.pointerId); }
+      // tanto clicar-e-arrastar num único gesto a partir do próprio ponto (achou)
+      // quanto clicar em outro ponto qualquer do palco já com o ponto escolhido
+      // devem iniciar o arrasto — antes só o segundo caso iniciava, deixando o
+      // gesto natural (clicar na massa e já puxar) sem efeito nenhum.
+      if (achou || pontoAplicacao) { arrastandoJ = true; tela.setPointerCapture(e.pointerId); }
     } else if (sub === 'torque' && tipoCorpo === 'dipolo') {
       arrastandoDipolo = true; tela.setPointerCapture(e.pointerId);
     }
@@ -567,14 +587,24 @@ export function montar(container, utilidades) {
       if (orb) {
         const E = energiaOrbital(orb.tipo, orb.r, orb.vr, orb.l, orb.m, orb.params);
         oEnergia.textContent = fmt(E, 3) + ' × ' + fmt(orb.E0, 3) + ' u';
-        const erro = Math.abs(E - orb.E0) / Math.max(1e-6, Math.abs(orb.E0));
-        oErroE.textContent = (erro * 100).toFixed(2) + '%';
-        const ok = erro < 1e-3 || orb.tipo === 'bohr';
-        pillE.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-error');
-        pillE.textContent = ok ? 'Confere' : 'Divergindo';
+        if (orb.colapsou) {
+          // colapso orbital (ex. força 1/r³ sem barreira centrífuga): a energia
+          // não é mais um invariante útil aqui — o corpo já caiu pro centro.
+          oErroE.textContent = '—';
+          pillE.className = 'ds-pill is-error';
+          pillE.textContent = 'Colapso orbital';
+        } else {
+          const erro = Math.abs(E - orb.E0) / Math.max(1e-6, Math.abs(orb.E0));
+          oErroE.textContent = (erro * 100).toFixed(2) + '%';
+          const ok = erro < 1e-3 || orb.tipo === 'bohr';
+          pillE.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-error');
+          pillE.textContent = ok ? 'Confere' : 'Divergindo';
+        }
         oLOrb.textContent = fmt(orb.l, 3) + ' u';
-        pillOrb.className = 'ds-pill ' + (orb.escapou ? 'is-wait' : 'is-info');
-        pillOrb.textContent = orb.tipo === 'bohr' ? 'Órbita quantizada' : (orb.escapou ? 'Escapou (saiu do palco)' : 'Em órbita');
+        pillOrb.className = 'ds-pill ' + (orb.colapsou ? 'is-error' : orb.escapou ? 'is-wait' : 'is-info');
+        pillOrb.textContent = orb.colapsou ? 'Colapso orbital (sem barreira centrífuga)'
+          : orb.tipo === 'bohr' ? 'Órbita quantizada'
+          : (orb.escapou ? 'Escapou (saiu do palco)' : 'Em órbita');
       }
     } else {
       if (impulsoAtivo) {
@@ -653,9 +683,11 @@ export function montar(container, utilidades) {
     const gx0 = larguraTraj + 10, gx1 = w - 10, gy0 = 20, gy1 = h - 20;
     ctx.strokeStyle = 'rgba(169,211,255,0.3)'; ctx.lineWidth = 1;
     ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
-    if (orb && orb.tipo !== 'bohr') {
-      const rMaxG = 6, pts = [];
-      for (let r = 0.05; r <= rMaxG; r += 0.03) pts.push({ r, v: potencialEfetivo(orb.tipo, r, orb.l, orb.m, orb.params).Veff });
+    if (orb) {
+      // Bohr tem r_n que cresce com n² — a faixa do gráfico acompanha o raio da órbita.
+      const rMaxG = orb.tipo === 'bohr' ? Math.max(6, orb.r * 1.3) : 6;
+      const pts = [];
+      for (let r = 0.05; r <= rMaxG; r += rMaxG / 200) pts.push({ r, v: potencialEfetivo(orb.tipo, r, orb.l, orb.m, orb.params).Veff });
       const vals = pts.map((p) => p.v).filter((v) => isFinite(v));
       const vMin = Math.min(...vals, orb.E0), vMax = Math.max(...vals.filter((v) => v < 50), orb.E0, 0.1);
       const rParaX = (r) => gx0 + (r / rMaxG) * (gx1 - gx0);
@@ -668,13 +700,21 @@ export function montar(container, utilidades) {
       ctx.strokeStyle = COR_TAU; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(gx0, yE); ctx.lineTo(gx1, yE); ctx.stroke(); ctx.setLineDash([]);
       rotuloVetor(ctx, 'E', gx0 + 10, yE, gx0 + 30, yE, -8);
-      // região proibida r<r_p sombreada
-      const rp0 = rParaX(0.05), rp1 = rParaX(orb.r);
-      if (orb.r > 0.06) {
-        ctx.fillStyle = 'rgba(255,55,95,0.12)';
-        ctx.fillRect(rp0, gy0, Math.max(0, rp1 - rp0), gy1 - gy0);
-        ctx.fillStyle = '#ff8fa6'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
-        ctx.fillText('proibido', rp0 + 4, gy0 + 10);
+      if (orb.tipo === 'bohr') {
+        // órbita circular: marca r_n exatamente no mínimo de V_ef, sem região proibida.
+        const xN = rParaX(orb.r);
+        ctx.fillStyle = COR_L; ctx.beginPath(); ctx.arc(xN, yE, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#9fb4c4'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
+        ctx.fillText('r_n (mín. de V_ef)', Math.min(gx1 - 70, xN + 6), gy0 + 10);
+      } else {
+        // região proibida r<r_p sombreada
+        const rp0 = rParaX(0.05), rp1 = rParaX(orb.r);
+        if (orb.r > 0.06) {
+          ctx.fillStyle = 'rgba(255,55,95,0.12)';
+          ctx.fillRect(rp0, gy0, Math.max(0, rp1 - rp0), gy1 - gy0);
+          ctx.fillStyle = '#ff8fa6'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
+          ctx.fillText('proibido', rp0 + 4, gy0 + 10);
+        }
       }
     }
   }
@@ -764,14 +804,21 @@ export function montar(container, utilidades) {
         const omega = omegaAtualMomang();
         thetaRot += omega * dt;
         faseOmegaMomang += omega * dt;
-      } else if (sub === 'orbita' && orb && orb.tipo !== 'bohr') {
-        const subPassos = 8;
+      } else if (sub === 'orbita' && orb && orb.tipo !== 'bohr' && !orb.colapsou) {
+        const subPassos = 24; // periápside íngreme exige substep curto (Verlet)
         for (let i = 0; i < subPassos; i++) {
           const r0 = orb.r;
           const novo = passoOrbital(orb, orb.tipo, orb.l, orb.m, orb.params, dt / subPassos, 0.05);
           orb.r = novo.r; orb.vr = novo.vr; orb.theta = novo.theta;
           if (orb.r >= 5.9) orb.escapou = true;
-          if (r0 <= 0.051 && orb.vr < 0) orb.vr = Math.abs(orb.vr); // ricocheteia no piso físico
+          if (r0 <= 0.051 && orb.vr < 0) {
+            // r no piso numérico (0,05): distingue periápside legítima (barreira
+            // centrífuga empurra pra fora, dVeffdr<0 ali) de colapso orbital real
+            // (sem barreira, ex. 1/r³ com l²≤C — "cai pro centro" pra sempre).
+            const { dVeffdr } = potencialEfetivo(orb.tipo, r0, orb.l, orb.m, orb.params);
+            if (dVeffdr < 0) { orb.vr = Math.abs(orb.vr); } // barreira centrífuga: ricocheteia (periápside)
+            else { orb.colapsou = true; orb.vr = 0; break; } // sem barreira: colapso, congela no centro
+          }
         }
       } else if (sub === 'torque' && impulsoAtivo) {
         impulsoAtivo.t += dt;

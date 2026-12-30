@@ -138,18 +138,6 @@ function seta(ctx, x0, y0, x1, y1, cor, espessura, tracejado) {
   ctx.setLineDash([]);
 }
 
-function rotuloVetor(ctx, texto, x0, y0, x1, y1, deslocPx, cor) {
-  const mx = x0 + (x1 - x0) * 0.72, my = y0 + (y1 - y0) * 0.72;
-  const ang = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
-  const px = mx + Math.cos(ang) * deslocPx, py = my + Math.sin(ang) * deslocPx;
-  ctx.font = '600 11px -apple-system, system-ui, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
-  ctx.strokeText(texto, px, py);
-  ctx.fillStyle = cor || '#eef3f6';
-  ctx.fillText(texto, px, py);
-}
-
 // --------------------------------------------------------
 // CAPÍTULO 05: MONTAGEM DO MÓDULO (DOM, interação, loop)
 // --------------------------------------------------------
@@ -172,7 +160,7 @@ export function montar(container, utilidades) {
       <section class="lab-card">
         <h2>Lançamento</h2>
         <div class="lab-row"><span class="lab-key">v₀</span><output id="qaOV0">20,0 m/s</output></div>
-        <input class="ds-range" id="qaV0" type="range" min="-30" max="30" step="0.5" value="20">
+        <input class="ds-range" id="qaV0" type="range" min="0" max="30" step="0.5" value="20">
         <div class="lab-row"><span class="lab-key" id="qaKLabel">b/m</span><output id="qaOK">0,50 s⁻¹</output></div>
         <input class="ds-range" id="qaK" type="range" min="0.1" max="2" step="0.01" value="0.5">
         <button class="lab-btn is-primary" id="qaLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>
@@ -400,7 +388,10 @@ export function montar(container, utilidades) {
     ctx.fillStyle = '#eaf4ff';
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
 
-    // vetores v (azul) e a (laranja)
+    // vetores v (azul) e a (laranja) — só a haste segue a bola; os
+    // valores numéricos ficam num HUD fixo no topo (nunca em cima um
+    // do outro, mesmo quando a bola está parada e os dois vetores
+    // acabam quase colados nela).
     const vAtual = voo ? vDe(voo.t) : v0;
     const aAtual = voo ? derivadaAnalitica(vAtual, k, modelo === 'quad') : -G;
     const refV = Math.max(1, Math.abs(v0));
@@ -408,20 +399,21 @@ export function montar(container, utilidades) {
     if (lenV > 0) {
       const dirV = -Math.sign(vAtual); // tela cresce pra baixo: v>0 (subindo) desenha pra cima
       seta(ctx, bx + 18, by, bx + 18, by + dirV * lenV, COR_V, 1.8, false);
-      rotuloVetor(ctx, 'v = ' + fmt(vAtual, 2) + ' m/s', bx + 18, by, bx + 18, by + dirV * lenV, 8, COR_V);
     }
     const refA = Math.max(1, G * 1.5);
     const lenA = escalaVetor(aAtual, refA, 22);
     if (lenA > 0) {
       const dirA = -Math.sign(aAtual);
       seta(ctx, bx - 18, by, bx - 18, by + dirA * lenA, COR_A, 1.4, false);
-      rotuloVetor(ctx, 'a = ' + fmt(aAtual, 2) + ' m/s²', bx - 18, by, bx - 18, by + dirA * lenA, -8, COR_A);
     }
 
-    ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(10,17,28,0.55)'; ctx.fillRect(areaX + 6, h - 24, 90, 20);
-    ctx.fillStyle = COR_V; ctx.fillText('● v', areaX + 12, h - 14);
-    ctx.fillStyle = COR_A; ctx.fillText('● a', areaX + 52, h - 14);
+    ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
+    const txtV = 'v = ' + fmt(vAtual, 2) + ' m/s';
+    const txtA = 'a = ' + fmt(aAtual, 2) + ' m/s²';
+    ctx.strokeText(txtV, areaX + 10, topoY + 2); ctx.fillStyle = COR_V; ctx.fillText(txtV, areaX + 10, topoY + 2);
+    ctx.strokeText(txtA, areaX + 10, topoY + 18); ctx.fillStyle = COR_A; ctx.fillText(txtA, areaX + 10, topoY + 18);
   }
 
   function desenharOsciloscopio(areaX, areaW, h) {
@@ -470,7 +462,7 @@ export function montar(container, utilidades) {
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
+    ctx.globalAlpha = (estado === 'Pausado' || estado === 'Terminado') ? 0.85 : 1;
     const divisor = w * 0.38;
     desenharTrajetoria(0, divisor, h);
     ctx.strokeStyle = 'rgba(169,211,255,0.15)'; ctx.lineWidth = 1;
@@ -490,7 +482,7 @@ export function montar(container, utilidades) {
       historico.push({ t: voo.t, v: vDe(voo.t) });
       if (voo.t >= voo.tFinal) {
         voo.t = voo.tFinal;
-        estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+        estado = 'Terminado'; estadoEl.textContent = 'Terminado';
         dica.textContent = 'Pousou — R reinicia';
       }
       atualizarMedidas();

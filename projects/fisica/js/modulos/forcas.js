@@ -1189,8 +1189,11 @@ export function montar(container /*, utilidades */) {
     ctx.beginPath(); ctx.arc(cx, cyPolia, raioPolia, 0, Math.PI * 2); ctx.stroke();
 
     const baseY = h / 2;
-    const t = rodando ? Math.min(tSim, Math.sqrt((2 * refAtwood.xMax) / Math.max(refAtwood.a, 1e-9))) : 0;
-    const x = rodando ? atwoodX(refAtwood.a, t) : 0; // deslocamento (m), ≥0
+    // rodando OU terminado: mantém o deslocamento final na cena (não
+    // reseta ao estado inicial quando a queda termina).
+    const emQuedaOuParado = rodando || terminado;
+    const t = emQuedaOuParado ? Math.min(tSim, Math.sqrt((2 * refAtwood.xMax) / Math.max(refAtwood.a, 1e-9))) : 0;
+    const x = emQuedaOuParado ? atwoodX(refAtwood.a, t) : 0; // deslocamento (m), ≥0
     const desloc = Math.min(x, refAtwood.xMax) * escalaPx;
 
     // quem desce depende do sinal: m1>m2 desce m1 (esquerda), senão m2 (direita)
@@ -1362,9 +1365,13 @@ export function montar(container /*, utilidades */) {
     const cx = w / 2, topoY = 40;
     const comp = Math.min(w, h) * 0.32;
     const t1 = (v.t1 * Math.PI) / 180, t2 = (v.t2 * Math.PI) / 180;
-    // dois planos inclinados em espelho, ápice no topo central.
-    const x1 = cx - Math.cos(t1) * comp, y1 = topoY + Math.sin(t1) * comp;
-    const x2 = cx + Math.cos(t2) * comp, y2 = topoY + Math.sin(t2) * comp;
+    // dois planos inclinados em espelho, ápice no topo central. Separação
+    // horizontal mínima (offMin) garante que os 2 blocos nunca colapsem
+    // na mesma coluna, mesmo no caso-limite θ=90° (planos viram paredes
+    // verticais e cos θ=0).
+    const offMin = 30;
+    const x1 = cx - Math.max(Math.cos(t1) * comp, offMin), y1 = topoY + Math.sin(t1) * comp;
+    const x2 = cx + Math.max(Math.cos(t2) * comp, offMin), y2 = topoY + Math.sin(t2) * comp;
     ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(cx, topoY); ctx.lineTo(x2, y2); ctx.stroke();
     function massa(x, y, m, rotulo) {

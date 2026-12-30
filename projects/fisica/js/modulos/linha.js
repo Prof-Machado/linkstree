@@ -25,9 +25,12 @@ function step(state, a, dt) {
   return { x, v };
 }
 
+// Pára quando v(t)=v+a·t cruza 0 em t≥0, ou seja v e a com sinais opostos.
+// Mesmo sinal (ou v=0 sem nunca ter parado) ⇒ nunca pára, t=-v/a dá negativo.
 function tempoAteParar(v, a) {
   if (a === 0) return Infinity;
-  return Math.abs(v / a);
+  const t = -v / a;
+  return t >= 0 ? t : Infinity;
 }
 
 // Distância percorrida (sempre ≥0) ≠ deslocamento — soma ida+volta
@@ -276,6 +279,12 @@ function autoteste() {
   const T = tempoVoo(0, 15, [{ dur: 0, a: -G }], 10);
   const tVoltaEsperado = 2 * 15 / G;
   console.assert(Math.abs(T - tVoltaEsperado) < 1e-2, 'Linha: tempo de voo (malabarismo) errado, deu ' + T + ' esperado ' + tVoltaEsperado);
+
+  // tempoAteParar: v e a com sinais opostos param em t finito; mesmo
+  // sinal (ex. queda livre com v0 negativo) nunca pára.
+  console.assert(Math.abs(tempoAteParar(10, -G) - 10 / G) < 1e-9, 'Linha: tempoAteParar com sinais opostos deveria ser finito');
+  console.assert(tempoAteParar(-16, -G) === Infinity, 'Linha: tempoAteParar com v0 e a de mesmo sinal deveria ser ∞, deu ' + tempoAteParar(-16, -G));
+  console.assert(tempoAteParar(0, -G) === 0, 'Linha: tempoAteParar com v0=0 deveria ser 0 (já parado)');
 
   // cruzamentosAlvo: alvo a meio caminho tem exatamente 2 cruzamentos (subida e descida).
   const cruz = cruzamentosAlvo(0, 15, [{ dur: 0, a: -G }], 8, 6, 600);
@@ -551,7 +560,7 @@ export function montar(container /*, utilidades */) {
 
   // sub-modo A
   let aRodando = false, aPausado = false, aTerminando = 0;
-  let aEstadoSim = { x: 0, v: 0 }, aTSim = 0, aV0Lancado = 0, aFasesLancadas = [];
+  let aEstadoSim = { x: 0, v: 0 }, aTSim = 0, aV0Lancado = 0, aFasesLancadas = [], aXParada = 0;
 
   // Fase 1 (a0) é 0 (MRU) a menos que "Queda livre" esteja ligado — cobre
   // os enunciados do capítulo com MRU puro + fases extras, sem reintroduzir
@@ -642,15 +651,16 @@ export function montar(container /*, utilidades */) {
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = true;
   }
-  function aPararVoo() {
+  function aPararVoo(motivo) {
+    aXParada = aEstadoSim.x; // guarda a última posição — bolaX() não deve "saltar" pra 0
     aRodando = false; aTerminando = 0.4;
-    dica.textContent = 'Arraste a bola ou use o slider v₀ — Lançar para soltar';
+    dica.textContent = (motivo || 'Fim do voo') + ' — Arraste a bola ou use o slider v₀ para outra tentativa';
     rV0.disabled = swSubida.disabled = swFase2.disabled = false;
     swQueda.disabled = swSubida.checked;
   }
   function aAlternarPausa() { if (!aRodando) return; aPausado = !aPausado; bPausar.textContent = aPausado ? 'Retomar' : 'Pausar'; }
   function aReiniciar() {
-    aRodando = false; aPausado = false; aTerminando = 0; aTSim = 0; aEstadoSim = { x: 0, v: 0 };
+    aRodando = false; aPausado = false; aTerminando = 0; aTSim = 0; aEstadoSim = { x: 0, v: 0 }; aXParada = 0;
     bPausar.textContent = 'Pausar';
     dica.textContent = 'Arraste a bola ou use o slider v₀ — Lançar para soltar';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = false;
@@ -742,7 +752,7 @@ export function montar(container /*, utilidades */) {
   const metrosPorPxArrasto = 0.22;
 
   function raioBola() { return 10; }
-  function bolaX() { return aRodando ? aEstadoSim.x : 0; }
+  function bolaX() { return aRodando ? aEstadoSim.x : aXParada; }
   function dentroDaBola(px, py) {
     const bx = metroParaPx(bolaX()), by = tela.clientHeight / 2;
     return Math.hypot(px - bx, py - by) <= raioBola() + 14;
@@ -1054,7 +1064,11 @@ export function montar(container /*, utilidades */) {
         restante -= h2;
       }
       aTSim += dt;
-      if (aEstadoSim.x < worldMin || aEstadoSim.x > worldMax || aTSim > 20) aPararVoo();
+      // Sem "parar real" (v e a mesmo sinal, nunca cruza v=0): a bola sai da
+      // tela ou atinge o limite de tempo — mensagem explícita em cada caso,
+      // nunca um reset silencioso (bug: corpo acelerando indefinidamente).
+      if (aEstadoSim.x < worldMin || aEstadoSim.x > worldMax) aPararVoo('Saiu da área visível');
+      else if (aTSim > 20) aPararVoo('Tempo limite (20 s) — esta configuração nunca pára');
     } else if (aTerminando > 0) {
       aTerminando = Math.max(0, aTerminando - dt);
     }

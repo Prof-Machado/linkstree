@@ -356,14 +356,16 @@ export function montar(container /*, utilidades */) {
 
     // F̄: força do alvo sobre o corpo, opõe-se ao movimento (aponta pra
     // esquerda, de volta de onde veio) — sai do ponto de contato real.
+    // Rótulo deslocado acima da seta (nunca sobre o traço/ponta).
     seta(ctx, xAlvo, meio - 14, Math.PI, comp, COR_RES, 2.2, false);
-    rotuloVetor(ctx, xAlvo - comp - 10, meio - 14, 'F̄ = ' + fmtCientifico(ultimaLeitura.fEnergia) + ' N', COR_RES);
+    rotuloVetor(ctx, xAlvo - comp - 10, meio - 14 - 14, 'F̄ = ' + fmtCientifico(ultimaLeitura.fEnergia) + ' N', COR_RES);
 
     // Reação (3ª lei): força do corpo sobre o alvo, mesma magnitude,
     // sentido oposto (pra dentro do alvo) — desenhada do lado de dentro
-    // do bloco, deslocada em y, pra nunca se sobrepor à F̄.
+    // do bloco, deslocada em y, pra nunca se sobrepor à F̄. Rótulo
+    // deslocado abaixo da seta (nunca sobre o traço/ponta).
     seta(ctx, xAlvo + 36, meio + 14, 0, comp, COR_REACAO, 2.2, false);
-    rotuloVetor(ctx, xAlvo + 36 + comp + 6, meio + 14, 'reação = ' + fmtCientifico(ultimaLeitura.fEnergia) + ' N', COR_REACAO);
+    rotuloVetor(ctx, xAlvo + 36 + comp + 6, meio + 14 + 14, 'reação = ' + fmtCientifico(ultimaLeitura.fEnergia) + ' N', COR_REACAO);
   }
 
   // --------------------------------------------------------
