@@ -382,6 +382,7 @@
   display: inline-flex; gap: 2px; padding: 2px;
   border-radius: 9px; background: var(--fill);
 }
+.ds-segmented[hidden] { display: none; }
 .ds-segment {
   position: relative; overflow: hidden;
   appearance: none; border: 0; background: none;
