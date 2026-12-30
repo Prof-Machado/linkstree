@@ -27,6 +27,7 @@ const view = new Renderer(canvas);
 
 const state = {
   spec: EMPTY, key: '', dist: { min: 0, p: [1] }, countsPhys: [0], countsRng: [0], seqPhys: [], seqRng: [], src: null,
+  faceCounts: { phys: {}, rng: {} }, view: 'sum', chiTrail: [],
   history: [], rolls: 0, rolling: false,
   vectors: false, force: 1, surface: 'madeira',
   floats: [], drag: null, hand: null, handV: [0, 0, 0],
@@ -86,6 +87,8 @@ function setSpec(spec) {
     state.seqPhys = [];           // ordem das rolagens (teste de corridas)
     state.seqRng = [];
     state.src = null;
+    state.faceCounts = { phys: {}, rng: {} };   // contagem por face, separada de counts* (que já são kh/kl)
+    state.chiTrail = [];
   }
   sync();
   state.dirty = true;
@@ -122,6 +125,43 @@ function showError(msg) {
 /* ============================================================ */
 
 const randomFace = b => b.die.ups[S.randInt(b.die.ups.length) - 1].value;
+
+// Qual tipo mostrar na visão "Face": o primeiro grupo com mais de 1 dado
+// (dilui-se no kh/kl, que também exige n > 1) — d100 fica de fora (não é uma face só)
+const faceKind = () => (state.spec.groups.find(g => g.sides !== 100 && g.n > 1) || {}).sides || null;
+
+// Face bruta de cada dado (antes do kh/kl), por tipo — detecta viés que o total esconde
+function recordFaces(spec, vals, target) {
+  spec.groups.forEach((g, gi) => {
+    if (g.sides === 100) return;
+    target[g.sides] ||= new Array(g.sides).fill(0);
+    (vals[gi] || []).forEach(v => target[g.sides][v - 1]++);
+  });
+}
+
+// Autoteste: 2d6 com faces 3 e 5 conta uma vez cada, d100 (sides 100) fica de fora
+console.assert((() => {
+  const t = {};
+  recordFaces({ groups: [{ sides: 6, n: 2 }, { sides: 100, n: 1 }] }, [[3, 5], [42]], t);
+  return t[6][2] === 1 && t[6][4] === 1 && !t[100];
+})(), 'recordFaces: contagem por face falhou');
+
+// Distribuição + contagem do que está na tela: soma (grade de state.dist) ou face (uniforme 1..s)
+function viewDist(src) {
+  const fk = state.view === 'face' && faceKind();
+  if (fk) return { dist: { min: 1, p: new Array(fk).fill(1 / fk) }, counts: state.faceCounts[src][fk] || new Array(fk).fill(0) };
+  return { dist: state.dist, counts: src === 'phys' ? state.countsPhys : state.countsRng };
+}
+
+// Um ponto na trilha de convergência do χ² (p-valor) a cada rolagem contada
+function trailPoint(src) {
+  const { dist, counts } = viewDist(src), N = counts.reduce((a, b) => a + b, 0);
+  if (!N) return;
+  const chi = S.chiSquare(dist, counts);
+  if (!chi || chi.df < 1 || Number.isNaN(chi.p)) return;
+  state.chiTrail.push({ N, p: chi.p });
+  if (state.chiTrail.length > 200) state.chiTrail = state.chiTrail.filter((_, i) => i % 2 === 0);
+}
 
 // Lugar livre na bandeja (sorteio com rejeição) e repouso imediato
 function restAt(b, value) {
@@ -183,8 +223,12 @@ function finishRoll(rng = false) {
   state.history.unshift({ total, key: state.key });
   state.history.length = Math.min(state.history.length, 12);
   state.rolls++;
-  if (S.tally(rng ? state.countsRng : state.countsPhys, state.dist, total))
+  const src = rng ? 'rng' : 'phys';
+  if (S.tally(rng ? state.countsRng : state.countsPhys, state.dist, total)) {
     (rng ? state.seqRng : state.seqPhys).push(total);
+    recordFaces(spec, vals, state.faceCounts[src]);
+    trailPoint(src);
+  }
   state.lastRoll = { vals, masks, total };
   $('stotal').textContent = nf(total);
   $('stotal').classList.add('is-on');
@@ -195,7 +239,15 @@ function finishRoll(rng = false) {
 
 function simulate() {
   if (!state.spec.groups.length) setSpec(S.parse('d20'));
-  S.simulate(state.spec, state.dist, 10000, state.countsRng, state.seqRng);
+  const spec = state.spec, dist = state.dist;
+  for (let r = 0; r < 10000; r++) {
+    const vals = spec.groups.map(g => Array.from({ length: g.n }, () => S.randInt(g.sides))), t = S.total(spec, vals);
+    if (S.tally(state.countsRng, dist, t)) {
+      state.seqRng.push(t);
+      recordFaces(spec, vals, state.faceCounts.rng);
+      trailPoint('rng');
+    }
+  }
   state.src = 'rng';                             // mostra o que acabou de simular
   updatePanel();
   const btn = $('btn-sim10k');
@@ -251,13 +303,20 @@ function updatePanel() {
     `<li class="lab-chip d20-hchip${i ? '' : ' is-on'}" title="${h.key}">${nf(h.total)}</li>`).join('');
   $('hist').hidden = !state.history.length;
 
-  // Distribuição e χ² da contagem escolhida (Mesa ou Simulação)
-  const src = shownSrc(), counts = shownCounts();
+  // Distribuição e χ² da contagem escolhida (Mesa ou Simulação; Soma ou Face)
+  const src = shownSrc();
   document.querySelectorAll('[data-src]').forEach(b => {
     const on = b.dataset.src === src;
     b.classList.toggle('is-active', on); b.setAttribute('aria-checked', String(on));
   });
-  const d = state.dist, N = counts.reduce((a, b) => a + b, 0);
+  const fk = faceKind();
+  $('viewseg').hidden = !fk;
+  if (!fk && state.view === 'face') state.view = 'sum';
+  document.querySelectorAll('[data-view]').forEach(b => {
+    const on = b.dataset.view === state.view;
+    b.classList.toggle('is-active', on); b.setAttribute('aria-checked', String(on));
+  });
+  const { dist: d, counts } = viewDist(src), N = counts.reduce((a, b) => a + b, 0);
   const chi = N ? S.chiSquare(d, counts) : null;
   const ok = chi && chi.df > 0 && N >= 30;
   $('chi').textContent = ok ? nf(chi.stat, 2) : '—';
@@ -275,7 +334,7 @@ function updatePanel() {
   // Corridas (Wald–Wolfowitz): 2º invariante de aleatoriedade, sobre a
   // mesma sequência (Mesa ou Simulação), acima/abaixo da mediana teórica
   const seq = src === 'phys' ? state.seqPhys : state.seqRng;
-  const rt = state.key && seq.length ? S.runsTest(seq, S.median(d)) : null;
+  const rt = state.key && seq.length ? S.runsTest(seq, S.median(state.dist)) : null;
   $('runs').textContent = rt ? `${nf(rt.runs)} / ${nf(rt.mu, 1)}` : '—';
   $('runsp').textContent = rt ? (rt.p < 0.001 ? '< 0,001' : nf(rt.p, 3)) : '—';
   const rpill = $('runsverdict');
@@ -288,6 +347,7 @@ function updatePanel() {
   $('s-rolls').textContent = plural(state.rolls, 'rolagem', 'rolagens');
   updateCD();
   drawChart();
+  drawSpark();
 }
 
 // Chance vs. CD: P(total ≥ CD) lida direto na pmf — a pergunta de mesa clássica
@@ -300,9 +360,8 @@ function updateCD() {
 // Padrão: Mesa se houver rolagens físicas, senão Simulação
 const sum = a => a.reduce((x, y) => x + y, 0);
 const shownSrc = () => state.src || (sum(state.countsPhys) ? 'phys' : 'rng');
-const shownCounts = () => (shownSrc() === 'phys' ? state.countsPhys : state.countsRng);
 
-// Barras: frequência observada · linha e pontos: distribuição exata
+// Barras: frequência observada · linha e pontos: distribuição exata · faixa: IC 95% normal-binomial
 function drawChart() {
   const cv = $('chart'), dpr = devicePixelRatio || 1;
   const w = cv.clientWidth, h = cv.clientHeight;
@@ -311,7 +370,7 @@ function drawChart() {
   const ctx = cv.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const d = state.dist, n = d.p.length, counts = shownCounts(), N = sum(counts);
+  const { dist: d, counts } = viewDist(shownSrc()), n = d.p.length, N = sum(counts);
   const T = 6, B = 18, H = h - T - B;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
   ctx.beginPath(); ctx.moveTo(0, h - B + 0.5); ctx.lineTo(w, h - B + 0.5); ctx.stroke();
@@ -322,6 +381,17 @@ function drawChart() {
   const ymax = Math.min(pk * 3, Math.max(pk, N ? Math.max(...counts) / N : 0)) * 1.1;
   const bw = w / n, gap = bw > 6 ? 1.5 : bw > 3 ? 0.5 : 0;
   const Y = p => h - B - (p / ymax) * H;
+
+  // Faixa de confiança (±1,96σ, aproximação normal ao binomial) atrás de cada barra
+  if (N) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    d.p.forEach((p, i) => {
+      const sd = Math.sqrt(N * p * (1 - p)) / N;
+      const y0 = Math.max(T, Y(p + 1.96 * sd)), y1 = Math.min(h - B, Y(Math.max(0, p - 1.96 * sd)));
+      if (y1 > y0) ctx.fillRect(i * bw, y0, bw, y1 - y0);
+    });
+  }
+
   ctx.fillStyle = 'rgba(90, 168, 245, 0.55)';
   if (N) counts.forEach((c, i) => { if (c) { const y = Math.max(T, Y(c / N)); ctx.fillRect(i * bw + gap / 2, y, bw - gap, h - B - y); } });
 
@@ -346,6 +416,27 @@ function drawChart() {
     ctx.textAlign = 'center'; ctx.fillText('μ ' + nf(mu, mu % 1 ? 1 : 0), xm, h);
     ctx.fillRect(xm - 0.5, h - B, 1, 4);
   }
+}
+
+// Sparkline: convergência do p-valor do χ² conforme n cresce (estilo Seeing Theory)
+function drawSpark() {
+  const cv = $('chispark'), dpr = devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w) return;
+  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const pts = state.chiTrail;
+  if (pts.length < 2) return;
+  const nMax = pts[pts.length - 1].N;
+  const X = p => (p.N / nMax) * w, Y = p => h - Math.min(1, p.p) * h;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';                 // linha de corte p = 0,01
+  ctx.beginPath(); ctx.moveTo(0, h - 0.01 * h); ctx.lineTo(w, h - 0.01 * h); ctx.stroke();
+  ctx.strokeStyle = 'rgba(131, 168, 186, 0.9)'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))));
+  ctx.stroke();
 }
 
 
@@ -487,6 +578,7 @@ function resize() {
   view.resize(w, h, devicePixelRatio || 1, W, D);
   state.dirty = true;
   drawChart();
+  drawSpark();
 }
 new ResizeObserver(resize).observe(stage);
 
@@ -515,7 +607,9 @@ $('btn-clear').addEventListener('click', clearAll);
 $('btn-sim').addEventListener('click', simulate);
 $('btn-sim10k').addEventListener('click', simulate);
 document.querySelectorAll('[data-src]').forEach(b =>
-  b.addEventListener('click', () => { state.src = b.dataset.src; updatePanel(); }));
+  b.addEventListener('click', () => { state.src = b.dataset.src; state.chiTrail = []; updatePanel(); }));
+document.querySelectorAll('[data-view]').forEach(b =>
+  b.addEventListener('click', () => { state.view = b.dataset.view; state.chiTrail = []; updatePanel(); }));
 
 document.querySelectorAll('[data-surface]').forEach(chip => chip.addEventListener('click', () => {
   state.surface = chip.dataset.surface;

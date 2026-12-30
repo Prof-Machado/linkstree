@@ -104,9 +104,15 @@
             <!-- TÓPICO 03.3: Distribuição e teste χ² -->
             <section class="lab-card">
                 <h2>Distribuição</h2>
-                <div class="ds-segmented" role="radiogroup" aria-label="Contagem">
-                    <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="phys">Mesa</button>
-                    <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="rng">Simulação</button>
+                <div class="lab-row">
+                    <div class="ds-segmented" role="radiogroup" aria-label="Contagem">
+                        <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="phys">Mesa</button>
+                        <button class="ds-segment" type="button" role="radio" aria-checked="false" data-src="rng">Simulação</button>
+                    </div>
+                    <div class="ds-segmented" id="viewseg" role="radiogroup" aria-label="Estatística" hidden>
+                        <button class="ds-segment" type="button" role="radio" aria-checked="true" data-view="sum">Soma</button>
+                        <button class="ds-segment" type="button" role="radio" aria-checked="false" data-view="face">Face</button>
+                    </div>
                 </div>
                 <canvas class="d20-chart" id="chart" role="img" aria-label="Frequência observada e distribuição exata"></canvas>
                 <p class="d20-legend"><span class="is-obs">observado</span><span class="is-exp">exato</span></p>
@@ -120,6 +126,7 @@
                     <span class="ds-pill" id="verdict">Sem dados</span>
                     <output id="nobs">n = 0</output>
                 </div>
+                <canvas class="d20-spark" id="chispark" role="img" aria-label="Convergência do p-valor conforme n cresce"></canvas>
                 <div class="lab-grid d20-gap">
                     <div class="ds-stat"><p class="ds-stat-value" id="runs">—</p><p class="ds-stat-label">corridas R / E[R]</p></div>
                     <div class="ds-stat"><p class="ds-stat-value" id="runsp">—</p><p class="ds-stat-label">p (corridas)</p></div>
