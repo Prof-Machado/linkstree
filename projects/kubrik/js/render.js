@@ -193,10 +193,12 @@ class Renderer {
   }
 
   // ─────────────────── PYRAMINX ───────────────────
-  // 4 faces triangulares; cada uma se divide em 3 cantos (ponta) + 1
-  // centro invertido (subdivisão clássica "triforce"). Giro de vértice
-  // animado via this.tip (ver startTip/updateTip): os 3 triângulos de
-  // canto que tocam o vértice ativo giram em torno do eixo do vértice.
+  // 4 faces triangulares, cada uma subdividida em 9 triângulos reais
+  // (3 cantos + 3 arestas + 3 centro, igual a um Pyraminx físico — ver
+  // CAPÍTULO 09 em shapes.js). Giro de vértice animado via this.tip:
+  // giro grande (tip.big) move os 3 triângulos de canto + os 6 de
+  // aresta vizinhos ao vértice ativo; giro de ponta move só os 3 de
+  // canto. Os 3 de centro nunca se movem (sempre a cor da própria face).
   renderPyraminx(canvas,model,viewMat,isOrtho,orthoKey){
     const w=canvas.width,h=canvas.height;
     if(w===0||h===0)return;
@@ -207,30 +209,36 @@ class Renderer {
     const cx=w/2,cy=h/2;
     const vm=isOrtho&&orthoKey?ORTHO[orthoKey]:viewMat;
     const V=Pyraminx.VERTS,FV=Pyraminx.FACE_VERTS,FC2=Pyraminx.FC;
-    const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
     const tip=(!isOrtho&&this.tip&&this.tip.kind==='pyraminx')?this.tip:null;
     const tipM=tip?this.mulMM(vm,Q.toMat(Q.aa(tip.axis[0],tip.axis[1],tip.axis[2],tip.angle))):null;
     const polys=[];
     for(let f=0;f<4;f++){
-      const [p,q,r]=FV[f].map(vi=>V[vi]);
-      const mpq=mid(p,q),mqr=mid(q,r),mpr=mid(p,r);
-      let n=[(q[1]-p[1])*(r[2]-p[2])-(q[2]-p[2])*(r[1]-p[1]),
-             (q[2]-p[2])*(r[0]-p[0])-(q[0]-p[0])*(r[2]-p[2]),
-             (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])];
+      const [P,Q2,R]=FV[f].map(vi=>V[vi]);
+      const pt=(a,b,c)=>[(a*P[0]+b*Q2[0]+c*R[0])/3,(a*P[1]+b*Q2[1]+c*R[1])/3,(a*P[2]+b*Q2[2]+c*R[2])/3];
+      let n=[(Q2[1]-P[1])*(R[2]-P[2])-(Q2[2]-P[2])*(R[1]-P[1]),
+             (Q2[2]-P[2])*(R[0]-P[0])-(Q2[0]-P[0])*(R[2]-P[2]),
+             (Q2[0]-P[0])*(R[1]-P[1])-(Q2[1]-P[1])*(R[0]-P[0])];
       const nl=Math.hypot(n[0],n[1],n[2])||1; n=[n[0]/nl,n[1]/nl,n[2]/nl];
       if(n[0]*(-V[f][0])+n[1]*(-V[f][1])+n[2]*(-V[f][2])<0)n=[-n[0],-n[1],-n[2]];
       const tn=this.applyM(vm,n);
       if(tn[2]<=0.02)continue;
       const ldot=Math.max(0,0.5+tn[0]*0.25+tn[1]*0.4+tn[2]*0.35);
-      const tris=[[p,mpq,mpr,f*4+0],[mpq,q,mqr,f*4+1],[mpr,mqr,r,f*4+2],[mpq,mqr,mpr,f*4+3]];
-      for(const [a,b,c,slot] of tris){
-        const k=slot%4;
-        const moving=tip&&k<3&&FV[f][k]===tip.vertex;
+      const k=tip?FV[f].indexOf(tip.vertex):-1; // índice do canto ativo nesta face (-1 se face não toca o vértice)
+      // 3 cantos (subdivisão baricêntrica n=3, ver CAPÍTULO 09)
+      const cornerTris=[[[3,0,0],[2,1,0],[2,0,1]],[[1,2,0],[0,3,0],[0,2,1]],[[1,0,2],[0,1,2],[0,0,3]]];
+      // 3 arestas (índice i = oposta ao canto i)
+      const edgeTris=[[[1,1,1],[0,2,1],[0,1,2]],[[2,0,1],[1,1,1],[1,0,2]],[[2,1,0],[1,2,0],[1,1,1]]];
+      // 3 centros (sempre fixos, cor da própria face)
+      const centerTris=[[[2,1,0],[2,0,1],[1,1,1]],[[1,2,0],[1,1,1],[0,2,1]],[[1,1,1],[1,0,2],[0,1,2]]];
+      const push=(bary,color,moving)=>{
         const M=moving?tipM:vm;
-        const pts2=[a,b,c].map(pt=>this.proj(pt[0],pt[1],pt[2],M,sc,cx,cy));
+        const pts2=bary.map(([a,b,c])=>this.proj(...pt(a,b,c),M,sc,cx,cy));
         const depth=(pts2[0][2]+pts2[1][2]+pts2[2][2])/3;
-        polys.push({pts:pts2.map(pp=>[pp[0],pp[1]]),depth,color:FC2[model.s[slot]],lit:ldot>0.5});
-      }
+        polys.push({pts:pts2.map(pp=>[pp[0],pp[1]]),depth,color,lit:ldot>0.5});
+      };
+      for(let ci=0;ci<3;ci++)push(cornerTris[ci],FC2[model.s[f*3+ci]],k===ci);
+      for(let ei=0;ei<3;ei++)push(edgeTris[ei],FC2[model.s[12+f*3+ei]],tip&&tip.big&&k>=0&&ei!==k);
+      for(let mi=0;mi<3;mi++)push(centerTris[mi],FC2[f],false);
     }
     polys.sort((a,b)=>a.depth-b.depth);
     for(const pl of polys)this.drawQuad(ctx,pl.pts,pl.color,pl.lit);

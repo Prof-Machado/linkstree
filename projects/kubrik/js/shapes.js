@@ -49,14 +49,21 @@ function cycleOrderGeneric(s, sz, perColor) {
 }
 
 // ================================================================
-// CAPÍTULO 09: PYRAMINX — 4 VÉRTICES CORTÁVEIS + CORPO CENTRAL
+// CAPÍTULO 09: PYRAMINX — 4 PONTAS + 6 ARESTAS + 4 CENTROS (REAL)
 // ================================================================
-// Simplificação deliberada (ver README): cada vértice só gira a
-// "ponta" — as 3 pecinhas de canto nas 3 faces vizinhas daquele
-// vértice. O corpo central (o resto de cada face) nunca se move,
-// igual à ponta de um Pyraminx real, que gira livre e não afeta
-// o resto do quebra-cabeça. 4 faces × 4 adesivos (3 cantos + 1
-// centro) = 16 adesivos.
+// Pyraminx real (conferido em onlinecube.com/pyraminx): 4 pontas e 4
+// centros giram soltos (nunca trocam de lugar); só as 6 arestas viajam
+// pelo quebra-cabeça. Por face: 3 adesivos de canto (ponta) + 3 de
+// aresta (um por lado) + 3 de centro (sempre a cor da própria face,
+// nunca mudam — por isso nem entram no estado). 4×9=36 adesivos reais;
+// os 3 de centro de cada face são fixos, então o estado guarda só
+// 4×6=24 (12 cantos + 12 arestas).
+// Giro "grande" (U/L/R/B) = as 2 camadas perto do vértice: gira a ponta
+// E as 2 arestas vizinhas dela. Giro de ponta (u/l/r/b, minúsculo) =
+// só a pontinha, como no Pyraminx real. A permutação dos dois é
+// derivada da rotação 3D de 120° em torno do vértice (ver PYR_VERT_MAP),
+// não de uma regra inventada à mão — garante que cantos e arestas giram
+// de forma geometricamente consistente.
 
 // Tetraedro regular = 4 vértices alternados do cubo
 const PYR_RAW_V = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
@@ -67,42 +74,75 @@ const PYR_FACE_VERTS = [0, 1, 2, 3].map(i => [0, 1, 2, 3].filter(v => v !== i));
 const PYR_VLABEL = ['U', 'L', 'R', 'B']; // rótulo arbitrário dos 4 vértices
 const PYR_FC = [FC[0], FC[1], FC[2], FC[3]]; // 4 cores, reaproveita a paleta do cubo
 
-function pyrMovePerm(a, sign) {
+// Rotação 3D de ±120° em torno do vértice `a`: para onde cada outro
+// vértice vai. Calculado por geometria (Rodrigues), não por tentativa.
+function pyrRotAxisAngle(axis, angle) {
+  const [x, y, z] = axis, c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
+  return [[t*x*x+c, t*x*y-s*z, t*x*z+s*y], [t*x*y+s*z, t*y*y+c, t*y*z-s*x], [t*x*z-s*y, t*y*z+s*x, t*z*z+c]];
+}
+function pyrApplyM(m, v) { return [m[0][0]*v[0]+m[0][1]*v[1]+m[0][2]*v[2], m[1][0]*v[0]+m[1][1]*v[1]+m[1][2]*v[2], m[2][0]*v[0]+m[2][1]*v[1]+m[2][2]*v[2]]; }
+function pyrClosestVertex(v) {
+  let best = -1, bd = -Infinity;
+  for (let i = 0; i < 4; i++) { const d = v[0]*PYR_VERTS[i][0]+v[1]*PYR_VERTS[i][1]+v[2]*PYR_VERTS[i][2]; if (d > bd) { bd = d; best = i; } }
+  return best;
+}
+const PYR_VERT_MAP = {};
+for (let a = 0; a < 4; a++) {
+  PYR_VERT_MAP[a] = {};
+  for (const sign of [1, -1]) {
+    const M = pyrRotAxisAngle(PYR_VERTS[a], sign * 2 * Math.PI / 3);
+    const map = {};
+    for (let x = 0; x < 4; x++) map[x] = x === a ? a : pyrClosestVertex(pyrApplyM(M, PYR_VERTS[x]));
+    PYR_VERT_MAP[a][sign] = map;
+  }
+}
+
+// Permutação completa (24 slots: 0-11 cantos f*3+k, 12-23 arestas 12+f*3+i,
+// onde a aresta de índice i numa face é a oposta ao canto i) do giro
+// "grande" no vértice `a`. O giro de ponta usa só a metade dos cantos.
+function pyrBuildBigPerm(a, sign) {
+  const vm = PYR_VERT_MAP[a][sign];
+  const perm = new Array(24).fill(0).map((_, i) => i);
   const touching = [0, 1, 2, 3].filter(f => f !== a);
-  const slotOf = f => f * 4 + PYR_FACE_VERTS[f].indexOf(a);
-  const slots = touching.map(slotOf);
-  const perm = new Array(16).fill(0).map((_, i) => i);
-  for (let i = 0; i < 3; i++) {
-    const from = slots[i];
-    const to = sign > 0 ? slots[(i + 1) % 3] : slots[(i + 2) % 3];
-    perm[from] = to;
+  for (const f of touching) {
+    const g = vm[f];
+    const j = PYR_FACE_VERTS[f].indexOf(a), jg = PYR_FACE_VERTS[g].indexOf(a);
+    perm[f * 3 + j] = g * 3 + jg; // canto
+    for (const i of [0, 1, 2].filter(x => x !== j)) {
+      const otherCornerIdx = 3 - i - j, otherVertex = PYR_FACE_VERTS[f][otherCornerIdx];
+      const newOtherVertex = vm[otherVertex], newOtherIdx = PYR_FACE_VERTS[g].indexOf(newOtherVertex);
+      const destSlot = 3 - jg - newOtherIdx;
+      perm[12 + f * 3 + i] = 12 + g * 3 + destSlot; // aresta
+    }
   }
   return perm;
 }
-const _pyrCache = {};
-function pyrPerm(a, sign) {
+const _pyrBigCache = {};
+function pyrBigPerm(a, sign) {
   const k = a + ':' + sign;
-  return _pyrCache[k] || (_pyrCache[k] = pyrMovePerm(a, sign));
+  return _pyrBigCache[k] || (_pyrBigCache[k] = pyrBuildBigPerm(a, sign));
 }
 
 class Pyraminx {
   constructor() { this.kind = 'pyraminx'; this.reset(); }
   reset() {
-    this.s = new Uint8Array(16);
-    for (let f = 0; f < 4; f++) for (let k = 0; k < 4; k++) this.s[f * 4 + k] = f;
+    this.s = new Uint8Array(24);
+    for (let f = 0; f < 4; f++) for (let k = 0; k < 3; k++) { this.s[f * 3 + k] = f; this.s[12 + f * 3 + k] = f; }
     this.hist = []; this.mc = 0;
   }
   clone() { const c = new Pyraminx(); c.s = new Uint8Array(this.s); c.hist = [...this.hist]; c.mc = this.mc; return c; }
-  solved() { for (let i = 0; i < 16; i++) if (this.s[i] !== (i >> 2)) return false; return true; }
+  solved() { for (let i = 0; i < 24; i++) if (this.s[i] !== Math.floor((i % 12) / 3)) return false; return true; }
   applyMove(mv) {
     const m = mv.trim();
     const label = m.replace("'", '');
-    const a = PYR_VLABEL.indexOf(label);
+    const a = PYR_VLABEL.indexOf(label.toUpperCase());
     if (a < 0) return;
+    const big = label === label.toUpperCase(); // maiúscula = giro grande (ponta+arestas); minúscula = só a ponta
     const sign = m.includes("'") ? -1 : 1;
-    const perm = pyrPerm(a, sign);
+    const perm = pyrBigPerm(a, sign);
     const o = this.s, nx = new Uint8Array(o);
-    for (let i = 0; i < 16; i++) nx[perm[i]] = o[i];
+    for (let i = 0; i < 24; i++) nx[i] = o[i];
+    for (let i = 0; i < (big ? 24 : 12); i++) nx[perm[i]] = o[i];
     this.s = nx;
     this.hist.push(mv); this.mc++;
   }
@@ -114,11 +154,16 @@ class Pyraminx {
       let m; do { m = moves[Math.floor(Math.random() * moves.length)]; } while (m[0] === last);
       last = m[0]; seq.push(m); this.applyMove(m);
     }
+    // cada ponta recebe 0, 1 ou 2 giros soltos, igual ao embaralhamento WCA real
+    for (const v of PYR_VLABEL) {
+      const n = Math.floor(Math.random() * 3);
+      for (let t = 0; t < n; t++) { const m = v.toLowerCase(); seq.push(m); this.applyMove(m); }
+    }
     return seq;
   }
-  mismatch() { let m = 0; for (let i = 0; i < 16; i++) if (this.s[i] !== (i >> 2)) m++; return m; }
-  cycleNotation() { return cycleNotationGeneric(this.s, 16, 4); }
-  cycleOrder() { return cycleOrderGeneric(this.s, 16, 4); }
+  mismatch() { let m = 0; for (let i = 0; i < 24; i++) if (this.s[i] !== Math.floor((i % 12) / 3)) m++; return m; }
+  cycleNotation() { return cycleNotationGeneric(this.s, 24, 6); }
+  cycleOrder() { return cycleOrderGeneric(this.s, 24, 6); }
 }
 Pyraminx.VERTS = PYR_VERTS;
 Pyraminx.FACE_VERTS = PYR_FACE_VERTS;
@@ -294,13 +339,19 @@ Skewb.AXIS_FACE = SK_AXIS_FACE;
 // o estado original. Também checa que cada permutação é bijetora.
 (function selfTestShapes() {
   const base = new Pyraminx().s.slice();
-  for (const lbl of PYR_VLABEL) {
-    const p = new Pyraminx();
-    p.applyMove(lbl); p.applyMove(lbl); p.applyMove(lbl);
-    console.assert(p.s.every((v, i) => v === base[i]), 'pyraminx: 3x giro ' + lbl + ' deveria voltar à identidade');
-    const p2 = new Pyraminx();
-    p2.applyMove(lbl); p2.applyMove(lbl + "'");
-    console.assert(p2.s.every((v, i) => v === base[i]), 'pyraminx: giro+inverso deveriam cancelar (' + lbl + ')');
+  for (const vlbl of PYR_VLABEL) {
+    for (const lbl of [vlbl, vlbl.toLowerCase()]) {
+      const big = lbl === lbl.toUpperCase();
+      const p = new Pyraminx();
+      p.applyMove(lbl); p.applyMove(lbl); p.applyMove(lbl);
+      console.assert(p.s.every((v, i) => v === base[i]), 'pyraminx: 3x giro ' + lbl + ' deveria voltar à identidade');
+      const p2 = new Pyraminx();
+      p2.applyMove(lbl); p2.applyMove(p2.invMove(lbl));
+      console.assert(p2.s.every((v, i) => v === base[i]), 'pyraminx: giro+inverso deveriam cancelar (' + lbl + ')');
+      const p3 = new Pyraminx(); p3.applyMove(lbl);
+      const diff = p3.s.reduce((n, v, i) => n + (v !== base[i] ? 1 : 0), 0);
+      console.assert(diff === (big ? 9 : 3), 'pyraminx: giro ' + lbl + ' deveria trocar ' + (big ? 9 : 3) + ' adesivos, trocou ' + diff);
+    }
   }
   const baseDuo = new PyraminxDuo().s.slice();
   for (const lbl of PYD_VLABEL) {

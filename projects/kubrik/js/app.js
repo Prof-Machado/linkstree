@@ -197,7 +197,7 @@ class App {
     const mg=document.getElementById('mgrid');
     mg.innerHTML='';
     let mvs;
-    if(this.shape==='pyraminx')mvs=Pyraminx.VLABEL.flatMap(v=>[v,v+"'"]);
+    if(this.shape==='pyraminx')mvs=Pyraminx.VLABEL.flatMap(v=>[v,v+"'",v.toLowerCase(),v.toLowerCase()+"'"]);
     else if(this.shape==='pyraminxduo')mvs=PyraminxDuo.VLABEL.flatMap(v=>[v,v+"'"]);
     else if(this.shape==='skewb')mvs=Skewb.VLABEL.flatMap(v=>[v,v+"'"]);
     else mvs=["U","U'","D","D'","F","F'","B","B'","R","R'","L","L'","U2","D2","R2","L2","F2","B2"];
@@ -301,8 +301,8 @@ class App {
     const sign=m.includes("'")?-1:1;
     let axis,key;
     if(kind==='pyraminx'){
-      const a=Pyraminx.VLABEL.indexOf(label);
-      axis=Pyraminx.VERTS[a];key={vertex:a};
+      const a=Pyraminx.VLABEL.indexOf(label.toUpperCase());
+      axis=Pyraminx.VERTS[a];key={vertex:a,big:label===label.toUpperCase()};
     } else if(kind==='pyraminxduo'){
       const a=PyraminxDuo.VLABEL.indexOf(label);
       axis=PyraminxDuo.APEX[a];key={vertex:a};
