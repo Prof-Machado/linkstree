@@ -158,6 +158,28 @@ function indicadorOmega(ctx, cx, cy, raio, omega, cor, faseAcumulada) {
   ctx.fillText('⟳', 0, 0);
   ctx.restore();
 }
+// Anel pulsante: affordance de "isto é arrastável", igual nos 3 sub-modos.
+// faseArrasto é um relógio global (incrementado sempre, até pausado) — o anel
+// pulsa em loop de ~1,2s, independente da física da cena.
+function anelArrasto(ctx, x, y, raioBase, cor, faseArrasto) {
+  const t = (faseArrasto % 1.2) / 1.2;
+  ctx.save();
+  ctx.globalAlpha = 0.55 * (1 - t);
+  ctx.strokeStyle = cor; ctx.lineWidth = 2; ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(x, y, raioBase + 5 + t * 12, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+// Corpo com volume (gradiente radial + sombra), reaproveitado nos sub-modos A/B/C
+// pra dar sensação de esfera 3D em vez de disco chapado.
+function corpoVolume(ctx, x, y, raio, corClara, corEscura) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = raio * 0.7; ctx.shadowOffsetY = raio * 0.22;
+  const grad = ctx.createRadialGradient(x - raio * 0.3, y - raio * 0.3, raio * 0.1, x, y, raio);
+  grad.addColorStop(0, corClara); grad.addColorStop(1, corEscura);
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(x, y, raio, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 
 // --------------------------------------------------------
 // CAPÍTULO 05: MONTAGEM DO MÓDULO (DOM, interação, loop)
@@ -404,7 +426,7 @@ export function montar(container, utilidades) {
       const r = raioBohr(n, p.m, p.kC, p.qe, p.hbar);
       const l = n * p.hbar;
       const vTheta = l / (p.m * r);
-      orb = { tipo: 'bohr', l, m: p.m, r, vr: 0, theta: 0, E0: energiaOrbital('bohr', r, 0, l, p.m, p), params: p };
+      orb = { tipo: 'bohr', l, m: p.m, r, vr: 0, theta: 0, E0: energiaOrbital('bohr', r, 0, l, p.m, p), params: p, trace: [] };
       return;
     }
     const l = parseFloat(lr.value), E = parseFloat(er.value), p = PARAMS[tipoForca];
@@ -413,7 +435,7 @@ export function montar(container, utilidades) {
     for (let r = 0.05; r <= 10; r += 0.005) {
       if (potencialEfetivo(tipoForca, r, l, p.m, p).Veff <= E) { rp = r; break; }
     }
-    orb = { tipo: tipoForca, l, m: p.m, r: rp, vr: 0, theta: 0, E0: E, params: p, escapou: false, colapsou: false };
+    orb = { tipo: tipoForca, l, m: p.m, r: rp, vr: 0, theta: 0, E0: E, params: p, escapou: false, colapsou: false, trace: [] };
   }
 
   // --------------------------------------------------------
@@ -633,7 +655,7 @@ export function montar(container, utilidades) {
   // --------------------------------------------------------
   // CAPÍTULO 13: DESENHO DO PALCO
   // --------------------------------------------------------
-  let faseOmegaMomang = 0, faseOmegaTorque = 0;
+  let faseOmegaMomang = 0, faseOmegaTorque = 0, faseOmegaDipolo = 0, faseArrasto = 0;
 
   function prepararTela() {
     const dpr = window.devicePixelRatio || 1;
@@ -648,16 +670,17 @@ export function montar(container, utilidades) {
     const w = tela.clientWidth, h = tela.clientHeight;
     const c = { x: w / 2, y: h / 2 }, esc = escalaPx();
     const omega = omegaAtualMomang();
-    hastes.forEach((hs) => {
+    hastes.forEach((hs, i) => {
       const ang = hs.angulo + thetaRot;
       const x1 = c.x + Math.cos(ang) * R_MAX * esc, y1 = c.y + Math.sin(ang) * R_MAX * esc;
-      ctx.strokeStyle = 'rgba(169,211,255,0.22)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(150,190,240,0.5)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(x1, y1); ctx.stroke();
       const hx = c.x + Math.cos(ang) * hs.r * esc, hy = c.y + Math.sin(ang) * hs.r * esc;
-      const raioBola = clamp(6 + Math.cbrt(hs.m) * 2, 8, 22);
-      const grad = ctx.createRadialGradient(hx - 3, hy - 3, 1, hx, hy, raioBola);
-      grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, COR_CORPO);
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(hx, hy, raioBola, 0, Math.PI * 2); ctx.fill();
+      // raio em área (∝√m), não em volume — diferença de massa fica visível sem
+      // exagerar (10-34px cobre massas de ~0,25 a ~20 kg na faixa usada aqui).
+      const raioBola = clamp(10 + Math.sqrt(hs.m) * 8, 10, 34);
+      if (arrastandoHaste !== i) anelArrasto(ctx, hx, hy, raioBola, '#eef3f6', faseArrasto);
+      corpoVolume(ctx, hx, hy, raioBola, '#eaf4ff', COR_CORPO);
     });
     ctx.fillStyle = '#9fb4c4'; ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI * 2); ctx.fill();
     indicadorOmega(ctx, c.x, c.y, 34, omega, COR_L, faseOmegaMomang);
@@ -667,21 +690,34 @@ export function montar(container, utilidades) {
     const w = tela.clientWidth, h = tela.clientHeight;
     const larguraTraj = w * 0.68;
     const c = { x: larguraTraj / 2, y: h / 2 }, esc = Math.min(larguraTraj, h) / 9;
-    // corpo central
-    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI * 2); ctx.fill();
+    // rastro orbital persistente (buffer circular, opacidade decrescente com a idade).
+    if (orb && orb.trace && orb.trace.length > 1) {
+      const n = orb.trace.length;
+      for (let i = 1; i < n; i++) {
+        const p0 = orb.trace[i - 1], p1 = orb.trace[i];
+        const x0 = c.x + p0.x * esc, y0 = c.y + p0.y * esc;
+        const x1 = c.x + p1.x * esc, y1 = c.y + p1.y * esc;
+        ctx.globalAlpha = (i / n) * 0.65;
+        ctx.strokeStyle = COR_L; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // corpo central, com sombra/volume (mesmo gradiente do sub-modo A).
+    corpoVolume(ctx, c.x, c.y, 9, '#fff3d6', '#ffd166');
     if (orb) {
       const rpx = clamp(orb.r * esc, 2, Math.min(larguraTraj, h) / 2 - 4);
       const x = c.x + Math.cos(orb.theta) * rpx, y = c.y + Math.sin(orb.theta) * rpx;
       // traço do raio vetor (geometria, não "vetor físico" — mantém cor neutra)
-      ctx.strokeStyle = 'rgba(169,211,255,0.25)'; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(150,190,240,0.5)'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(x, y); ctx.stroke();
-      ctx.fillStyle = COR_L; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(48,217,197,0.35)'; ctx.lineWidth = 1;
+      corpoVolume(ctx, x, y, 7, '#d4fff6', COR_L);
+      ctx.strokeStyle = 'rgba(48,217,197,0.5)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(c.x - larguraTraj / 2 + 4, c.y); ctx.lineTo(c.x + larguraTraj / 2 - 4, c.y); ctx.stroke();
     }
     // gráfico V_ef(r) na faixa direita (30%)
     const gx0 = larguraTraj + 10, gx1 = w - 10, gy0 = 20, gy1 = h - 20;
-    ctx.strokeStyle = 'rgba(169,211,255,0.3)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(150,190,240,0.5)'; ctx.lineWidth = 1;
     ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
     if (orb) {
       // Bohr tem r_n que cresce com n² — a faixa do gráfico acompanha o raio da órbita.
@@ -692,9 +728,31 @@ export function montar(container, utilidades) {
       const vMin = Math.min(...vals, orb.E0), vMax = Math.max(...vals.filter((v) => v < 50), orb.E0, 0.1);
       const rParaX = (r) => gx0 + (r / rMaxG) * (gx1 - gx0);
       const vParaY = (v) => clamp(gy1 - ((v - vMin) / (vMax - vMin)) * (gy1 - gy0), gy0, gy1);
+      // área preenchida sob a curva (gradiente do traço até a base do gráfico)
+      const gradArea = ctx.createLinearGradient(0, gy0, 0, gy1);
+      gradArea.addColorStop(0, 'rgba(170,184,255,0.32)'); gradArea.addColorStop(1, 'rgba(170,184,255,0.02)');
+      ctx.fillStyle = gradArea;
+      ctx.beginPath();
+      pts.forEach((p, i) => { const px = rParaX(p.r), py = vParaY(p.v); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+      ctx.lineTo(rParaX(pts[pts.length - 1].r), gy1); ctx.lineTo(rParaX(pts[0].r), gy1); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = '#aab8ff'; ctx.lineWidth = 1.6; ctx.beginPath();
       pts.forEach((p, i) => { const px = rParaX(p.r), py = vParaY(p.v); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
       ctx.stroke();
+      // ticks numéricos nos eixos (3 em r, 3 em V)
+      ctx.fillStyle = '#9fb4c4'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
+      ctx.strokeStyle = 'rgba(150,190,240,0.5)'; ctx.lineWidth = 1;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      [0.25, 0.5, 0.75].forEach((f) => {
+        const r = rMaxG * f, px = rParaX(r);
+        ctx.beginPath(); ctx.moveTo(px, gy1); ctx.lineTo(px, gy1 + 4); ctx.stroke();
+        ctx.fillText(fmt(r, 1), px, gy1 + 5);
+      });
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      [0, 0.5, 1].forEach((f) => {
+        const v = vMin + (vMax - vMin) * f, py = vParaY(v);
+        ctx.beginPath(); ctx.moveTo(gx0 - 4, py); ctx.lineTo(gx0, py); ctx.stroke();
+        ctx.fillText(fmt(v, 1), gx0 - 6, py);
+      });
       // E marcada
       const yE = vParaY(orb.E0);
       ctx.strokeStyle = COR_TAU; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
@@ -705,14 +763,16 @@ export function montar(container, utilidades) {
         const xN = rParaX(orb.r);
         ctx.fillStyle = COR_L; ctx.beginPath(); ctx.arc(xN, yE, 4, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#9fb4c4'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
         ctx.fillText('r_n (mín. de V_ef)', Math.min(gx1 - 70, xN + 6), gy0 + 10);
       } else {
         // região proibida r<r_p sombreada
         const rp0 = rParaX(0.05), rp1 = rParaX(orb.r);
         if (orb.r > 0.06) {
-          ctx.fillStyle = 'rgba(255,55,95,0.12)';
+          ctx.fillStyle = 'rgba(255,55,95,0.18)';
           ctx.fillRect(rp0, gy0, Math.max(0, rp1 - rp0), gy1 - gy0);
           ctx.fillStyle = '#ff8fa6'; ctx.font = '600 9px -apple-system, system-ui, sans-serif';
+          ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
           ctx.fillText('proibido', rp0 + 4, gy0 + 10);
         }
       }
@@ -724,13 +784,18 @@ export function montar(container, utilidades) {
     const esc = escalaPx();
     const c = impulsoAtivo ? { x: w / 2 + impulsoAtivo.pos.x * esc, y: h / 2 + impulsoAtivo.pos.y * esc } : { x: w / 2, y: h / 2 };
     if (tipoCorpo === 'dipolo') {
-      ctx.strokeStyle = 'rgba(169,211,255,0.25)'; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(150,190,240,0.5)'; ctx.lineWidth = 1.4;
       for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(w / 2 + i * 22, h / 2 - 70); ctx.lineTo(w / 2 + i * 22, h / 2 + 70); ctx.stroke(); }
       const lenP = 55;
       const px = c.x + Math.cos(thetaDipolo) * lenP, py = c.y + Math.sin(thetaDipolo) * lenP;
+      if (!arrastandoDipolo) anelArrasto(ctx, px, py, 6, '#eef3f6', faseArrasto);
       seta(ctx, c.x, c.y, px, py, COR_CORPO, 2, false);
       rotuloVetor(ctx, 'p', c.x, c.y, px, py, 10);
       ctx.fillStyle = '#9fb4c4'; ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI * 2); ctx.fill();
+      // torque reaproveita indicadorOmega (mesmo vetor axial ⟳, cor do torque) em
+      // vez de só número — a velocidade do arco cresce/inverte com τ=pE·senθ.
+      const E = parseFloat(campoEr.value), torqueAtual = torqueDipolo(1, E, thetaDipolo);
+      indicadorOmega(ctx, c.x, c.y, 26, torqueAtual, COR_TAU, faseOmegaDipolo);
       return;
     }
     const theta = impulsoAtivo ? impulsoAtivo.theta : 0;
@@ -743,9 +808,11 @@ export function montar(container, utilidades) {
       ctx.strokeRect(-R_QUADRADO * esc, -R_QUADRADO * esc, 2 * R_QUADRADO * esc, 2 * R_QUADRADO * esc);
     }
     geo.pontos.forEach((pt) => {
-      ctx.fillStyle = COR_CORPO; ctx.beginPath(); ctx.arc(pt.x * esc, pt.y * esc, 9, 0, Math.PI * 2); ctx.fill();
+      if (!pontoAplicacao && !impulsoAtivo) anelArrasto(ctx, pt.x * esc, pt.y * esc, 9, '#eef3f6', faseArrasto);
+      corpoVolume(ctx, pt.x * esc, pt.y * esc, 9, '#c7c4ff', COR_CORPO);
     });
     ctx.restore();
+    if (!pontoAplicacao && !impulsoAtivo) anelArrasto(ctx, c.x, c.y, 4, '#eef3f6', faseArrasto);
     ctx.fillStyle = '#9fb4c4'; ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI * 2); ctx.fill();
 
     if (impulsoAtivo) {
@@ -768,6 +835,7 @@ export function montar(container, utilidades) {
     } else if (pontoAplicacao) {
       const esc2 = esc;
       const origemX = c.x + pontoAplicacao.x * esc2, origemY = c.y + pontoAplicacao.y * esc2;
+      if (jVetor.x === 0 && jVetor.y === 0) anelArrasto(ctx, origemX, origemY, 6, COR_TAU, faseArrasto);
       ctx.fillStyle = COR_TAU; ctx.beginPath(); ctx.arc(origemX, origemY, 6, 0, Math.PI * 2); ctx.fill();
       if (jVetor.x !== 0 || jVetor.y !== 0) {
         const destX = origemX + jVetor.x * esc2 / 2, destY = origemY + jVetor.y * esc2 / 2;
@@ -799,6 +867,14 @@ export function montar(container, utilidades) {
     let dt = Math.min((agora - ultimo) / 1000, 0.05);
     ultimo = agora;
 
+    if (!pausado) faseArrasto += dt; // relógio do anel de affordance, roda sempre
+    if (!pausado && sub === 'torque' && tipoCorpo === 'dipolo') {
+      // indicador de torque (reaproveita indicadorOmega) também avança sempre —
+      // o dipolo não tem ciclo "Rodando"/"Configurando", é interação contínua.
+      const E = parseFloat(campoEr.value);
+      faseOmegaDipolo += torqueDipolo(1, E, thetaDipolo) * dt;
+    }
+
     if (estado === 'Rodando' && !pausado) {
       if (sub === 'momang' && girando) {
         const omega = omegaAtualMomang();
@@ -820,6 +896,10 @@ export function montar(container, utilidades) {
             else { orb.colapsou = true; orb.vr = 0; break; } // sem barreira: colapso, congela no centro
           }
         }
+        // rastro orbital persistente: buffer circular, 1 ponto por frame (não por
+        // substep) pra densidade ficar estável independente do dt.
+        orb.trace.push({ x: orb.r * Math.cos(orb.theta), y: orb.r * Math.sin(orb.theta) });
+        if (orb.trace.length > 220) orb.trace.shift();
       } else if (sub === 'torque' && impulsoAtivo) {
         impulsoAtivo.t += dt;
         impulsoAtivo.theta += impulsoAtivo.omega * dt;

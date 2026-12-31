@@ -172,10 +172,13 @@ function escalaVetor(mag, ref, basePx) {
   return clamp(basePx * Math.cbrt(Math.abs(mag) / ref), 12, 70);
 }
 
-function seta(ctx, x0, y0, x1, y1, cor, espessura, tracejado) {
+// Melhoria 3 (glow): shadowBlur na cor do próprio vetor — destaca F/v sobre a
+// trilha sem mudar espessura/cor base (decisão da espec: "pouco destaque").
+function seta(ctx, x0, y0, x1, y1, cor, espessura, tracejado, glow) {
   if (Math.hypot(x1 - x0, y1 - y0) < 1) return;
   const ang = Math.atan2(y1 - y0, x1 - x0), abertura = 0.42, pontaLen = 7;
   ctx.save();
+  if (glow) { ctx.shadowColor = cor; ctx.shadowBlur = 8; }
   ctx.strokeStyle = cor; ctx.lineWidth = espessura; ctx.lineCap = 'round';
   ctx.setLineDash(tracejado ? [5, 4] : []);
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
@@ -187,8 +190,19 @@ function seta(ctx, x0, y0, x1, y1, cor, espessura, tracejado) {
   ctx.restore();
 }
 
-function rotuloVetor(ctx, texto, x0, y0, x1, y1, deslocPx, cor) {
-  const mx = x0 + (x1 - x0) * 0.72, my = y0 + (y1 - y0) * 0.72;
+// Ângulo entre dois vetores 2D (0=paralelos, π=antiparalelos) — usado só para
+// decidir se os rótulos de F e v precisam de mais distância (melhoria 3).
+function anguloEntre(ax, ay, bx, by) {
+  const magA = Math.hypot(ax, ay), magB = Math.hypot(bx, by);
+  if (magA < 1e-12 || magB < 1e-12) return Math.PI / 2;
+  return Math.acos(clamp((ax * bx + ay * by) / (magA * magB), -1, 1));
+}
+console.assert(Math.abs(anguloEntre(1, 0, 1, 0)) < 1e-9, 'vetores paralelos devem dar ângulo 0');
+console.assert(Math.abs(anguloEntre(1, 0, -1, 0) - Math.PI) < 1e-9, 'vetores opostos devem dar ângulo π');
+
+function rotuloVetor(ctx, texto, x0, y0, x1, y1, deslocPx, cor, fracPos) {
+  const f = fracPos == null ? 0.72 : fracPos;
+  const mx = x0 + (x1 - x0) * f, my = y0 + (y1 - y0) * f;
   const ang = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
   const px = mx + Math.cos(ang) * deslocPx, py = my + Math.sin(ang) * deslocPx;
   ctx.save();
@@ -198,6 +212,36 @@ function rotuloVetor(ctx, texto, x0, y0, x1, y1, deslocPx, cor) {
   ctx.strokeText(texto, px, py);
   ctx.fillStyle = cor || '#eef3f6';
   ctx.fillText(texto, px, py);
+  ctx.restore();
+}
+
+// --------------------------------------------------------
+// CAPÍTULO 05b: CAMPO DE ESTRELAS ESTÁTICO (seed fixa, custo mínimo)
+// --------------------------------------------------------
+// PRNG determinístico (mulberry32) — mesma seed sempre gera o mesmo céu, sem
+// precisar guardar um bitmap: ~70 pontos recalculados por frame é barato.
+function gerarEstrelas(n, seed) {
+  let s = seed >>> 0;
+  function rand() {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) out.push({ x: rand(), y: rand(), r: rand() < 0.75 ? 0.6 : 1.3, a: 0.25 + rand() * 0.45 });
+  return out;
+}
+const ESTRELAS = gerarEstrelas(70, 1234567);
+console.assert(ESTRELAS.length === 70 && ESTRELAS.every((e) => e.x >= 0 && e.x <= 1 && e.y >= 0 && e.y <= 1), 'estrelas fora do intervalo [0,1]');
+
+function desenharEstrelas(ctx, w, h) {
+  ctx.save();
+  ESTRELAS.forEach((e) => {
+    ctx.globalAlpha = e.a;
+    ctx.fillStyle = '#eef3f6';
+    ctx.beginPath(); ctx.arc(e.x * w, e.y * h, e.r, 0, Math.PI * 2); ctx.fill();
+  });
   ctx.restore();
 }
 
@@ -519,7 +563,7 @@ export function montar(container, utilidades) {
   function cairNoTunel() {
     const omega = omegaTunel(GMTerraFixa(), RTerraFixa());
     const periodo = 2 * Math.PI / omega;
-    tunelVoo = { t: 0, omega, fatorTempo: periodo / DURACAO_ANIM_TUNEL };
+    tunelVoo = { t: 0, omega, fatorTempo: periodo / DURACAO_ANIM_TUNEL, trilha: [] };
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = 'Caindo pelo túnel — Espaço pausa, R reinicia';
   }
@@ -628,21 +672,53 @@ export function montar(container, utilidades) {
     const raioMundo = Math.max(r0, apoapsisEstimada, corpoAtual().R * 1.4) * 1.25;
     escalaMundoA = raioMundo / (Math.min(w, h) / 2 - 20);
 
-    // corpo central
+    // melhoria 4: céu de fundo antes de tudo (fica atrás do corpo e da trilha)
+    desenharEstrelas(ctx, w, h);
+
+    // melhoria 1: halo externo (Sol/buraco negro) + terminador dia/noite
     const Rpx = clamp(corpoAtual().R / escalaMundoA, 3, 40);
-    const grad = ctx.createRadialGradient(cx - Rpx / 3, cy - Rpx / 3, 1, cx, cy, Rpx);
-    grad.addColorStop(0, '#fff4da'); grad.addColorStop(1, corpoId === 'buraco' ? '#120a1e' : '#83a8ba');
+    if (corpoId === 'sol' || corpoId === 'buraco') {
+      ctx.save();
+      ctx.shadowColor = corpoId === 'sol' ? 'rgba(255,214,120,0.9)' : 'rgba(150,80,255,0.55)';
+      ctx.shadowBlur = Rpx * (corpoId === 'sol' ? 1.4 : 1.1);
+      ctx.fillStyle = corpoId === 'sol' ? 'rgba(255,214,120,0.18)' : 'rgba(80,40,140,0.22)';
+      ctx.beginPath(); ctx.arc(cx, cy, Rpx * 1.15, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    // gradiente deslocado do centro (luz vindo de cima-esquerda) simula o
+    // terminador luz/sombra sem precisar de textura/imagem (espec cap.1).
+    const grad = ctx.createRadialGradient(cx - Rpx * 0.4, cy - Rpx * 0.4, Rpx * 0.05, cx, cy, Rpx);
+    if (corpoId === 'buraco') {
+      grad.addColorStop(0, '#2a1840'); grad.addColorStop(0.5, '#140a24'); grad.addColorStop(1, '#030106');
+    } else if (corpoId === 'sol') {
+      grad.addColorStop(0, '#fff8e6'); grad.addColorStop(0.45, '#ffd678'); grad.addColorStop(0.8, '#ff9d3c'); grad.addColorStop(1, '#8a3a0c');
+    } else {
+      grad.addColorStop(0, '#fff4da'); grad.addColorStop(0.45, '#cfe3ec'); grad.addColorStop(0.75, '#83a8ba'); grad.addColorStop(1, '#17222b');
+    }
     ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, Math.PI * 2); ctx.fill();
 
     if (voo) {
-      // trilha
-      ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1;
-      ctx.beginPath();
-      voo.trilha.forEach((p, i) => {
-        const px = cx + p.x / escalaMundoA, py = cy - p.y / escalaMundoA;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      });
-      ctx.stroke();
+      // melhoria 2: trilha em baldes de opacidade crescente (mais opaco perto
+      // da posição atual, esmaecendo para trás) — mesmo custo O(n), só mais
+      // chamadas de stroke (14 em vez de 1).
+      const nTr = voo.trilha.length;
+      if (nTr > 1) {
+        const baldes = 14;
+        for (let b = 0; b < baldes; b++) {
+          const ini = Math.floor((b / baldes) * (nTr - 1));
+          const fim = Math.floor(((b + 1) / baldes) * (nTr - 1));
+          if (fim <= ini) continue;
+          const alpha = 0.05 + 0.5 * ((b + 1) / baldes);
+          ctx.strokeStyle = `rgba(169,211,255,${alpha.toFixed(3)})`; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let i = ini; i <= fim; i++) {
+            const p = voo.trilha[i];
+            const px = cx + p.x / escalaMundoA, py = cy - p.y / escalaMundoA;
+            if (i === ini) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      }
 
       const bx = cx + voo.x / escalaMundoA, by = cy - voo.y / escalaMundoA;
       ctx.fillStyle = '#eef3f6'; ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill();
@@ -651,18 +727,23 @@ export function montar(container, utilidades) {
       const Fmag = GMAtual() / (r * r); // por kg
       const refF = GMAtual() / (r0 * r0);
       const lenF = escalaVetor(Fmag, refF, 26);
-      if (lenF > 0) {
-        const fx = -voo.x / r, fy = -voo.y / r;
-        seta(ctx, bx, by, bx + fx * lenF, by - fy * lenF, COR_F, 2.2, false);
-        rotuloVetor(ctx, 'F', bx, by, bx + fx * lenF, by - fy * lenF, 10, COR_F);
-      }
       const vMag = Math.hypot(voo.vx, voo.vy);
       const refV = vCircular(r0, GMAtual());
       const lenV = escalaVetor(vMag, refV, 26);
+      // melhoria 3: quando F e v ficam quase alinhados (ou opostos), os dois
+      // rótulos tendem a colidir — afasta o deslocamento e escalona a posição
+      // ao longo da seta para abrir espaço entre eles.
+      let fx, fy, vx, vy;
+      if (lenF > 0) { fx = -voo.x / r; fy = -voo.y / r; }
+      if (lenV > 0) { vx = voo.vx / vMag; vy = voo.vy / vMag; }
+      const quaseAlinhados = lenF > 0 && lenV > 0 && (() => { const a = anguloEntre(fx, fy, vx, vy); return a < 0.3 || a > Math.PI - 0.3; })();
+      if (lenF > 0) {
+        seta(ctx, bx, by, bx + fx * lenF, by - fy * lenF, COR_F, 2.2, false, true);
+        rotuloVetor(ctx, 'F', bx, by, bx + fx * lenF, by - fy * lenF, quaseAlinhados ? 16 : 10, COR_F, 0.78);
+      }
       if (lenV > 0) {
-        const vx = voo.vx / vMag, vy = voo.vy / vMag;
-        seta(ctx, bx, by, bx + vx * lenV, by - vy * lenV, COR_V, 1.8, false);
-        rotuloVetor(ctx, 'v', bx, by, bx + vx * lenV, by - vy * lenV, -10, COR_V);
+        seta(ctx, bx, by, bx + vx * lenV, by - vy * lenV, COR_V, 1.8, false, true);
+        rotuloVetor(ctx, 'v', bx, by, bx + vx * lenV, by - vy * lenV, quaseAlinhados ? -16 : -10, COR_V, quaseAlinhados ? 0.58 : 0.72);
       }
 
       ctx.save();
@@ -674,7 +755,7 @@ export function montar(container, utilidades) {
       // vetor de mira (tracejado, Configurando) + corpo de prova
       const tip = pontaVetorPx();
       ctx.fillStyle = '#eef3f6'; ctx.beginPath(); ctx.arc(tip.bx, tip.by, 4, 0, Math.PI * 2); ctx.fill();
-      seta(ctx, tip.bx, tip.by, tip.x, tip.y, COR_V, 1.8, true);
+      seta(ctx, tip.bx, tip.by, tip.x, tip.y, COR_V, 1.8, true, true);
       rotuloVetor(ctx, 'v₀', tip.bx, tip.by, tip.x, tip.y, 10, COR_V);
     }
 
@@ -689,7 +770,9 @@ export function montar(container, utilidades) {
   function desenharPeso() {
     const w = tela.clientWidth, h = tela.clientHeight;
     const p = planetaAtual();
-    const solo = h - 50;
+    // chão erguido (90px, não 50px): dá folga para o vetor g e seu rótulo
+    // não nascerem atrás da faixa de dica (.lab-hint, fixada no rodapé) quando h=0.
+    const solo = h - 90;
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(20, solo); ctx.lineTo(w - 20, solo); ctx.stroke();
 
@@ -701,7 +784,7 @@ export function montar(container, utilidades) {
     const g = gAltitude(p.g0, p.R, altMetros());
     const lenG = escalaVetor(g, p.g0, 30);
     if (lenG > 0) {
-      seta(ctx, bx, by, bx, by + lenG, COR_A, 1.4, false);
+      seta(ctx, bx, by, bx, by + lenG, COR_A, 1.4, false, true);
       rotuloVetor(ctx, 'g = ' + fmt(g, 2) + ' m/s²', bx, by, bx, by + lenG, 10, COR_A);
     }
     ctx.save();
@@ -713,14 +796,40 @@ export function montar(container, utilidades) {
   function desenharTunel() {
     const w = tela.clientWidth, h = tela.clientHeight, meio = h / 2;
     const R = RTerraFixa();
-    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(w / 2, meio, Math.min(w, h) * 0.35, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(w / 2 - Math.min(w, h) * 0.35, meio); ctx.lineTo(w / 2 + Math.min(w, h) * 0.35, meio); ctx.stroke();
-
     const raioPx = Math.min(w, h) * 0.35;
+
+    // melhoria 5: corte transversal real — 3 arcos concêntricos (crosta,
+    // manto, núcleo; proporções aproximadas, só para leitura visual — a
+    // física do sub-modo C continua esfera maciça homogênea, sem camadas).
+    const camadas = [
+      { frac: 1.00, cor: 'rgba(169,211,255,0.30)', largura: 1.6 },
+      { frac: 0.75, cor: 'rgba(255,159,10,0.28)', largura: 1.6 },
+      { frac: 0.35, cor: 'rgba(255,90,60,0.38)', largura: 2.4 },
+    ];
+    camadas.forEach((c) => {
+      ctx.strokeStyle = c.cor; ctx.lineWidth = c.largura;
+      ctx.beginPath(); ctx.arc(w / 2, meio, raioPx * c.frac, 0, Math.PI * 2); ctx.stroke();
+    });
+    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(w / 2 - raioPx, meio); ctx.lineTo(w / 2 + raioPx, meio); ctx.stroke();
+
+    // rastro de poeira do corpo de prova, mesmo padrão de fade do sub-modo A
+    if (tunelVoo && tunelVoo.trilha.length > 1) {
+      const trilha = tunelVoo.trilha, n = trilha.length;
+      for (let i = 1; i < n; i++) {
+        const alpha = 0.04 + 0.35 * (i / n);
+        const x0 = w / 2 + clamp(trilha[i - 1], -1.4, 1.4) * raioPx;
+        const x1 = w / 2 + clamp(trilha[i], -1.4, 1.4) * raioPx;
+        ctx.strokeStyle = `rgba(234,244,255,${alpha.toFixed(3)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x0, meio); ctx.lineTo(x1, meio); ctx.stroke();
+      }
+    }
+
     const rNorm = tunelVoo ? posicaoTunel(R, tunelVoo.omega, tunelVoo.t) / R : parseFloat(rR.value);
     const bx = w / 2 + clamp(rNorm, -1.4, 1.4) * raioPx;
+    ctx.save(); ctx.shadowColor = '#eef3f6'; ctx.shadowBlur = 6;
     ctx.fillStyle = '#eef3f6'; ctx.beginPath(); ctx.arc(bx, meio, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   function desenhar() {
@@ -762,6 +871,10 @@ export function montar(container, utilidades) {
         }
       } else if (sub === 'tunel' && tunelVoo) {
         tunelVoo.t += dt * tunelVoo.fatorTempo;
+        // melhoria 5: guarda o rastro (posição normalizada) para o "fio de
+        // poeira" desenhado no corte transversal.
+        tunelVoo.trilha.push(posicaoTunel(RTerraFixa(), tunelVoo.omega, tunelVoo.t) / RTerraFixa());
+        if (tunelVoo.trilha.length > 300) tunelVoo.trilha.shift();
       }
     }
 

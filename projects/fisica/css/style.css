@@ -37,6 +37,15 @@
 .fis-rotulo { margin: var(--s-2) 0 2px; font-size: 11px; color: var(--label-3); }
 .fis-spark { display: block; width: 100%; height: 48px; margin-bottom: 2px; border-radius: var(--r-xs); background: var(--bg-2); }
 
+/* Mantissa/expoente como canais tipográficos distintos (Fermi: o que
+   importa é a década, não o dígito) — expoente maior e em negrito. */
+.fis-mant { font-variant-numeric: tabular-nums; }
+.fis-exp  { font: 700 1.15em var(--mono); margin-left: 1px; }
+
+/* Âncora relacionável — nunca número nu (McCandless). */
+.fis-ancora { margin: 2px 0 0; font-size: 12px; color: var(--label-2); }
+.fis-fonte  { color: var(--label-3); font-size: 11px; }
+
 /* ---------------------------------------------------------- */
 /* CAPÍTULO 03: STATUS — lista de atalhos                       */
 /* ---------------------------------------------------------- */

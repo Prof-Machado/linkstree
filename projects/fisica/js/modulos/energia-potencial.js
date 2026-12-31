@@ -206,9 +206,24 @@ export function autoteste() {
 // já existentes em system.css (lab-*/ds-*) e style.css do projeto
 // (fis-*). Nenhum CSS novo é necessário.
 export function montar(container, _utilidades) {
+  // Cores por grandeza (detalhe 3): lidas do design system (system.css),
+  // nunca hex cravado — curva/U, KE, força, equilíbrio estável/instável.
+  const csRaiz = getComputedStyle(document.documentElement);
+  const corU = (csRaiz.getPropertyValue('--serie-1') || '#5aa8f5').trim();
+  const corKE = (csRaiz.getPropertyValue('--serie-4') || '#8e78ff').trim();
+  const corForca = (csRaiz.getPropertyValue('--red') || '#ff453a').trim();
+  const corEstavel = (csRaiz.getPropertyValue('--green') || '#30d158').trim();
+  const corInstavel = (csRaiz.getPropertyValue('--orange') || '#ff9f0a').trim();
+  function hexParaRgba(hex, alfa) {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.substring(0, 2), 16), g = parseInt(h.substring(2, 4), 16), b = parseInt(h.substring(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alfa + ')';
+  }
+
   container.innerHTML =
     '<div class="lab-stage" id="epPalco">' +
       '<canvas id="epTela" tabindex="0" role="img" aria-label="Diagrama de energia potencial U(x). Arraste a reta tracejada para mudar a energia total e a bolinha para mudar a posição inicial. Enter solta, Espaço pausa, R reinicia, setas movem posição/energia, 1 a 4 trocam o preset."></canvas>' +
+      '<canvas id="epBarra" aria-hidden="true" style="position:absolute;top:8px;right:8px;width:72px;height:132px;background:rgba(10,17,28,0.45);border-radius:6px;"></canvas>' +
       '<p class="lab-hint" id="epDica" aria-live="polite">Arraste a reta (energia) e a bolinha (posição) — Enter solta</p>' +
     '</div>' +
     '<aside class="lab-panel" aria-label="Controles e medidas — Energia potencial">' +
@@ -248,7 +263,7 @@ export function montar(container, _utilidades) {
         '<div class="lab-row"><span class="lab-key">E numérica</span><output id="epOENum">—</output></div>' +
         '<div class="lab-row"><span class="lab-key">E₀</span><output id="epOEAn">—</output></div>' +
         '<div class="lab-row"><span class="lab-key">erro</span><span class="fis-par"><output id="epOErro">—</output><span class="ds-pill is-ok" id="epPErro">Confere</span></span></div>' +
-        '<p class="fis-rotulo">U(t) e KE(t) — gangorra de energia</p>' +
+        '<p class="fis-rotulo"><span style="color:' + corU + '">●</span> U(t) e <span style="color:' + corKE + '">●</span> KE(t) — gangorra de energia</p>' +
         '<canvas class="fis-spark" id="epSpark" role="img" aria-label="Gráfico de energia potencial e cinética pelo tempo"></canvas>' +
       '</section>' +
     '</aside>';
@@ -268,6 +283,8 @@ export function montar(container, _utilidades) {
   const palco = container.querySelector('#epPalco');
   const tela = container.querySelector('#epTela');
   const ctx = tela.getContext('2d');
+  const barra = container.querySelector('#epBarra');
+  const ctxBarra = barra.getContext('2d');
   const dica = container.querySelector('#epDica');
   const chips = Array.prototype.slice.call(container.querySelectorAll('.lab-chip'));
   const linhaK = container.querySelector('#epLinhaK');
@@ -287,6 +304,11 @@ export function montar(container, _utilidades) {
   const oENum = container.querySelector('#epOENum'), oEAn = container.querySelector('#epOEAn');
   const oErro = container.querySelector('#epOErro'), pErro = container.querySelector('#epPErro');
   const spark = container.querySelector('#epSpark');
+
+  // Detalhe 3: cor única por grandeza também nos números (.ds-stat).
+  oE.style.color = corU;
+  oKE.style.color = corKE;
+  oU.style.color = corU;
 
   function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
 
@@ -639,26 +661,56 @@ export function montar(container, _utilidades) {
     ctx.strokeStyle = 'rgba(169,211,255,0.2)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(margemPx, h - margemPx); ctx.lineTo(w - margemPx, h - margemPx); ctx.stroke();
 
-    // curva U(x)
-    ctx.strokeStyle = 'rgba(169,211,255,0.75)'; ctx.lineWidth = 2.2;
-    ctx.beginPath();
+    // curva U(x) — pontos calculados uma vez e reaproveitados no preenchimento (detalhe 2)
+    const pontosCurva = [];
     for (let i = 0; i <= 160; i++) {
       const x = xMundoMin + (i / 160) * (xMundoMax - xMundoMin);
-      const px = xParaPx(x), py = uParaPy(Ufn(x));
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      pontosCurva.push({ px: xParaPx(x), py: uParaPy(Ufn(x)) });
     }
+    const baseY = h - margemPx;
+    const pyE = uParaPy(E);
+
+    // detalhe 2a: preenchimento de área sob U(x) até o eixo
+    ctx.beginPath();
+    ctx.moveTo(pontosCurva[0].px, baseY);
+    pontosCurva.forEach((p) => ctx.lineTo(p.px, p.py));
+    ctx.lineTo(pontosCurva[pontosCurva.length - 1].px, baseY);
+    ctx.closePath();
+    ctx.fillStyle = hexParaRgba(corU, 0.10);
+    ctx.fill();
+
+    // detalhe 2b: sombreamento da região acessível (U(x)≤E) entre a curva e a reta E
+    regioesAtuais.forEach((r) => {
+      const n = 40;
+      ctx.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const x = r.a + (i / n) * (r.b - r.a);
+        const p0 = xParaPx(x), p1 = uParaPy(Ufn(x));
+        if (i === 0) ctx.moveTo(p0, p1); else ctx.lineTo(p0, p1);
+      }
+      for (let i = n; i >= 0; i--) {
+        const x = r.a + (i / n) * (r.b - r.a);
+        ctx.lineTo(xParaPx(x), pyE);
+      }
+      ctx.closePath();
+      ctx.fillStyle = hexParaRgba(corEstavel, 0.09);
+      ctx.fill();
+    });
+
+    ctx.strokeStyle = hexParaRgba(corU, 0.85); ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    pontosCurva.forEach((p, i) => { if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py); });
     ctx.stroke();
 
     // reta de energia E (tracejada)
-    const pyE = uParaPy(E);
-    ctx.strokeStyle = arrastando === 'energia' ? '#5aa8f5' : 'rgba(90,168,245,0.7)';
+    ctx.strokeStyle = arrastando === 'energia' ? corU : hexParaRgba(corU, 0.7);
     ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]);
     ctx.beginPath(); ctx.moveTo(margemPx, pyE); ctx.lineTo(w - margemPx, pyE); ctx.stroke();
     ctx.setLineDash([]);
     rotulo(ctx, 'E = ' + fmt(E, 1) + ' J', w - margemPx - 70, pyE - 6);
 
     // pontos de retorno (×)
-    ctx.strokeStyle = '#5aa8f5'; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = corU; ctx.lineWidth = 1.6;
     regioesAtuais.forEach((r) => {
       [r.a, r.b].forEach((x, idx) => {
         if ((idx === 0 && r.aberta) || (idx === 1 && r.abertaDir)) return;
@@ -670,12 +722,19 @@ export function montar(container, _utilidades) {
       });
     });
 
-    // equilíbrios: bolinha cheia azul (estável) / vazada laranja (instável)
+    // equilíbrios: bolinha cheia verde (estável) / vazada laranja (instável),
+    // com rótulo textual (detalhe 4 — convenção OpenStax §8.4)
+    const rotulosEquilibrio = [];
     equilibriosAtuais.forEach((eq) => {
       const px = xParaPx(eq.x), py = uParaPy(Ufn(eq.x));
       ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2);
-      if (eq.tipo === 'estavel') { ctx.fillStyle = '#5aa8f5'; ctx.fill(); }
-      else { ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 1.8; ctx.stroke(); }
+      if (eq.tipo === 'estavel') { ctx.fillStyle = corEstavel; ctx.fill(); }
+      else if (eq.tipo === 'instavel') { ctx.strokeStyle = corInstavel; ctx.lineWidth = 1.8; ctx.stroke(); }
+      if (eq.tipo !== 'neutro') {
+        const lx = px - 17, ly = py - 10;
+        rotulo(ctx, eq.tipo === 'estavel' ? 'estável' : 'instável', lx, ly);
+        rotulosEquilibrio.push({ x: lx, y: ly });
+      }
     });
 
     // pontos do desenho livre
@@ -691,8 +750,25 @@ export function montar(container, _utilidades) {
     const xAtual = rodando || estadoUI === 'terminado' ? xSim : x0;
     const pxP = xParaPx(xAtual), pyP = uParaPy(Ufn(xAtual));
     const corParticula = rodando
-      ? '#5aa8f5'
-      : (regiaoContendo(regioesAtuais, x0) ? '#eaf4ff' : '#ff453a');
+      ? corU
+      : (regiaoContendo(regioesAtuais, x0) ? '#eaf4ff' : corForca);
+
+    // detalhe 5: sombra de contato — elipse achatada projetada no eixo,
+    // alpha proporcional à distância da curva até o eixo (quanto mais
+    // "alto" o ponto, mais fraca a sombra — leitura de profundidade).
+    const distEixo = Math.max(0, baseY - pyP);
+    const distMax = Math.max(1, baseY - margemPx);
+    const alphaSombra = 0.32 * (1 - Math.min(1, distEixo / distMax));
+    if (alphaSombra > 0.01) {
+      ctx.save();
+      ctx.translate(pxP, baseY - 2);
+      ctx.scale(1, 0.28);
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,' + alphaSombra.toFixed(3) + ')';
+      ctx.fill();
+      ctx.restore();
+    }
+
     const grad = ctx.createRadialGradient(pxP - 3, pyP - 3, 1, pxP, pyP, 9);
     grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, corParticula);
     ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(pxP, pyP, 9, 0, Math.PI * 2); ctx.fill();
@@ -701,20 +777,65 @@ export function montar(container, _utilidades) {
     if (Math.abs(F) > 0.05) {
       const refF = 20, Lpx = Math.max(12, Math.min(70, 26 * Math.pow(Math.abs(F) / refF, 1 / 3)));
       const dir = F >= 0 ? 1 : -1;
-      seta(ctx, pxP, pyP, pxP + dir * Lpx, pyP, '#ff453a', 2.2);
-      rotulo(ctx, 'F = ' + fmt(Math.abs(F), 1) + ' N', pxP + dir * Lpx + 6 * dir, pyP - 6);
+      seta(ctx, pxP, pyP, pxP + dir * Lpx, pyP, corForca, 2.2);
+      let lxF = pxP + dir * Lpx + 6 * dir, lyF = pyP - 6;
+      // afasta o rótulo de F do rótulo de equilíbrio quando ficam perto
+      // demais (ex.: preset "poço/mola" com x0≈0), senão colidem.
+      rotulosEquilibrio.forEach((r) => {
+        if (Math.hypot(lxF - r.x, lyF - r.y) < 20) lyF -= 16;
+      });
+      rotulo(ctx, 'F = ' + fmt(Math.abs(F), 1) + ' N', lxF, lyF);
     }
 
     ctx.globalAlpha = 1;
 
-    // legenda
+    // legenda (cor única por grandeza — detalhe 3)
     ctx.fillStyle = 'rgba(10,17,28,0.55)';
-    ctx.fillRect(margemPx, h - 24, 92, 18);
+    ctx.fillRect(margemPx, h - 24, 130, 18);
     ctx.font = '600 10px -apple-system, system-ui, sans-serif';
-    ctx.fillStyle = '#ff453a'; ctx.fillText('● F', margemPx + 6, h - 11);
-    ctx.fillStyle = '#5aa8f5'; ctx.fillText('● E', margemPx + 46, h - 11);
+    ctx.fillStyle = corForca; ctx.fillText('● F', margemPx + 6, h - 11);
+    ctx.fillStyle = corU; ctx.fillText('● E/U', margemPx + 42, h - 11);
+    ctx.fillStyle = corKE; ctx.fillText('● KE', margemPx + 88, h - 11);
 
     if (estadoUI === 'pausado') { ctx.fillStyle = 'rgba(10,17,28,0.15)'; ctx.fillRect(0, 0, w, h); }
+  }
+
+  // ----------------------------------------------------------
+  // CAPÍTULO 08.9b: BARRA DE ENERGIA LADO A LADO (detalhe 1) —
+  // mini-canvas com U, KE e E total, mesma cor por grandeza do
+  // diagrama principal (reaproveita corU/corKE/E da reta tracejada).
+  // ----------------------------------------------------------
+  function desenharBarra() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = barra.clientWidth, h = barra.clientHeight;
+    if (!w || !h) return;
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (barra.width !== pw || barra.height !== ph) { barra.width = pw; barra.height = ph; }
+    ctxBarra.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctxBarra.clearRect(0, 0, w, h);
+
+    const xAtual = rodando || estadoUI === 'terminado' ? xSim : x0;
+    const Uatual = Ufn(xAtual);
+    const KEatual = rodando ? 0.5 * massa * vSim * vSim : Math.max(0, E - Uatual);
+    const faixa = Math.max(1e-6, Umax - Umin);
+    const baixo = h - 16, altoDisp = h - 30;
+    const escalaBarra = altoDisp / faixa;
+
+    function barraValor(cx, largura, valor, cor) {
+      const alturaPx = Math.max(0, Math.min(altoDisp, valor * escalaBarra));
+      ctxBarra.fillStyle = 'rgba(255,255,255,0.08)';
+      ctxBarra.fillRect(cx, baixo - altoDisp, largura, altoDisp);
+      ctxBarra.fillStyle = cor;
+      ctxBarra.fillRect(cx, baixo - alturaPx, largura, alturaPx);
+    }
+    barraValor(6, 16, Math.max(0, Uatual - Umin), corU);
+    barraValor(28, 16, KEatual, corKE);
+    barraValor(50, 16, Math.max(0, E - Umin), '#eaf4ff');
+
+    ctxBarra.font = '600 9px -apple-system, system-ui, sans-serif';
+    ctxBarra.fillStyle = corU; ctxBarra.fillText('U', 8, h - 4);
+    ctxBarra.fillStyle = corKE; ctxBarra.fillText('KE', 26, h - 4);
+    ctxBarra.fillStyle = '#eaf4ff'; ctxBarra.fillText('E', 56, h - 4);
   }
 
   // ----------------------------------------------------------
@@ -731,11 +852,11 @@ export function montar(container, _utilidades) {
     const tMin = Math.max(0, tSim - 6);
     const px = (t) => ((t - tMin) / Math.max(1e-6, tSim - tMin)) * w;
     const py = (v) => h - ((v - Umin) / Math.max(1e-6, Umax - Umin)) * h;
-    g.strokeStyle = 'rgba(94,92,230,0.9)'; g.lineWidth = 1.6;
+    g.strokeStyle = hexParaRgba(corU, 0.9); g.lineWidth = 1.6;
     g.beginPath();
     for (let i = 0; i < buf.t.length; i++) { const x = px(buf.t[i]), y = py(buf.u[i]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
     g.stroke();
-    g.strokeStyle = 'rgba(90,168,245,0.95)'; g.lineWidth = 1.6;
+    g.strokeStyle = hexParaRgba(corKE, 0.95); g.lineWidth = 1.6;
     g.beginPath();
     for (let i = 0; i < buf.t.length; i++) { const x = px(buf.t[i]), y = py(Umin + buf.ke[i]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
     g.stroke();
@@ -765,6 +886,7 @@ export function montar(container, _utilidades) {
 
     atualizarLeituras();
     desenhar();
+    desenharBarra();
     desenharSpark();
   }
 

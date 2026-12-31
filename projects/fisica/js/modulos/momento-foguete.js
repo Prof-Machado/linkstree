@@ -266,6 +266,7 @@ export function montar(container, utilidades) {
           <label class="ds-switch"><input type="checkbox" id="mfGrav"><span></span></label>
         </div>
         <button class="lab-btn is-primary" id="mfIgnicao" type="button" aria-keyshortcuts="Enter">Ignição</button>
+        <canvas class="fis-spark" id="mfSpark" role="img" aria-label="Gráfico de massa e velocidade pelo tempo durante a queima"></canvas>
       </section>
 
       <section class="lab-card">
@@ -367,6 +368,8 @@ export function montar(container, utilidades) {
   const ver = container.querySelector('#mfVe'), oVe = container.querySelector('#mfOVe');
   const gravSw = container.querySelector('#mfGrav');
   const bIgnicao = container.querySelector('#mfIgnicao');
+  const fogSpark = container.querySelector('#mfSpark');
+  let fogBuf = { t: [], m: [], v: [] }; // sparkline m(t)/v(t) — só durante a queima
 
   let sub = 'cm'; // 'cm' | 'explosao' | 'foguete'
   let estado = 'Configurando'; // Configurando | Rodando | Pausado | Terminado
@@ -642,6 +645,7 @@ export function montar(container, utilidades) {
   function ignicao() {
     const { m0, mf, ve, gravidade } = leFogueteControles();
     const vazao = (m0 - mf) / DURACAO_QUEIMA;
+    fogBuf = { t: [], m: [], v: [] };
     fog = {
       s: { m: m0, v: 0, vEmpuxo: 0, t: 0 },
       m0, mf, ve, vazao, gravidade,
@@ -737,7 +741,7 @@ export function montar(container, utilidades) {
     if (sub === 'cm') reiniciarCM();
     else if (sub === 'explosao') reiniciarExplosao();
     else {
-      fog = null; estado = 'Configurando'; estadoEl.textContent = estado;
+      fog = null; fogBuf = { t: [], m: [], v: [] }; estado = 'Configurando'; estadoEl.textContent = estado;
       dica.textContent = 'Ajuste os parâmetros e dispare a ignição';
       m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = bIgnicao.disabled = false;
     }
@@ -826,22 +830,91 @@ export function montar(container, utilidades) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // Halo radial + shadowBlur: o CM precisa "saltar aos olhos" entre corpos
+  // coloridos (espec. item "Marcador de CM") — antes era só cruz+círculo finos.
   function desenharMarcadorCM(x, y) {
     const p = mundoParaPx(x, y);
+    const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 16);
+    halo.addColorStop(0, 'rgba(255,69,58,0.32)');
+    halo.addColorStop(1, 'rgba(255,69,58,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,69,58,0.85)'; ctx.shadowBlur = 8;
     ctx.strokeStyle = COR_CM; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(p.x - 9, p.y); ctx.lineTo(p.x + 9, p.y); ctx.moveTo(p.x, p.y - 9); ctx.lineTo(p.x, p.y + 9); ctx.stroke();
-    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.strokeStyle = COR_CM; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Grade discreta (1 m) + rótulo de escala — calibra proporção no palco 2D
+  // (CM-partículas e explosão usam o mesmo mapeamento mundoParaPx).
+  function desenharGradeMundo() {
+    const w = tela.clientWidth, h = tela.clientHeight, e = escalaPx();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(169,211,255,0.08)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let m = -MUNDO_2D; m <= MUNDO_2D; m++) {
+      const p = mundoParaPx(m, 0);
+      ctx.moveTo(p.x, 0); ctx.lineTo(p.x, h);
+      const q = mundoParaPx(0, m);
+      ctx.moveTo(0, q.y); ctx.lineTo(w, q.y);
+    }
+    ctx.stroke();
+    const o = mundoParaPx(0, 0), u = mundoParaPx(1, 0);
+    ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(o.x, h - 14); ctx.lineTo(u.x, h - 14); ctx.stroke();
+    ctx.font = '600 10px -apple-system, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(169,211,255,0.55)'; ctx.textAlign = 'center';
+    ctx.fillText('1 m', (o.x + u.x) / 2, h - 19);
+    ctx.restore();
+  }
+
+  // "Vazio" com hachura (não objeto escuro): remove a ambiguidade do furo
+  // circular do disco (espec. item "Furo do disco").
+  function desenharFuroVazio(cx, cy, r) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = 'rgba(10,17,28,0.88)'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.strokeStyle = 'rgba(169,211,255,0.15)'; ctx.lineWidth = 1;
+    for (let d = -r * 2; d < r * 2; d += 6) {
+      ctx.beginPath(); ctx.moveTo(cx - r + d, cy - r); ctx.lineTo(cx - r + d + r * 2, cy + r); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,159,10,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Mesma hachura em retângulo, para o recorte da placa OABCD.
+  function desenharRecorteVazio(x, y, w, h) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = 'rgba(10,17,28,0.88)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(169,211,255,0.15)'; ctx.lineWidth = 1;
+    for (let d = -Math.abs(h); d < w + Math.abs(h); d += 6) {
+      ctx.beginPath(); ctx.moveTo(x + d, y); ctx.lineTo(x + d - h, y + h); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,159,10,0.85)'; ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
   }
 
   function desenharCM() {
     const w = tela.clientWidth, h = tela.clientHeight;
+    desenharGradeMundo();
     if (cmModo === 'particulas') {
-      // rastro tênue do CM (prova visual do invariante v_cm constante)
+      // rastro tênue do CM, com alpha crescente (trecho mais antigo mais
+      // apagado) — reforça "pra onde o CM vai" (espec. item "Rastro do CM").
       if (cmRastro.length > 1) {
-        ctx.strokeStyle = 'rgba(255,69,58,0.35)'; ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        cmRastro.forEach((pt, i) => { const p = mundoParaPx(pt.x, pt.y); i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); });
-        ctx.stroke();
+        ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        const n = cmRastro.length;
+        for (let i = 1; i < n; i++) {
+          const a = mundoParaPx(cmRastro[i - 1].x, cmRastro[i - 1].y);
+          const b = mundoParaPx(cmRastro[i].x, cmRastro[i].y);
+          const alpha = 0.06 + 0.4 * (i / n);
+          ctx.strokeStyle = 'rgba(255,69,58,' + alpha.toFixed(3) + ')';
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
       }
       cmCorpos.forEach((c, i) => {
         const p = mundoParaPx(c.x, c.y);
@@ -863,29 +936,33 @@ export function montar(container, utilidades) {
       if (cmForma === 'barra') {
         const { segmentos, cm } = cmBarraDobrada();
         const o = mundoParaPx(0, 0), a = mundoParaPx(segmentos[0].x * 2, 0), b = mundoParaPx(segmentos[0].x * 2, segmentos[1].y * 2);
-        ctx.strokeStyle = COR_V; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        // gradiente leve ao longo da barra — dá volume sem 3D real.
+        const gradBarra = ctx.createLinearGradient(o.x, o.y, b.x, b.y);
+        gradBarra.addColorStop(0, '#74a4f7'); gradBarra.addColorStop(1, '#4489dc');
+        ctx.strokeStyle = gradBarra; ctx.lineWidth = 4; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         desenharMarcadorCM(cm.x, cm.y);
       } else if (cmForma === 'placa') {
         const { cm } = cmPlacaOABCD();
         const retGrande = { x0: 0, y0: 0, x1: 4, y1: 3 };
         const corte = { x0: 2, y0: 1.5, x1: 4, y1: 3 };
-        ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
         const pOrig = mundoParaPx(retGrande.x0 - 2, retGrande.y1 - 1.5), pFim = mundoParaPx(retGrande.x1 - 2, retGrande.y0 - 1.5);
+        const gradPlaca = ctx.createLinearGradient(pOrig.x, pOrig.y, pFim.x, pFim.y);
+        gradPlaca.addColorStop(0, 'rgba(110,108,245,0.42)'); gradPlaca.addColorStop(1, 'rgba(80,78,210,0.28)');
+        ctx.fillStyle = gradPlaca; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
         ctx.fillRect(pOrig.x, pOrig.y, pFim.x - pOrig.x, pFim.y - pOrig.y);
         ctx.strokeRect(pOrig.x, pOrig.y, pFim.x - pOrig.x, pFim.y - pOrig.y);
         const cOrig = mundoParaPx(corte.x0 - 2, corte.y1 - 1.5), cFim = mundoParaPx(corte.x1 - 2, corte.y0 - 1.5);
-        ctx.fillStyle = 'rgba(10,17,28,0.75)';
-        ctx.fillRect(cOrig.x, cOrig.y, cFim.x - cOrig.x, cFim.y - cOrig.y);
+        desenharRecorteVazio(cOrig.x, cOrig.y, cFim.x - cOrig.x, cFim.y - cOrig.y);
         desenharMarcadorCM(cm.x - 2, cm.y - 1.5);
       } else {
         const centro = mundoParaPx(0, 0), e = escalaPx();
-        ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
+        const gradDisco = ctx.createRadialGradient(centro.x - cmDiscoRExt * e * 0.3, centro.y - cmDiscoRExt * e * 0.3, 1, centro.x, centro.y, cmDiscoRExt * e);
+        gradDisco.addColorStop(0, 'rgba(120,118,245,0.42)'); gradDisco.addColorStop(1, 'rgba(80,78,210,0.26)');
+        ctx.fillStyle = gradDisco; ctx.strokeStyle = COR_V; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.arc(centro.x, centro.y, cmDiscoRExt * e, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         const pFuro = mundoParaPx(cmFuroX, cmFuroY);
-        ctx.fillStyle = 'rgba(10,17,28,0.8)';
-        ctx.beginPath(); ctx.arc(pFuro.x, pFuro.y, cmDiscoRFuro * e, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,159,10,0.6)'; ctx.stroke();
+        desenharFuroVazio(pFuro.x, pFuro.y, cmDiscoRFuro * e);
         let cm;
         try { cm = discoFurado(cmDiscoRExt, cmDiscoRFuro, cmFuroX, cmFuroY); } catch (ex) { cm = { x: 0, y: 0 }; }
         desenharMarcadorCM(cm.x, cm.y);
@@ -894,7 +971,16 @@ export function montar(container, utilidades) {
   }
 
   function desenharExplosao() {
+    desenharGradeMundo();
     const { pAntes, todos } = calcularMomentos();
+    if (!expRodando) {
+      // régua de escala dos vetores: converte px→(kg·m/s) de forma fixa
+      // (espec. item "Régua de escala"), evita que o comprimento pareça arbitrário.
+      const refPx = 30;
+      ctx.font = '600 10px -apple-system, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(169,211,255,0.55)'; ctx.textAlign = 'left';
+      ctx.fillText('seta de ' + refPx + 'px = ' + (refPx / KV_EXP).toFixed(1) + ' m/s (velocidade)', 10, 16);
+    }
     todos.forEach((p_i, i) => {
       const pos = expRodando
         ? { x: expPosIniciais[i].x + (p_i.x / expMassas[i]) * expT, y: expPosIniciais[i].y + (p_i.y / expMassas[i]) * expT }
@@ -916,37 +1002,94 @@ export function montar(container, utilidades) {
     });
   }
 
+  // Foguete em 3 peças (nariz/corpo/base) com gradiente horizontal — leitura
+  // de "foguete" real em vez de triângulo sólido (espec. item "Corpo do foguete").
+  function desenharCorpoFoguete(baseX, y) {
+    const r = 9, alturaCorpo = 30, alturaBase = 6;
+    const grad = ctx.createLinearGradient(baseX - r, y, baseX + r, y);
+    grad.addColorStop(0, '#8482f5'); grad.addColorStop(0.5, '#5e5ce6'); grad.addColorStop(1, '#423fc2');
+    ctx.fillStyle = grad;
+    // nariz (cone)
+    ctx.beginPath(); ctx.moveTo(baseX, y - 22); ctx.lineTo(baseX - r, y + 2); ctx.lineTo(baseX + r, y + 2); ctx.closePath(); ctx.fill();
+    // corpo (cilindro)
+    ctx.fillRect(baseX - r, y + 2, r * 2, alturaCorpo);
+    // base (bocal, mais escura)
+    const gradBase = ctx.createLinearGradient(baseX - r, 0, baseX + r, 0);
+    gradBase.addColorStop(0, '#3a3899'); gradBase.addColorStop(1, '#2a2870');
+    ctx.fillStyle = gradBase;
+    ctx.beginPath();
+    ctx.moveTo(baseX - r, y + 2 + alturaCorpo); ctx.lineTo(baseX + r, y + 2 + alturaCorpo);
+    ctx.lineTo(baseX + r - 2, y + 2 + alturaCorpo + alturaBase); ctx.lineTo(baseX - r + 2, y + 2 + alturaCorpo + alturaBase);
+    ctx.closePath(); ctx.fill();
+    return y + 2 + alturaCorpo + alturaBase; // ponto de saída do bocal
+  }
+
+  // Chama/exaustão: comprimento ∝ aceleração de empuxo atual (proxy de
+  // vazão/empuxo instantâneo), gradiente radial + partículas esparsas.
+  function desenharChama(baseX, yBocal, aEmpuxo) {
+    if (!(aEmpuxo > 0)) return;
+    const ref = 15; // m/s², escala de referência dos parâmetros padrão da UI
+    const comprimento = clamp(10 + 26 * Math.pow(aEmpuxo / ref, 1 / 2), 10, 46);
+    const largura = clamp(5 + comprimento * 0.18, 5, 12);
+    const grad = ctx.createRadialGradient(baseX, yBocal, 1, baseX, yBocal + comprimento * 0.5, comprimento * 0.7);
+    grad.addColorStop(0, 'rgba(255,241,201,0.95)');
+    grad.addColorStop(0.45, 'rgba(255,159,10,0.85)');
+    grad.addColorStop(1, 'rgba(255,69,58,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(baseX - largura, yBocal); ctx.lineTo(baseX, yBocal + comprimento); ctx.lineTo(baseX + largura, yBocal);
+    ctx.closePath(); ctx.fill();
+
+    // partículas opcionais: poucas, deterministas pela fase do relógio.
+    const agora = performance.now() / 1000;
+    for (let i = 0; i < 5; i++) {
+      const fase = (agora * 2.3 + i * 0.37) % 1;
+      const py = yBocal + fase * comprimento * 1.1;
+      const px = baseX + Math.sin(i * 2.1 + agora * 4) * largura * 0.5 * fase;
+      ctx.globalAlpha = (1 - fase) * 0.6;
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath(); ctx.arc(px, py, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function desenharFoguete() {
     const w = tela.clientWidth, h = tela.clientHeight;
     const baseY = h - 24, baseX = w / 2;
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(24, baseY); ctx.lineTo(w - 24, baseY); ctx.stroke();
+    // grade de altitude discreta (100 m) — mesma função de "calibrar proporção".
+    ctx.strokeStyle = 'rgba(169,211,255,0.07)'; ctx.lineWidth = 1;
+    for (let m = 100; m * 0.6 < baseY - 40; m += 100) { ctx.beginPath(); ctx.moveTo(24, baseY - m * 0.6); ctx.lineTo(w - 24, baseY - m * 0.6); ctx.stroke(); }
+    ctx.font = '600 10px -apple-system, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(169,211,255,0.45)'; ctx.textAlign = 'left';
+    ctx.fillText('grade: 100 m de altitude', 10, 16);
 
     const alturaPx = fog ? clamp(fog.altura * 0.6, 0, h - 60) : 0;
     const y = baseY - alturaPx;
-    ctx.fillStyle = '#5e5ce6';
-    ctx.beginPath(); ctx.moveTo(baseX, y - 22); ctx.lineTo(baseX - 9, y + 6); ctx.lineTo(baseX + 9, y + 6); ctx.closePath(); ctx.fill();
-
-    if (fog && fog.s.m > fog.mf) {
-      // chama de empuxo quando ainda há combustível
-      ctx.fillStyle = 'rgba(255,159,10,0.75)';
-      ctx.beginPath(); ctx.moveTo(baseX - 5, y + 6); ctx.lineTo(baseX, y + 16); ctx.lineTo(baseX + 5, y + 6); ctx.closePath(); ctx.fill();
-    }
+    const aEmpuxo = fog && fog.s.m > fog.mf ? (fog.ve * fog.vazao) / fog.s.m : 0;
+    const yBocal = desenharCorpoFoguete(baseX, y);
+    if (aEmpuxo > 0) desenharChama(baseX, yBocal, aEmpuxo);
 
     if (fog) {
-      const ref = 2000;
-      const lenV = escalaVetor(fog.s.v, ref, 24);
+      const lenV = escalaVetor(fog.s.v, 2000, 24);
       if (lenV > 0) {
         seta(ctx, baseX + 26, y, baseX + 26, y - lenV, COR_V, 1.8, false);
         rotuloVetor(ctx, 'v = ' + fmt(fog.s.v, 1) + ' m/s', baseX + 26, y, baseX + 26, y - lenV, 8);
       }
-      const aAtual = fog.s.m > fog.mf ? (fog.ve * fog.vazao) / fog.s.m - (fog.gravidade ? 9.8 : 0) : (fog.gravidade ? -9.8 : 0);
+      const aAtual = fog.s.m > fog.mf ? aEmpuxo - (fog.gravidade ? 9.8 : 0) : (fog.gravidade ? -9.8 : 0);
       const lenA = escalaVetor(aAtual, 20, 20);
       if (lenA > 0) {
         const dirA = aAtual >= 0 ? -1 : 1;
         seta(ctx, baseX - 26, y, baseX - 26, y + dirA * lenA, COR_A, 1.4, false);
         rotuloVetor(ctx, 'a = ' + fmt(aAtual, 1) + ' m/s²', baseX - 26, y, baseX - 26, y + dirA * lenA, -8);
       }
+      // régua de escala dos vetores (espec. item "Régua de escala") — comprimento
+      // usa expoente 1/3 (escalaVetor), então a régua mostra só um ponto de
+      // referência fixo, não uma proporção linear.
+      ctx.font = '600 10px -apple-system, system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(169,211,255,0.45)'; ctx.textAlign = 'left';
+      ctx.fillText('ref.: seta cheia (24px) = 2000 m/s · escala não linear', 10, h - 8);
     }
   }
 
@@ -994,6 +1137,7 @@ export function montar(container, utilidades) {
       } else if (sub === 'foguete' && fog && !fog.terminado) {
         fog.s = passoFoguete(fog.s, fog.ve, fog.vazao, fog.mf, fog.gravidade, dt);
         fog.altura = Math.max(0, fog.altura + fog.s.v * dt);
+        fogBuf.t.push(fog.s.t); fogBuf.m.push(fog.s.m); fogBuf.v.push(fog.s.v);
         if (fog.s.m <= fog.mf) {
           fog.tTermino = (fog.tTermino || 0) + dt;
           if (fog.tTermino > 0.4) {
@@ -1007,6 +1151,39 @@ export function montar(container, utilidades) {
 
     atualizarLeituras();
     desenhar();
+    if (sub === 'foguete') desenharSparkFoguete();
+  }
+
+  // Sparkline m(t)/v(t) — ponto pedagógico central do capítulo (massa cai,
+  // velocidade sobe pelo Tsiolkovsky). Reaproveita o padrão .fis-spark
+  // (mesmo de energia-potencial.js/montanha-russa.js/trabalho.js).
+  function desenharSparkFoguete() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = fogSpark.clientWidth, h = fogSpark.clientHeight;
+    if (!w || !h) return;
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (fogSpark.width !== pw || fogSpark.height !== ph) { fogSpark.width = pw; fogSpark.height = ph; }
+    const g = fogSpark.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (!fog || fogBuf.t.length < 2) return;
+    const tMax = Math.max(1e-6, fogBuf.t[fogBuf.t.length - 1]);
+    const mMax = fog.m0, mMin = fog.mf;
+    const vMax = Math.max(1e-6, Math.max.apply(null, fogBuf.v));
+    const px = (t) => (t / tMax) * w;
+    const pyM = (m) => h - ((m - mMin) / Math.max(1e-6, mMax - mMin)) * h;
+    const pyV = (v) => h - (v / vMax) * h;
+    g.strokeStyle = 'rgba(94,92,230,0.9)'; g.lineWidth = 1.6;
+    g.beginPath();
+    fogBuf.t.forEach((t, i) => { const x = px(t), y = pyM(fogBuf.m[i]); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); });
+    g.stroke();
+    g.strokeStyle = 'rgba(90,168,245,0.95)'; g.lineWidth = 1.6;
+    g.beginPath();
+    fogBuf.t.forEach((t, i) => { const x = px(t), y = pyV(fogBuf.v[i]); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); });
+    g.stroke();
+    g.font = '600 9px -apple-system, system-ui, sans-serif';
+    g.fillStyle = 'rgba(94,92,230,0.95)'; g.fillText('● m(t)', 4, 10);
+    g.fillStyle = 'rgba(90,168,245,0.95)'; g.fillText('● v(t)', 48, 10);
   }
 
   const ro = new ResizeObserver(() => { ajustarLayoutMf(); desenhar(); });

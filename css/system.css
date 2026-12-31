@@ -684,6 +684,7 @@ a.ds-tile:hover { transform: translateY(-2px); box-shadow: 0 16px 34px -22px rgb
 .lab-row output, .lab-val { font-variant-numeric: tabular-nums; color: var(--label); font-weight: 500; }
 .lab-row label, .lab-key { color: var(--label-2); }
 .lab-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--s-2); }
+.lab-grid[hidden] { display: none; }
 .lab-grid .ds-stat { padding: var(--s-3); }
 .lab-grid .ds-stat-value { font-size: 20px; }
 .lab-chips { display: flex; flex-wrap: wrap; gap: 6px; }

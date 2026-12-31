@@ -108,6 +108,21 @@ export function kSerie(k1, k2) { return (k1 * k2) / (k1 + k2); }
 export function kParalelo(k1, k2) { return k1 + k2; }
 
 // --------------------------------------------------------
+// CAPÍTULO 14b: PARTÍCULAS DE CALOR (atrito cinético) — função pura,
+// testável sem canvas. Envelhece e descarta partículas mortas; nunca
+// reintroduz uma já removida (invariante checado abaixo).
+// --------------------------------------------------------
+export function atualizarParticulasCalor(particulas, dt, duracaoVida) {
+  return particulas
+    .map((p) => ({ ...p, vida: p.vida - dt / duracaoVida }))
+    .filter((p) => p.vida > 0);
+}
+console.assert(
+  atualizarParticulasCalor([{ vida: 1 }, { vida: 0.05 }], 0.1, 1).length === 1,
+  'atualizarParticulasCalor deve descartar partículas com vida<=0'
+);
+
+// --------------------------------------------------------
 // CAPÍTULO 03: GEOMETRIA DE VETORES (padrão comum, seção 0 da espec)
 // --------------------------------------------------------
 const COR_FORCA = '#5e5ce6';  // forças individuais (peso, normal, atrito)
@@ -326,6 +341,8 @@ export function montar(container, utilidades) {
   // ----- plano: estado em andamento (s = distância percorrida ao longo da rampa) -----
   const L_VISIVEL = 5; // m, trecho de rampa mostrado — "chegou embaixo" encerra a corrida
   let bloco = null; // { x, v, a, parado, terminado }
+  let particulasCalor = []; // { s (posição na rampa em m), lado (px lateral), vida (1→0) }
+  let calorAcumulado = 0; // J acumulados desde a última partícula nascida
 
   // ----- mola: posição arrastável (compressão inicial) e estado em andamento -----
   let x0Pos = parseFloat(x0R.value);
@@ -510,6 +527,7 @@ export function montar(container, utilidades) {
   }
   function reiniciar() {
     bloco = null; mola = null; prancha = null; arrastandoMola = false; pausado = false; acumulador = 0;
+    particulasCalor = []; calorAcumulado = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = sub === 'plano' ? 'Ajuste o ângulo e solte o bloco'
       : sub === 'mola' ? 'Arraste o bloco contra a mola ou use x₀'
@@ -643,6 +661,31 @@ export function montar(container, utilidades) {
     ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(w - margem, baseY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(baseX, baseY); ctx.stroke();
 
+    // textura da rampa: hachuras curtas, densidade e contraste ∝ μk
+    // (intervalo de μk é só 0,1–0,8; sem variar opacidade/espessura junto
+    // com o espaçamento a diferença visual era imperceptível)
+    const passoHach = 18 - muk * 12;
+    ctx.strokeStyle = `rgba(169,211,255,${(0.14 + muk * 0.55).toFixed(2)})`;
+    ctx.lineWidth = 1 + muk * 1.6;
+    for (let dist = passoHach / 2; dist < compRampaPx; dist += passoHach) {
+      const px = topX + (baseX - topX) * (dist / compRampaPx);
+      const py = topY + (baseY - topY) * (dist / compRampaPx);
+      ctx.beginPath();
+      ctx.moveTo(px - 5 * Math.sin(theta), py - 5 * Math.cos(theta));
+      ctx.lineTo(px + 5 * Math.sin(theta), py + 5 * Math.cos(theta));
+      ctx.stroke();
+    }
+
+    // arco do ângulo θ no vértice da base (convenção de livro-texto)
+    const raioArco = 26;
+    ctx.strokeStyle = 'rgba(234,244,255,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(baseX, baseY, raioArco, -theta, 0); ctx.stroke();
+    ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
+    const angMeio = -theta / 2;
+    const txA = baseX + (raioArco + 14) * Math.cos(angMeio), tyA = baseY + (raioArco + 14) * Math.sin(angMeio);
+    ctx.strokeText('θ', txA, tyA); ctx.fillStyle = '#eaf4ff'; ctx.fillText('θ', txA, tyA);
+
     // direção "rampa abaixo" (do topo para a base) e normal (para fora da rampa)
     const d = { x: -Math.cos(theta), y: Math.sin(theta) };
     const n = { x: -Math.sin(theta), y: -Math.cos(theta) };
@@ -652,13 +695,42 @@ export function montar(container, utilidades) {
     const bx = topX + d.x * sAtual * pxPerMetroRampa;
     const by = topY + d.y * sAtual * pxPerMetroRampa;
 
-    // bloco
-    const lado = 16;
+    // sombra de contato (elíptica, achatada contra a rampa, antes do bloco)
     ctx.save(); ctx.translate(bx, by); ctx.rotate(-theta);
+    ctx.fillStyle = 'rgba(10,17,28,0.35)';
+    ctx.beginPath(); ctx.ellipse(1, 9, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // bloco com volume: face frontal + face lateral mais escura (profundidade)
+    const lado = 16, prof = 5;
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(-theta);
+    // face lateral (direita/baixo), mais escura — dá a ilusão de um cubo, não um quadrado
+    ctx.fillStyle = '#39368f';
+    ctx.beginPath();
+    ctx.moveTo(lado / 2, -lado / 2); ctx.lineTo(lado / 2 + prof, -lado / 2 + prof);
+    ctx.lineTo(lado / 2 + prof, lado / 2 + prof); ctx.lineTo(lado / 2, lado / 2);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-lado / 2, lado / 2); ctx.lineTo(-lado / 2 + prof, lado / 2 + prof);
+    ctx.lineTo(lado / 2 + prof, lado / 2 + prof); ctx.lineTo(lado / 2, lado / 2);
+    ctx.closePath(); ctx.fill();
+    // face frontal
     const grad = ctx.createLinearGradient(-lado / 2, -lado / 2, lado / 2, lado / 2);
     grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5e5ce6');
     ctx.fillStyle = grad; ctx.fillRect(-lado / 2, -lado / 2, lado, lado);
     ctx.restore();
+
+    // partículas de calor do atrito cinético: nascem no contato, sobem
+    // (ao longo de n, para fora da rampa) e desvanecem com a idade
+    particulasCalor.forEach((p) => {
+      const ps = Math.min(p.s, L_VISIVEL);
+      const distPx = ps * pxPerMetroRampa + p.lado; // espalha ao longo da rampa, perto do contato
+      const px0 = topX + d.x * distPx, py0 = topY + d.y * distPx;
+      const subida = (1 - p.vida) * 16; // sobe ao longo de n (para fora da rampa)
+      const px = px0 + n.x * subida, py = py0 + n.y * subida;
+      ctx.fillStyle = `rgba(255,138,61,${p.vida * 0.8})`;
+      ctx.beginPath(); ctx.arc(px, py, 2 + p.vida * 1.5, 0, Math.PI * 2); ctx.fill();
+    });
 
     // ----- vetores: peso decomposto (N e atrito, roxo), resultante (vermelho) -----
     // Só as hastes seguem o bloco; os valores numéricos vão num HUD fixo
@@ -721,13 +793,18 @@ export function montar(container, utilidades) {
     const xAtual = mola ? mola.x : x0Pos;
     const bx = metroParaPxMola(xAtual), meioEq = metroParaPxMola(0);
 
-    // mola em zigue-zague da parede até o bloco
-    ctx.strokeStyle = '#83a8ba'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(26, meio);
-    const nEsp = 10;
-    for (let i = 1; i < nEsp; i++) {
-      const px = 26 + (bx - 26) * (i / nEsp);
-      const py = meio + (i % 2 === 0 ? 8 : -8);
+    // mola como espiral real: senoide perpendicular ao eixo parede-bloco,
+    // amostrada em muitos segmentos (não um zigue-zague de ~10 cantos);
+    // espessura ∝ k (convenção PhET Masses&Springs).
+    ctx.strokeStyle = '#83a8ba'; ctx.lineWidth = clamp(1 + k / 80, 1.5, 5); ctx.lineCap = 'round';
+    const xParede = 26, comprimento = bx - xParede;
+    const nVoltas = 9, ampEsp = 9, segsPorVolta = 12;
+    const nSegs = nVoltas * segsPorVolta;
+    ctx.beginPath(); ctx.moveTo(xParede, meio);
+    for (let i = 1; i <= nSegs; i++) {
+      const t = i / nSegs;
+      const px = xParede + comprimento * t;
+      const py = meio + ampEsp * Math.sin(t * nVoltas * Math.PI * 2);
       ctx.lineTo(px, py);
     }
     ctx.lineTo(bx, meio);
@@ -830,14 +907,30 @@ export function montar(container, utilidades) {
     let dt = Math.min((agora - ultimo) / 1000, 0.05);
     ultimo = agora;
 
-    if (estado === 'Rodando' && !pausado) {
+    // Gate inclui 'Terminado': senão as partículas de calor acumuladas
+    // na rampa ficam congeladas pra sempre assim que o bloco chega embaixo
+    // (atualizarParticulasCalor só roda dentro deste bloco). Pausado e
+    // Configurando continuam parando tudo, como antes.
+    if ((estado === 'Rodando' || estado === 'Terminado') && !pausado) {
       acumulador += dt;
       if (sub === 'plano') {
         while (acumulador >= DT_FISICA) {
           if (bloco && !bloco.terminado) {
             bloco = passoPlano(bloco, massaAtual(), thetaAtual(), musAtual(), mukAtual(), DT_FISICA);
             if (bloco.x >= L_VISIVEL) { bloco.terminado = true; estado = 'Terminado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Chegou embaixo — R reinicia'; }
+            // calor do atrito cinético: potência dissipada = μk·N·|v|; nasce
+            // uma partícula a cada LIMIAR joules acumulados (taxa ∝ potência)
+            if (!bloco.parado && Math.abs(bloco.v) > 1e-3) {
+              const Np = normalPlano(massaAtual(), thetaAtual());
+              calorAcumulado += mukAtual() * Np * Math.abs(bloco.v) * DT_FISICA;
+              const LIMIAR = 0.15;
+              while (calorAcumulado >= LIMIAR) {
+                particulasCalor.push({ s: bloco.x, lado: (Math.random() - 0.5) * 10, vida: 1 });
+                calorAcumulado -= LIMIAR;
+              }
+            }
           }
+          particulasCalor = atualizarParticulasCalor(particulasCalor, DT_FISICA, 0.7);
           acumulador -= DT_FISICA;
         }
       } else if (mola && !mola.terminado) {

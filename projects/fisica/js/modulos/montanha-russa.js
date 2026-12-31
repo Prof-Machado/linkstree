@@ -167,7 +167,22 @@ export function autoteste() {
   }
   console.assert(okEnergia, 'energia deveria se manter exatamente E0 sem atrito');
 
-  return { hMin: hMin, v2Min: v2Min, relato20: relato20, okEnergia: okEnergia };
+  // concentricidade do loop: o ponto do carrinho em qualquer ângulo precisa
+  // cair exatamente sobre o círculo (centro, raio) usado pro desenho da
+  // pista — fórmula usada em montar()/posicaoCarrinhoPx e desenharFaixaTrilho
+  // (bug corrigido: centro era L_HILL em vez de L_HILL+raio).
+  const L_HILL_T = 16, raioT = 2, hBaseT = 0;
+  const centroX = L_HILL_T + raioT, centroH = hBaseT + raioT;
+  let okConcentrico = true;
+  for (let a = 0; a <= Math.PI * 2 + 1e-9; a += Math.PI / 12) {
+    const x = L_HILL_T + raioT + raioT * Math.sin(a);
+    const H = alturaLoop(hBaseT, raioT, a);
+    const d = Math.hypot(x - centroX, H - centroH);
+    if (Math.abs(d - raioT) > 1e-9) okConcentrico = false;
+  }
+  console.assert(okConcentrico, 'posição do carrinho no loop deveria ficar sempre sobre o círculo (centro, raio) da pista desenhada');
+
+  return { hMin: hMin, v2Min: v2Min, relato20: relato20, okEnergia: okEnergia, okConcentrico: okConcentrico };
 }
 
 // ============================================================
@@ -213,7 +228,10 @@ export function montar(container, _utilidades) {
         '<div class="lab-row"><span class="lab-key">E₀ = mgh₀</span><output id="mrOEAn">—</output></div>' +
         '<div class="lab-row"><span class="lab-key">|ΔE|</span><span class="fis-par"><output id="mrOErro">—</output><span class="ds-pill is-ok" id="mrPErro">Confere</span></span></div>' +
         '<p class="fis-rotulo">E(t) — mecânica total</p>' +
-        '<canvas class="fis-spark" id="mrSpE" role="img" aria-label="Gráfico de energia mecânica pelo tempo"></canvas>' +
+        '<div style="display:flex;align-items:stretch;gap:6px;">' +
+          '<canvas class="fis-spark" id="mrSpE" style="flex:1 1 auto;margin-bottom:0;" role="img" aria-label="Gráfico de energia mecânica pelo tempo"></canvas>' +
+          '<canvas id="mrBarE" style="width:30px;height:48px;border-radius:var(--r-xs);background:var(--bg-2);flex:0 0 30px;" role="img" aria-label="Barra de energia potencial (U) e cinética (K)"></canvas>' +
+        '</div>' +
       '</section>' +
     '</aside>';
 
@@ -255,6 +273,7 @@ export function montar(container, _utilidades) {
   const oErro = container.querySelector('#mrOErro');
   const pErro = container.querySelector('#mrPErro');
   const spE = container.querySelector('#mrSpE');
+  const barE = container.querySelector('#mrBarE');
 
   function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
 
@@ -306,6 +325,8 @@ export function montar(container, _utilidades) {
   const buf = { t: [], e: [] };
   let rodando = false, pausado = false, terminando = 0;
   let mensagemFinal = '';
+  const RASTRO_MAX = 36; // ~3/4s de histórico a 48fps — suficiente pro traço, sem acumular memória
+  let rastroV = []; // {px,py,v}[] — posição em pixels + velocidade, pro rastro colorido vermelho→verde
 
   function hBaseLoop() { return pontos[pontos.length - 1].h; } // ~0, entrada do loop
 
@@ -314,8 +335,11 @@ export function montar(container, _utilidades) {
     estadoUI = 'configurando'; fase = 'colina'; dirSign = 1;
     xColina = 0; vColina = 0; alphaLoop = 0; tSim = 0;
     buf.t.length = 0; buf.e.length = 0;
+    rastroV.length = 0;
+    ultimaLeitura = { v: 0, a: 0, hx: h0, n: null };
     atualizarLeituras();
     desenhar();
+    desenharBarraEnergia();
   }
 
   function lancar() {
@@ -325,6 +349,7 @@ export function montar(container, _utilidades) {
     xColina = 0; vColina = 0; alphaLoop = 0; tSim = 0;
     Etot = massa * G * h0;
     buf.t.length = 0; buf.e.length = 0;
+    rastroV.length = 0;
     dica.textContent = 'Em descida — Espaço pausa, R reinicia';
   }
 
@@ -389,7 +414,7 @@ export function montar(container, _utilidades) {
       const n = normalLoop(massa, G, v2, raio, Math.min(alphaLoop, 2 * Math.PI));
       if (alphaLoop >= 2 * Math.PI) { terminar('Completou o loop'); return { x: L_HILL, v: vTrack, a: 0, hx: y, n: n }; }
       if (alphaLoop <= 0) { alphaLoop = 0; fase = 'colina'; xColina = L_HILL; vColina = dirSign * vTrack; }
-      return { x: L_HILL + raio * Math.sin(alphaLoop), v: dirSign * vTrack, a: n / massa, hx: y, n: n };
+      return { x: L_HILL + raio + raio * Math.sin(alphaLoop), v: dirSign * vTrack, a: n / massa, hx: y, n: n };
     }
 
     if (fase === 'balistico') {
@@ -472,6 +497,7 @@ export function montar(container, _utilidades) {
   let pontoSelecionado = 0;
   let arrastandoIdx = -1;
   let hAntesDoArrasto = 0;
+  let hoverIdx = -1; // ponto de controle sob o cursor — halo de hover (nunca durante a corrida)
 
   function posicaoPointer(e) {
     const r = tela.getBoundingClientRect();
@@ -496,12 +522,17 @@ export function montar(container, _utilidades) {
     tela.setPointerCapture(e.pointerId);
   });
   tela.addEventListener('pointermove', (e) => {
-    if (arrastandoIdx < 0) return;
     const p = posicaoPointer(e);
+    if (arrastandoIdx < 0) {
+      const novoHover = rodando ? -1 : pontoMaisPerto(p.x, p.y);
+      if (novoHover !== hoverIdx) { hoverIdx = novoHover; desenhar(); }
+      return;
+    }
     pontos[arrastandoIdx].h = pyParaH(p.y);
     if (arrastandoIdx === 0) { h0 = pontos[0].h; rH0.value = String(h0); oH0.textContent = fmt(h0, 1) + ' m'; }
     desenhar();
   });
+  tela.addEventListener('pointerleave', () => { if (hoverIdx !== -1) { hoverIdx = -1; desenhar(); } });
   function soltarArrasto() { arrastandoIdx = -1; }
   tela.addEventListener('pointerup', soltarArrasto);
   tela.addEventListener('pointercancel', soltarArrasto);
@@ -572,6 +603,56 @@ export function montar(container, _utilidades) {
     g.fillStyle = '#eef3f7'; g.fillText(texto, x, y);
   }
 
+  // trilho como faixa (trilho duplo escuro + traçado claro + travessas),
+  // reaproveitado tanto na colina quanto no loop (mesmo visual, item 2 da spec)
+  function tracarCaminho(g, pts, fechado) {
+    g.beginPath();
+    pts.forEach((p, i) => { if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); });
+    if (fechado) g.closePath();
+  }
+  function desenharFaixaTrilho(g, pts, fechado) {
+    if (pts.length < 2) return;
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.strokeStyle = 'rgba(10,17,28,0.6)'; g.lineWidth = 9;
+    tracarCaminho(g, pts, fechado); g.stroke();
+    g.strokeStyle = 'rgba(169,211,255,0.55)'; g.lineWidth = 5;
+    tracarCaminho(g, pts, fechado); g.stroke();
+    // travessas: segmentos curtos perpendiculares à tangente local, a cada N amostras
+    // (cor clara — a versão escura anterior tinha quase o mesmo tom do fundo
+    // do canvas e ficava invisível, parecendo "trilho sem travessas")
+    g.strokeStyle = 'rgba(234,244,255,0.85)'; g.lineWidth = 2.5;
+    const passo = 6;
+    for (let i = 0; i < pts.length; i += passo) {
+      const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length];
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len, half = 6, cx = pts[i].x, cy = pts[i].y;
+      g.beginPath(); g.moveTo(cx - nx * half, cy - ny * half); g.lineTo(cx + nx * half, cy + ny * half); g.stroke();
+    }
+  }
+
+  // posição em pixels do carrinho — usada pro desenho e pro rastro de velocidade
+  function posicaoCarrinhoPx() {
+    if (fase === 'balistico') return { px: xParaPx(bal.x), py: hParaPy(bal.y) };
+    // mesmo círculo (centro, raio) desenhado em desenharFaixaTrilho: centro em
+    // x = L_HILL + raio (bug anterior usava centro em L_HILL, deslocando o
+    // carrinho um raio inteiro à esquerda do trilho desenhado — dois círculos
+    // não concêntricos). Ver `desenhar()`, variável `xc`, mesma fórmula.
+    if (fase === 'loop') return { px: xParaPx(L_HILL + raio + raio * Math.sin(alphaLoop)), py: hParaPy(hBaseLoop() + raio - raio * Math.cos(alphaLoop)) };
+    return { px: xParaPx(xColina), py: hParaPy(alturaPerfil(pontos, xColina)) };
+  }
+  // ângulo da tangente local, pra orientar a silhueta do carrinho (item 4 da spec)
+  function anguloTangenteCarrinho() {
+    if (fase === 'loop') return alphaLoop - Math.PI / 2;
+    if (fase === 'balistico') { const sp = Math.hypot(bal.vx, bal.vy); return sp > 1e-3 ? Math.atan2(-bal.vy, bal.vx) : 0; }
+    const hl = inclinacaoPerfil(pontos, xColina);
+    return Math.atan2(-hl, 1);
+  }
+  // cor interpolada vermelho(devagar)→verde(rápido) por v, item 1 da spec
+  function corPorVelocidade(v, vRef) {
+    const t = Math.max(0, Math.min(1, Math.abs(v) / Math.max(1e-6, vRef)));
+    return 'hsl(' + Math.round(t * 120) + ',80%,55%)';
+  }
+
   function prepararTela() {
     const dpr = window.devicePixelRatio || 1;
     const w = palco.clientWidth, h = palco.clientHeight;
@@ -587,31 +668,49 @@ export function montar(container, _utilidades) {
     const w = escala.w, h = escala.h;
     ctx.clearRect(0, 0, w, h);
 
-    // trilho (colina)
-    ctx.strokeStyle = 'rgba(169,211,255,0.55)'; ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    for (let x = 0; x <= L_HILL; x += L_HILL / 80) {
-      const px = xParaPx(x), py = hParaPy(alturaPerfil(pontos, x));
-      if (x === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
+    // trilho (colina) — faixa com travessas (item 2 da spec)
+    const ptsColina = [];
+    for (let x = 0; x <= L_HILL; x += L_HILL / 80) ptsColina.push({ x: xParaPx(x), y: hParaPy(alturaPerfil(pontos, x)) });
+    desenharFaixaTrilho(ctx, ptsColina, false);
 
     // chão
     ctx.strokeStyle = 'rgba(169,211,255,0.2)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(margemPx, hParaPy(0)); ctx.lineTo(w - margemPx, hParaPy(0)); ctx.stroke();
 
-    // loop
+    // loop — mesma faixa/travessas, aplicado ao arco (item 2 da spec)
     if (loopOn) {
       const xc = xParaPx(L_HILL + raio), yc = hParaPy(hBaseLoop() + raio);
       const rpx = raio * pxPorMetroY();
-      ctx.strokeStyle = 'rgba(169,211,255,0.55)'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.arc(xc, yc, rpx, 0, Math.PI * 2); ctx.stroke();
+      const ptsLoop = [];
+      const N = 48;
+      for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2; ptsLoop.push({ x: xc + rpx * Math.sin(a), y: yc - rpx * Math.cos(a) }); }
+      desenharFaixaTrilho(ctx, ptsLoop, true);
     }
 
-    // pontos de controle (configurando)
+    // rastro de velocidade — vermelho (devagar) → verde (rápido), fade por idade (item 1 da spec)
+    if (rastroV.length > 1) {
+      const vRef = Math.max(1, Math.sqrt(2 * G * h0));
+      for (let i = 1; i < rastroV.length; i++) {
+        const idade = i / rastroV.length; // 0 = mais antigo, 1 = mais recente
+        ctx.strokeStyle = corPorVelocidade(rastroV[i].v, vRef);
+        ctx.globalAlpha = 0.12 + 0.68 * idade;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(rastroV[i - 1].px, rastroV[i - 1].py); ctx.lineTo(rastroV[i].px, rastroV[i].py); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // pontos de controle (configurando) — halo de hover (item 5 da spec)
     if (!rodando) {
       pontos.forEach((p, i) => {
         const px = xParaPx(p.x), py = hParaPy(p.h);
+        if (i === hoverIdx && !p.fixo) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(90,168,245,0.95)'; ctx.shadowBlur = 14;
+          ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(90,168,245,0.35)'; ctx.fill();
+          ctx.restore();
+        }
         ctx.beginPath(); ctx.arc(px, py, i === pontoSelecionado ? 7 : 5, 0, Math.PI * 2);
         ctx.fillStyle = p.fixo ? 'rgba(169,211,255,0.4)' : (i === pontoSelecionado ? '#5aa8f5' : 'rgba(234,244,255,0.85)');
         ctx.fill();
@@ -620,14 +719,24 @@ export function montar(container, _utilidades) {
 
     // carrinho + vetores
     if (rodando || estadoUI === 'terminado') {
-      let px, py;
-      if (fase === 'balistico') { px = xParaPx(bal.x); py = hParaPy(bal.y); }
-      else if (fase === 'loop') { px = xParaPx(L_HILL + raio * Math.sin(alphaLoop)); py = hParaPy(hBaseLoop() + raio - raio * Math.cos(alphaLoop)); }
-      else { px = xParaPx(xColina); py = hParaPy(alturaPerfil(pontos, xColina)); }
+      const pos = posicaoCarrinhoPx(); const px = pos.px, py = pos.py;
 
-      const grad = ctx.createRadialGradient(px - 3, py - 3, 1, px, py, 9);
+      // silhueta orientada pela tangente: carroceria oval + 2 rodas (item 4 da
+      // spec). Tamanho/contraste aumentados — a versão anterior (raio 11×6,
+      // rodas 3px na cor do fundo) ficava indistinguível de um ponto.
+      ctx.save();
+      ctx.translate(px, py); ctx.rotate(anguloTangenteCarrinho());
+      const grad = ctx.createRadialGradient(-4, -6, 1, 0, -3, 16);
       grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5aa8f5');
-      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = grad; ctx.strokeStyle = '#1b2230'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(0, -3, 16, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // rodas: disco escuro + aro claro, bem destacadas da carroceria e do fundo
+      [-9, 9].forEach((dx) => {
+        ctx.beginPath(); ctx.arc(dx, 5, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#1b2230'; ctx.fill();
+        ctx.strokeStyle = '#eaf4ff'; ctx.lineWidth = 1.2; ctx.stroke();
+      });
+      ctx.restore();
 
       // vetor v (azul-aço) — tangente ao movimento
       const v = ultimaLeitura.v;
@@ -690,15 +799,45 @@ export function montar(container, _utilidades) {
     g.stroke();
   }
 
+  // barra de energia U/K ao lado da sparkline, cores fixas (item 3 da spec)
+  function desenharBarraEnergia() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = barE.clientWidth, h = barE.clientHeight;
+    if (!w || !h) return;
+    if (barE.width !== Math.round(w * dpr) || barE.height !== Math.round(h * dpr)) { barE.width = Math.round(w * dpr); barE.height = Math.round(h * dpr); }
+    const g = barE.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const U = massa * G * ultimaLeitura.hx;
+    const K = 0.5 * massa * ultimaLeitura.v * ultimaLeitura.v;
+    const escalaE = Math.max(1e-6, massa * G * h0);
+    const uR = Math.max(0, Math.min(1, U / escalaE)), kR = Math.max(0, Math.min(1, K / escalaE));
+    const largBarra = (w - 6) / 2;
+    const baseY = h - 10;
+    g.fillStyle = 'rgba(169,211,255,0.55)'; g.fillRect(0, baseY, largBarra, 1);
+    g.fillRect(largBarra + 6, baseY, largBarra, 1);
+    g.fillStyle = '#6fe0c4'; g.fillRect(0, baseY - uR * (h - 12), largBarra, uR * (h - 12));
+    g.fillStyle = '#ff9f0a'; g.fillRect(largBarra + 6, baseY - kR * (h - 12), largBarra, kR * (h - 12));
+    g.font = '700 8px -apple-system, system-ui, sans-serif'; g.fillStyle = 'rgba(234,244,255,0.8)'; g.textAlign = 'center';
+    g.fillText('U', largBarra / 2, h - 1);
+    g.fillText('K', largBarra + 6 + largBarra / 2, h - 1);
+  }
+
   // ----------------------------------------------------------
   // CAPÍTULO 08.10: LOOP DE ANIMAÇÃO
   // ----------------------------------------------------------
   let raf = 0, ultimo = 0;
+  // câmera lenta só de exibição: o trecho de colina (16 m) é curto e some em
+  // menos de 1s de tempo real na física pura, parecendo "pular pro final" em
+  // vez de animar. Isto não muda nenhuma fórmula física (g, energia, atrito)
+  // — só estica o dt visual antes de entrar em passoFisica, como se o relógio
+  // da simulação corresse mais devagar que o relógio real.
+  const FATOR_CAMERA_LENTA = 0.35;
   function passo(agora) {
     raf = requestAnimationFrame(passo);
     if (!ultimo) ultimo = agora;
     let dt = (agora - ultimo) / 1000; ultimo = agora;
-    dt = Math.min(dt, 0.05);
+    dt = Math.min(dt, 0.05) * FATOR_CAMERA_LENTA;
 
     if (rodando && !pausado) {
       ultimaLeitura = passoFisica(dt);
@@ -706,6 +845,9 @@ export function montar(container, _utilidades) {
       const E = massa * G * ultimaLeitura.hx + 0.5 * massa * ultimaLeitura.v * ultimaLeitura.v;
       buf.t.push(tSim); buf.e.push(E);
       while (buf.t.length && buf.t[0] < tSim - 6) { buf.t.shift(); buf.e.shift(); }
+      const posRastro = posicaoCarrinhoPx();
+      rastroV.push({ px: posRastro.px, py: posRastro.py, v: ultimaLeitura.v });
+      if (rastroV.length > RASTRO_MAX) rastroV.shift();
     } else if (estadoUI === 'terminado' && terminando && performance.now() - terminando > 400) {
       terminando = 0; // contagem final encerrada (~400ms, padrão comum)
     }
@@ -713,6 +855,7 @@ export function montar(container, _utilidades) {
     atualizarLeituras();
     desenhar();
     desenharSparkE();
+    desenharBarraEnergia();
   }
 
   document.addEventListener('visibilitychange', () => {

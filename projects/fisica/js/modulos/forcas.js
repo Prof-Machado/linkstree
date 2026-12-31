@@ -249,14 +249,66 @@ export const fisica = {
 // CAPÍTULO 04: GEOMETRIA DE VETOR (padrão comum §0 do FISICA-ESPEC)
 // --------------------------------------------------------
 const COR_RES = '#ff453a';   // força resultante
-const COR_F = '#5e5ce6';     // forças individuais (inclui peso)
+const COR_F = '#5e5ce6';     // tração/aplicada genérica (compat., mesmo papel de antes)
 const COR_ESCORA = '#2a8f8f'; // escora rígida (teal, nunca a cor de tração)
+// Paleta fixa por TIPO de força (só rotulagem visual — `tipo` não entra em
+// nenhum cálculo; ΣF/invariantes continuam somando módulo+ângulo como sempre).
+const COR_PESO = '#ff9f0a';
+const COR_TRACAO = COR_F;
+const COR_NORMAL = '#30d158';
+const COR_ATRITO = '#bf5af2';
+const COR_APLICADA = '#64d2ff';
+function corDoTipo(tipo) {
+  switch (tipo) {
+    case 'peso': return COR_PESO;
+    case 'normal': return COR_NORMAL;
+    case 'atrito': return COR_ATRITO;
+    case 'aplicada': return COR_APLICADA;
+    case 'tracao': default: return COR_TRACAO;
+  }
+}
+// Sombra de contato: elipse translúcida sob um corpo, pra ele parar de
+// "flutuar" no vácuo visual. (cx,cyBase) = ponto de contato com o chão/mesa.
+function sombraContato(ctx, cx, cyBase, largura) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cyBase, Math.max(8, largura * 0.6), Math.max(3, largura * 0.16), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
+// Preenchimento em gradiente (claro no topo → escuro embaixo) pra dar
+// volume/sombra de contato ao corpo — retângulo liso antes parecia um
+// recorte 2D "flutuando", sem nenhuma pista de luz/profundidade.
+function preenchimentoVolume(ctx, x, y, w, h) {
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  grad.addColorStop(0, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(0.55, 'rgba(120,140,200,0.20)');
+  grad.addColorStop(1, 'rgba(8,12,26,0.34)');
+  return grad;
+}
+function corpoComVolume(ctx, x, y, w, h, corBorda) {
+  ctx.save();
+  ctx.fillStyle = preenchimentoVolume(ctx, x, y, w, h);
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = corBorda; ctx.lineWidth = 1.4;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+// Limites de comprimento (px) proporcionais a basePx — antes eram um
+// clamp absoluto (12..70px), que truncava o vetor quando o palco (e
+// por tanto basePx) crescia, deixando a cena pequena num canvas grande.
+function limitesVetorPx(basePx) {
+  return { min: basePx * 0.3, max: basePx * 1.75 };
+}
 function escalaVetorPx(mag, ref, basePx) {
   basePx = basePx || 40;
   const r = Math.max(ref, 1e-9);
   const L = basePx * Math.cbrt(Math.max(mag, 0) / r);
-  return Math.max(12, Math.min(70, L));
+  const lim = limitesVetorPx(basePx);
+  return Math.max(lim.min, Math.min(lim.max, L));
 }
 
 // Converte comprimento em px de volta pra magnitude (inverso exato de
@@ -264,12 +316,28 @@ function escalaVetorPx(mag, ref, basePx) {
 function magnitudeDePx(comp, ref, basePx) {
   basePx = basePx || 40;
   const r = Math.max(ref, 1e-9);
-  const razao = Math.max(0, comp) / basePx;
+  const lim = limitesVetorPx(basePx);
+  const compClamp = Math.max(lim.min, Math.min(lim.max, comp));
+  const razao = compClamp / basePx;
   return r * Math.pow(razao, 3);
 }
 
-// Seta estilo ÓRBITAS: traço + duas pontas finas (nunca polígono
-// cheio). `ang` em rad, eixo tela (y cresce pra baixo).
+// basePx (px por "unidade" de força na escala cúbica) proporcional ao
+// menor lado do palco — corrige vetores/corpo minúsculos num canvas
+// grande (antes era 40px fixo, ~80% do palco ficava vazio).
+function escalaBasePx(w, h) {
+  const menor = Math.min(w, h);
+  return Math.max(30, Math.min(100, menor * 0.14));
+}
+// Lado (px) do corpo-bloco desenhado, mesma lógica de proporção ao palco.
+function ladoCorpoPx(w, h) {
+  const menor = Math.min(w, h);
+  return Math.max(28, Math.min(84, menor * 0.12));
+}
+
+// Seta: traço + ponta em triângulo preenchido (antes eram 2 tracinhos
+// abertos — lia como gráfico de plotagem, não "força"). `ang` em rad,
+// eixo tela (y cresce pra baixo).
 function seta(ctx, x, y, ang, comp, cor, espessura, tracejado) {
   const x2 = x + Math.cos(ang) * comp, y2 = y + Math.sin(ang) * comp;
   ctx.save();
@@ -277,22 +345,30 @@ function seta(ctx, x, y, ang, comp, cor, espessura, tracejado) {
   if (tracejado) ctx.setLineDash([5, 4]); else ctx.setLineDash([]);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.setLineDash([]);
-  const abertura = 0.42, pontaComp = 7;
+  const abertura = 0.42, pontaComp = 9;
+  ctx.fillStyle = cor;
   ctx.beginPath();
   ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - Math.cos(ang - abertura) * pontaComp, y2 - Math.sin(ang - abertura) * pontaComp);
-  ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - Math.cos(ang + abertura) * pontaComp, y2 - Math.sin(ang + abertura) * pontaComp);
-  ctx.stroke();
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
   return { x2, y2 };
 }
 
-// Rótulo com halo escuro, deslocado perpendicular à seta no terço final.
-function rotuloVetor(ctx, x, y, ang, comp, texto, cor) {
-  const px = x + Math.cos(ang) * comp * 0.7, py = y + Math.sin(ang) * comp * 0.7;
+// Rótulo com halo escuro, deslocado perpendicular à seta. `indice` escalona
+// a posição ao longo da seta e pro lado alternado — sem isso, dois vetores
+// com ângulo/módulo parecidos (ex. ΣF e F2) desenham o texto empilhado no
+// mesmo ponto e ficam ilegíveis.
+function rotuloVetor(ctx, x, y, ang, comp, texto, cor, indice) {
+  indice = indice || 0;
+  const distFrac = 0.58 + (indice % 3) * 0.14;
+  const px = x + Math.cos(ang) * comp * distFrac, py = y + Math.sin(ang) * comp * distFrac;
   const perp = ang + Math.PI / 2;
-  const lx = px + Math.cos(perp) * 8, ly = py + Math.sin(perp) * 8;
+  const lado = indice % 2 === 0 ? 1 : -1;
+  const offPerp = (8 + indice * 5) * lado;
+  const lx = px + Math.cos(perp) * offPerp, ly = py + Math.sin(perp) * offPerp;
   ctx.save();
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
@@ -306,6 +382,36 @@ function rotuloVetor(ctx, x, y, ang, comp, texto, cor) {
 function fmt(n, casas) {
   if (!isFinite(n)) return n > 0 ? '∞' : (n < 0 ? '-∞' : '—');
   return n.toFixed(casas).replace('.', ',');
+}
+
+// Régua de escala fixa no canto do palco ("◄ 10 N ►"), usando a MESMA
+// escalaVetorPx() das setas — então o comprimento desenhado é sempre
+// fiel à escala real da cena, não um enfeite solto.
+function desenharReguaEscala(ctx, w, h, refN, refPx, basePx) {
+  refN = refN || 10;
+  basePx = basePx || escalaBasePx(w, h);
+  const comp = escalaVetorPx(refN, refPx, basePx);
+  const x0 = 14, y0 = h - 14;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(169,211,255,0.6)'; ctx.fillStyle = 'rgba(169,211,255,0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + comp, y0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0, y0 - 4); ctx.lineTo(x0, y0 + 4); ctx.moveTo(x0 + comp, y0 - 4); ctx.lineTo(x0 + comp, y0 + 4); ctx.stroke();
+  ctx.font = '600 10px system-ui, sans-serif'; ctx.textBaseline = 'bottom';
+  ctx.fillText(Math.round(refN) + ' N', x0, y0 - 6);
+  ctx.restore();
+}
+
+// Legenda textual de perspectiva — cenas vistas de cima são ambíguas em
+// 2D sem essa âncora de leitura (não muda nada físico, só orientação).
+function desenharLegendaPerspectiva(ctx, w, texto) {
+  ctx.save();
+  ctx.font = '600 10px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(169,211,255,0.7)';
+  ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillText(texto, w - 10, 10);
+  ctx.textAlign = 'left';
+  ctx.restore();
 }
 
 // --------------------------------------------------------
@@ -347,6 +453,14 @@ export function montar(container /*, utilidades */) {
           '<button class="lab-chip" type="button" data-f="2">F3</button>' +
         '</div>' +
         '<div class="lab-row"><label class="lab-key" for="fsAtiva">Ativa</label><label class="ds-switch"><input id="fsAtiva" type="checkbox" checked><span></span></label></div>' +
+        '<div class="lab-row"><label class="lab-key" for="fsTipo">Tipo (cor no DCL)</label>' +
+          '<select id="fsTipo" class="lab-select">' +
+            '<option value="tracao">Tração</option>' +
+            '<option value="normal">Normal</option>' +
+            '<option value="atrito">Atrito</option>' +
+            '<option value="aplicada">Aplicada</option>' +
+          '</select>' +
+        '</div>' +
         '<div class="lab-row"><label class="lab-key" for="fsModulo">F</label><output id="fsOModulo">30 N</output></div>' +
         '<input class="ds-range" id="fsModulo" type="range" min="0" max="100" step="1" value="30">' +
         '<div class="lab-row"><label class="lab-key" for="fsAngulo">θ</label><output id="fsOAngulo">90°</output></div>' +
@@ -507,6 +621,7 @@ export function montar(container /*, utilidades */) {
   const oPeso = container.querySelector('#fsOPeso');
   const chips = container.querySelectorAll('#fsChips .lab-chip');
   const chkAtiva = container.querySelector('#fsAtiva');
+  const selTipo = container.querySelector('#fsTipo');
   const rModulo = container.querySelector('#fsModulo'), oModulo = container.querySelector('#fsOModulo');
   const rAngulo = container.querySelector('#fsAngulo'), oAngulo = container.querySelector('#fsOAngulo');
 
@@ -574,10 +689,13 @@ export function montar(container /*, utilidades */) {
   // --------------------------------------------------------
   let modo = 'dcl';
   // até 3 forças arrastáveis; F1 e F2 começam ativas, F3 desligada.
+  // `tipo` é só rotulagem visual (cor fixa por tipo no DCL) — nunca
+  // entra em componentesForca/somaForcas, que seguem usando só
+  // módulo+ângulo+ativa (física inalterada).
   const forcasDcl = [
-    { modulo: 30, angulo: 90, ativa: true },
-    { modulo: 30, angulo: 0, ativa: true },
-    { modulo: 20, angulo: 200, ativa: false },
+    { modulo: 30, angulo: 90, ativa: true, tipo: 'tracao' },
+    { modulo: 30, angulo: 0, ativa: true, tipo: 'normal' },
+    { modulo: 20, angulo: 200, ativa: false, tipo: 'atrito' },
   ];
   let selecionada = 0;
   let arrastando = -1;     // índice da força sendo arrastada (-1 = nenhuma)
@@ -602,6 +720,9 @@ export function montar(container /*, utilidades */) {
 
   let agModo = 'dinamica'; // 'dinamica' | 'equilibrio'
   let tPendulo = 0; // tempo acumulado (s), só pro giro visual do pêndulo cônico
+  // prefers-reduced-motion: congela o giro contínuo do pêndulo cônico
+  // (não afeta θ/T/r, só a animação azimutal).
+  const prefersReduzido = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function valoresDcl() { return { massa: parseFloat(rMassa.value) }; }
   function valoresAtwood() { return { m1: parseFloat(rM1.value), m2: parseFloat(rM2.value) }; }
@@ -682,6 +803,7 @@ export function montar(container /*, utilidades */) {
     rModulo.value = String(f.modulo);
     rAngulo.value = String(f.angulo);
     chkAtiva.checked = f.ativa;
+    selTipo.value = f.tipo || 'tracao';
     oModulo.textContent = Math.round(f.modulo) + ' N';
     oAngulo.textContent = Math.round(f.angulo) + '°';
   }
@@ -703,6 +825,10 @@ export function montar(container /*, utilidades */) {
   chkAtiva.addEventListener('change', () => {
     forcasDcl[selecionada].ativa = chkAtiva.checked;
     atualizar();
+  });
+  selTipo.addEventListener('change', () => {
+    forcasDcl[selecionada].tipo = selTipo.value; // só cor — física não lê este campo
+    desenhar();
   });
   rMassa.addEventListener('input', () => {
     oMassa.textContent = fmt(parseFloat(rMassa.value), 1) + ' kg';
@@ -868,8 +994,9 @@ export function montar(container /*, utilidades */) {
   }
   // ponta (px) de uma força na tela, a partir da origem — ângulo
   // matemático (y pra cima) convertido pro eixo da tela (y pra baixo).
-  function pontaForcaPx(forca, origem) {
-    const comp = escalaVetorPx(forca.modulo, refForcaPx, 40);
+  function pontaForcaPx(forca, origem, basePx) {
+    basePx = basePx || escalaBasePx(tela.clientWidth, tela.clientHeight);
+    const comp = escalaVetorPx(forca.modulo, refForcaPx, basePx);
     const rad = (forca.angulo * Math.PI) / 180;
     return { x: origem.x + Math.cos(rad) * comp, y: origem.y - Math.sin(rad) * comp, comp, rad };
   }
@@ -912,11 +1039,12 @@ export function montar(container /*, utilidades */) {
     const p = posPointer(e);
     const origem = origemDcl();
     const dx = p.x - origem.x, dy = origem.y - p.y; // y da tela cresce pra baixo
-    const comp = Math.max(0, Math.min(70, Math.hypot(dx, dy)));
+    const basePx = escalaBasePx(tela.clientWidth, tela.clientHeight);
+    const comp = Math.max(0, Math.min(limitesVetorPx(basePx).max, Math.hypot(dx, dy)));
     const anguloRad = Math.atan2(dy, dx);
     let angulo = (anguloRad * 180) / Math.PI;
     if (angulo < 0) angulo += 360;
-    const modulo = Math.max(0, Math.min(100, magnitudeDePx(comp, refForcaPx, 40)));
+    const modulo = Math.max(0, Math.min(100, magnitudeDePx(comp, refForcaPx, basePx)));
     forcasDcl[arrastando].modulo = modulo;
     forcasDcl[arrastando].angulo = angulo;
     if (arrastando === selecionada) sincronizarPainelForca();
@@ -934,6 +1062,12 @@ export function montar(container /*, utilidades */) {
     const w = tela.clientWidth, h = tela.clientHeight;
     return { x: w * (i + 1) / 4, y: h / 2 };
   }
+  // mesma basePx do desenho (CAPÍTULO 14) — precisa bater com o arrasto,
+  // senão o módulo lido some do ponto onde o dedo/mouse está.
+  function basePxNos() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    return Math.min(escalaBasePx(w, h), (w / 4) * 0.36);
+  }
   tela.addEventListener('pointerdown', (e) => {
     if (modo !== 'nos') return;
     const p = posPointer(e);
@@ -942,7 +1076,7 @@ export function montar(container /*, utilidades */) {
       for (let i = 0; i < nos[n].forcas.length; i++) {
         const f = nos[n].forcas[i];
         if (!f.ativa) continue;
-        const pv = pontaForcaPx(f, origem);
+        const pv = pontaForcaPx(f, origem, basePxNos());
         if (Math.hypot(p.x - pv.x, p.y - pv.y) <= 18) {
           arrastandoNo = n; arrastandoFio = i;
           noSelecionado = n; fioSelecionado = i;
@@ -960,11 +1094,12 @@ export function montar(container /*, utilidades */) {
     const p = posPointer(e);
     const origem = origemNo(arrastandoNo);
     const dx = p.x - origem.x, dy = origem.y - p.y;
-    const comp = Math.max(0, Math.min(70, Math.hypot(dx, dy)));
+    const basePx = basePxNos();
+    const comp = Math.max(0, Math.min(limitesVetorPx(basePx).max, Math.hypot(dx, dy)));
     const anguloRad = Math.atan2(dy, dx);
     let angulo = (anguloRad * 180) / Math.PI;
     if (angulo < 0) angulo += 360;
-    const modulo = Math.max(0, Math.min(80, magnitudeDePx(comp, refForcaPx, 40)));
+    const modulo = Math.max(0, Math.min(80, magnitudeDePx(comp, refForcaPx, basePx)));
     nos[arrastandoNo].forcas[arrastandoFio].modulo = modulo;
     nos[arrastandoNo].forcas[arrastandoFio].angulo = angulo;
     sincronizarPainelFio();
@@ -1148,45 +1283,60 @@ export function montar(container /*, utilidades */) {
     const v = valoresDcl();
     const peso = pesoForca(v.massa);
     const todas = forcasDcl.concat([peso]);
+    const basePx = escalaBasePx(w, h);
+    const lado = ladoCorpoPx(w, h);
 
-    // corpo (quadrado no centro)
-    ctx.fillStyle = 'rgba(169,211,255,0.18)'; ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 1.5;
-    ctx.fillRect(origem.x - 16, origem.y - 16, 32, 32);
-    ctx.strokeRect(origem.x - 16, origem.y - 16, 32, 32);
+    // sombra de contato (corpo não flutua mais no vácuo visual)
+    sombraContato(ctx, origem.x, origem.y + lado * 0.7, lado);
+    // corpo (quadrado no centro, com volume — escala com o palco)
+    corpoComVolume(ctx, origem.x - lado / 2, origem.y - lado / 2, lado, lado, 'rgba(169,211,255,0.5)');
 
-    // forças individuais (roxo), inclui peso automático
+    // forças individuais — 1 cor fixa por tipo (peso automático = COR_PESO,
+    // as demais pelo campo `tipo`, só rotulagem, não entra no cálculo).
+    // `i` também desloca o rótulo (CAPÍTULO 04) pra não empilhar texto
+    // quando dois vetores têm ângulo/módulo parecidos.
     todas.forEach((f, i) => {
       if (!f.ativa || f.modulo <= 0) return;
-      const comp = escalaVetorPx(f.modulo, refForcaPx, 40);
+      const comp = escalaVetorPx(f.modulo, refForcaPx, basePx);
       const rad = (f.angulo * Math.PI) / 180;
       const angTela = -rad; // y da tela invertido
       const tracejado = i === arrastando;
-      seta(ctx, origem.x, origem.y, angTela, comp, COR_F, 1.4, tracejado);
+      const cor = i < forcasDcl.length ? corDoTipo(f.tipo) : COR_PESO;
+      seta(ctx, origem.x, origem.y, angTela, comp, cor, 1.4, tracejado);
       const rotulo = (i < forcasDcl.length ? 'F' + (i + 1) : 'P') + ' = ' + Math.round(f.modulo) + ' N';
-      rotuloVetor(ctx, origem.x, origem.y, angTela, comp, rotulo, COR_F);
+      rotuloVetor(ctx, origem.x, origem.y, angTela, comp, rotulo, cor, i);
     });
 
-    // resultante (vermelho, mais grossa)
+    // resultante (vermelho, mais grossa) — índice = todas.length, lado
+    // oposto ao último vetor, então nunca cai sobre o rótulo de F2/F3.
     const soma = somaForcas(todas);
     const modSoma = Math.hypot(soma.fx, soma.fy);
     if (modSoma > 1e-6) {
-      const compR = escalaVetorPx(modSoma, refForcaPx, 40);
+      const compR = escalaVetorPx(modSoma, refForcaPx, basePx);
       const angR = Math.atan2(-soma.fy, soma.fx);
       seta(ctx, origem.x, origem.y, angR, compR, COR_RES, 2.2, false);
-      rotuloVetor(ctx, origem.x, origem.y, angR, compR, 'ΣF = ' + fmt(modSoma, 1) + ' N', COR_RES);
+      rotuloVetor(ctx, origem.x, origem.y, angR, compR, 'ΣF = ' + fmt(modSoma, 1) + ' N', COR_RES, todas.length);
     }
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, basePx);
   }
 
   function desenharAtwood() {
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
     const escalaPx = Math.min(w, h) / 3; // px por metro, visual
-    const cx = w / 2, cyPolia = 28;
-    const raioPolia = 16;
+    const cx = w / 2, cyPolia = Math.max(28, h * 0.05);
+    const raioPolia = Math.max(16, Math.min(w, h) * 0.035);
+    const afastamento = Math.max(60, w * 0.18); // separação horizontal das massas, cresce com o palco
 
+    // suporte: haste curta do teto até o eixo da polia
+    ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, 4); ctx.lineTo(cx, cyPolia - raioPolia); ctx.stroke();
     // polia
     ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cyPolia, raioPolia, 0, Math.PI * 2); ctx.stroke();
+    // eixo/cubo central (visível, dá volume à polia)
+    ctx.fillStyle = 'rgba(169,211,255,0.55)';
+    ctx.beginPath(); ctx.arc(cx, cyPolia, 3.5, 0, Math.PI * 2); ctx.fill();
 
     const baseY = h / 2;
     // rodando OU terminado: mantém o deslocamento final na cena (não
@@ -1200,27 +1350,39 @@ export function montar(container /*, utilidades */) {
     const m1Desce = (rodando ? refAtwood.m1 : parseFloat(rM1.value)) >= (rodando ? refAtwood.m2 : parseFloat(rM2.value));
     const y1 = baseY + (m1Desce ? desloc : -desloc);
     const y2 = baseY + (m1Desce ? -desloc : desloc);
-    const x1 = cx - 60, x2 = cx + 60;
+    const x1 = cx - afastamento, x2 = cx + afastamento;
 
-    ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x1, cyPolia); ctx.lineTo(x1, y1); ctx.moveTo(x2, cyPolia); ctx.lineTo(x2, y2); ctx.stroke();
+    // corda real: sobe de cada massa direto até o ponto de tangência
+    // lateral da polia (reta única, nunca um cotovelo solto no meio do
+    // caminho), contorna o arco por cima e desce reto pro outro lado.
+    const tx1 = cx - raioPolia, tx2 = cx + raioPolia;
+    ctx.strokeStyle = 'rgba(169,211,255,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1); ctx.lineTo(tx1, cyPolia);
+    ctx.arc(cx, cyPolia, raioPolia, Math.PI, Math.PI * 2, false);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    void tx2;
 
     function massa(x, y, m, rotulo) {
-      const lado = 14 + Math.min(16, m * 1.6);
-      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
-      ctx.fillRect(x - lado / 2, y, lado, lado);
-      ctx.strokeRect(x - lado / 2, y, lado, lado);
-      rotuloVetor(ctx, x, y + lado, 0, 0, rotulo, COR_F);
+      const lado = Math.max(16, ladoCorpoPx(w, h) * 0.5) + Math.min(18, m * 1.4);
+      sombraContato(ctx, x, y + lado + 3, lado);
+      corpoComVolume(ctx, x - lado / 2, y, lado, lado, COR_TRACAO);
+      rotuloVetor(ctx, x, y + lado, 0, 0, rotulo, COR_TRACAO);
     }
     massa(x1, y1, rodando ? refAtwood.m1 : parseFloat(rM1.value), 'm₁');
     massa(x2, y2, rodando ? refAtwood.m2 : parseFloat(rM2.value), 'm₂');
 
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, escalaBasePx(w, h));
     if (pausado) { ctx.fillStyle = 'rgba(10,17,28,0.15)'; ctx.fillRect(0, 0, w, h); }
   }
 
   function desenharNos() {
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
+    // 3 nós dividem a largura; limita basePx pra vetor de um nó não
+    // invadir o vizinho (w/4 de espaçamento), além do limite normal do palco.
+    const basePx = Math.min(escalaBasePx(w, h), (w / 4) * 0.36);
     nos.forEach((no, n) => {
       const origem = origemNo(n);
       const ativo = n === noSelecionado;
@@ -1231,14 +1393,15 @@ export function montar(container /*, utilidades */) {
       const todas = no.forcas.concat([peso]);
       todas.forEach((f, i) => {
         if (!f.ativa || f.modulo <= 0) return;
-        const comp = escalaVetorPx(f.modulo, refForcaPx, 40);
+        const comp = escalaVetorPx(f.modulo, refForcaPx, basePx);
         const rad = (f.angulo * Math.PI) / 180;
         const angTela = -rad;
-        const cor = (i < no.forcas.length && f.escora) ? COR_ESCORA : COR_F;
-        const espessura = (i < no.forcas.length && f.escora) ? 2.2 : 1.4;
-        seta(ctx, origem.x, origem.y, angTela, comp, cor, espessura, (i < no.forcas.length && f.escora));
+        const ehEscora = i < no.forcas.length && f.escora;
+        const cor = ehEscora ? COR_ESCORA : (i < no.forcas.length ? COR_TRACAO : COR_PESO);
+        const espessura = ehEscora ? 2.2 : 1.4;
+        seta(ctx, origem.x, origem.y, angTela, comp, cor, espessura, ehEscora);
         const rotulo = (i < no.forcas.length ? (f.escora ? 'C' : 'F') + (i + 1) : 'P') + ' = ' + Math.round(f.modulo) + ' N';
-        rotuloVetor(ctx, origem.x, origem.y, angTela, comp, rotulo, cor);
+        rotuloVetor(ctx, origem.x, origem.y, angTela, comp, rotulo, cor, i);
       });
       const soma = somaForcas(todas);
       const modSoma = Math.hypot(soma.fx, soma.fy);
@@ -1249,6 +1412,7 @@ export function montar(container /*, utilidades */) {
       ctx.textAlign = 'left';
       ctx.globalAlpha = 1;
     });
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, basePx);
   }
 
   function desenharBlocoPeso() {
@@ -1265,26 +1429,26 @@ export function montar(container /*, utilidades */) {
     if (v.suspenso) {
       const r = blocoPesoSuspenso(v.mMesa, v.mPend);
       const bx = w * 0.55, by = mesaY - 16;
-      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
-      ctx.fillRect(bx - 16, by, 32, 16); ctx.strokeRect(bx - 16, by, 32, 16);
-      rotuloVetor(ctx, bx, by, 0, 0, 'm', COR_F);
+      sombraContato(ctx, bx, by + 16 + 3, 32);
+      corpoComVolume(ctx, bx - 16, by, 32, 16, COR_TRACAO);
+      rotuloVetor(ctx, bx, by, 0, 0, 'm', COR_TRACAO);
       // polia de canto (quina exata a 90°)
       const px = w - 40, py = mesaY - 16;
       ctx.strokeStyle = 'rgba(169,211,255,0.5)';
       ctx.beginPath(); ctx.moveTo(bx + 16, by + 8); ctx.lineTo(px, by + 8); ctx.lineTo(px, mesaY + 60); ctx.stroke();
       ctx.beginPath(); ctx.arc(px, by + 8, 5, 0, Math.PI * 2); ctx.stroke();
       const lado = 14 + Math.min(16, v.mPend * 1.6);
-      ctx.fillStyle = 'rgba(94,92,230,0.25)';
-      ctx.fillRect(px - lado / 2, mesaY + 60, lado, lado); ctx.strokeRect(px - lado / 2, mesaY + 60, lado, lado);
-      rotuloVetor(ctx, px, mesaY + 60 + lado, 0, 0, 'm\'', COR_F);
-      rotuloVetor(ctx, (bx + px) / 2, by + 8, 0, 0, 'T→m\'g', COR_RES);
-      void r;
+      sombraContato(ctx, px, mesaY + 60 + lado + 3, lado);
+      corpoComVolume(ctx, px - lado / 2, mesaY + 60, lado, lado, COR_TRACAO);
+      rotuloVetor(ctx, px, mesaY + 60 + lado, 0, 0, 'm\'', COR_TRACAO);
+      rotuloVetor(ctx, (bx + px) / 2, by + 8, 0, 0, 'T→m\'g', COR_TRACAO);
+      void r; void py;
     } else {
       const r = blocoPesoCorda(v.M, v.m, v.F, 1);
       const bx = w * 0.2, by = mesaY - 16;
-      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
-      ctx.fillRect(bx - 16, by, 32, 16); ctx.strokeRect(bx - 16, by, 32, 16);
-      rotuloVetor(ctx, bx, by, 0, 0, 'M', COR_F);
+      sombraContato(ctx, bx, by + 16 + 3, 32);
+      corpoComVolume(ctx, bx - 16, by, 32, 16, COR_TRACAO);
+      rotuloVetor(ctx, bx, by, 0, 0, 'M', COR_TRACAO);
       // corda com gradiente de cor ~ T(x), de bx+16 até bx2 (mão)
       const x0 = bx + 16, x1 = w * 0.85, y = by + 8;
       const passos = 14;
@@ -1297,9 +1461,10 @@ export function montar(container /*, utilidades */) {
         ctx.beginPath(); ctx.moveTo(x0 + (x1 - x0) * t0, y); ctx.lineTo(x0 + (x1 - x0) * t1, y); ctx.stroke();
         void tx;
       }
-      seta(ctx, x1, y, 0, 24, COR_RES, 2.2, false);
-      rotuloVetor(ctx, x1, y, 0, 24, 'F→T(x)', COR_RES);
+      seta(ctx, x1, y, 0, 24, COR_APLICADA, 2.2, false);
+      rotuloVetor(ctx, x1, y, 0, 24, 'F→T(x)', COR_APLICADA);
     }
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, escalaBasePx(w, h));
   }
 
   function desenharPendulo() {
@@ -1325,6 +1490,7 @@ export function montar(container /*, utilidades */) {
     ctx.strokeStyle = 'rgba(169,211,255,0.25)'; ctx.setLineDash([3, 4]);
     ctx.beginPath(); ctx.ellipse(topoX, topoY + v.d * escalaPx + v.l * Math.cos(r.theta) * escalaPx * 0.6, raioBaseoPx, raioBaseoPx * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, escalaBasePx(w, h));
   }
 
   function desenharCurva() {
@@ -1339,23 +1505,26 @@ export function montar(container /*, utilidades */) {
       ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 1.4); ctx.stroke();
       const ang = Math.PI * 0.7;
       const bx = cx + Math.cos(ang) * raioPx, by = cy + Math.sin(ang) * raioPx;
-      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_F;
+      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_ATRITO;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       const paraCentro = Math.atan2(cy - by, cx - bx);
-      seta(ctx, bx, by, paraCentro, 30, COR_RES, 2.2, false);
-      rotuloVetor(ctx, bx, by, paraCentro, 30, 'f = N', COR_RES);
+      seta(ctx, bx, by, paraCentro, 30, COR_ATRITO, 2.2, false);
+      rotuloVetor(ctx, bx, by, paraCentro, 30, 'f = N', COR_ATRITO);
+      desenharLegendaPerspectiva(ctx, w, 'visto de cima');
     } else {
       // Parede vertical (rotor): corpo contra a parede, N horizontal pro centro, atrito vertical.
       ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 2); ctx.stroke();
       const bx = cx + raioPx, by = cy;
-      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_F;
+      ctx.fillStyle = 'rgba(94,92,230,0.35)'; ctx.strokeStyle = COR_NORMAL;
       ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      seta(ctx, bx, by, Math.PI, 30, COR_RES, 2.2, false); // N pro centro (-x)
-      rotuloVetor(ctx, bx, by, Math.PI, 30, 'N', COR_RES);
-      seta(ctx, bx, by, Math.PI / 2, 20, COR_F, 1.4, false); // atrito pra cima (-y em tela é pra cima: PI/2 é +y tela = baixo; usar -PI/2)
-      rotuloVetor(ctx, bx, by, -Math.PI / 2, 20, 'f=mg', COR_F);
+      seta(ctx, bx, by, Math.PI, 30, COR_NORMAL, 2.2, false); // N pro centro (-x)
+      rotuloVetor(ctx, bx, by, Math.PI, 30, 'N', COR_NORMAL);
+      seta(ctx, bx, by, Math.PI / 2, 20, COR_ATRITO, 1.4, false); // atrito pra cima (-y em tela é pra cima: PI/2 é +y tela = baixo; usar -PI/2)
+      rotuloVetor(ctx, bx, by, -Math.PI / 2, 20, 'f=mg', COR_ATRITO);
+      desenharLegendaPerspectiva(ctx, w, 'visto de cima (rotor)');
     }
+    desenharReguaEscala(ctx, w, h, 10, refForcaPx, escalaBasePx(w, h));
   }
 
   function desenharAtwoodGeral() {
@@ -1376,9 +1545,9 @@ export function montar(container /*, utilidades */) {
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(cx, topoY); ctx.lineTo(x2, y2); ctx.stroke();
     function massa(x, y, m, rotulo) {
       const lado = 14 + Math.min(16, m * 1.2);
-      ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_F; ctx.lineWidth = 1.4;
-      ctx.fillRect(x - lado / 2, y - lado / 2, lado, lado); ctx.strokeRect(x - lado / 2, y - lado / 2, lado, lado);
-      rotuloVetor(ctx, x, y, 0, lado, rotulo, COR_F);
+      sombraContato(ctx, x, y + lado / 2 + 3, lado);
+      corpoComVolume(ctx, x - lado / 2, y - lado / 2, lado, lado, COR_TRACAO);
+      rotuloVetor(ctx, x, y, 0, lado, rotulo, COR_TRACAO);
     }
     massa(x1, y1, v.m1, 'm₁'); massa(x2, y2, v.m2, 'm₂');
     if (agModo === 'equilibrio') {
@@ -1418,7 +1587,7 @@ export function montar(container /*, utilidades */) {
         tSim = tFim; rodando = false; terminado = agora;
       }
     }
-    if (modo === 'pendulo') tPendulo += dt; // giro visual em tempo real, não afeta a física fechada
+    if (modo === 'pendulo' && !prefersReduzido) tPendulo += dt; // giro visual em tempo real, não afeta a física fechada
     atualizar();
     desenhar();
   }

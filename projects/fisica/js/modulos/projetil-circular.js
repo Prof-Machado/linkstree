@@ -887,6 +887,19 @@ export function montar(container /*, utilidades */) {
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(0, c.py(0)); ctx.lineTo(c.w, c.py(0)); ctx.stroke();
 
+    // régua no chão: ticks numerados a cada 5m (fita métrica, estilo PhET)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(169,211,255,0.32)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(169,211,255,0.55)';
+    ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'center';
+    const passoRegua = 5;
+    for (let x = 0; x <= c.m.xMax; x += passoRegua) {
+      const rpx = c.px(x), rpy = c.py(0);
+      ctx.beginPath(); ctx.moveTo(rpx, rpy); ctx.lineTo(rpx, rpy - 6); ctx.stroke();
+      if (x > 0) ctx.fillText(String(x), rpx, rpy + 13);
+    }
+    ctx.restore();
+
     // parábola de segurança (overlay opcional)
     if (chkParabola.checked) {
       const v0ref = rodando ? ref.v0 : v.v0;
@@ -914,26 +927,75 @@ export function montar(container /*, utilidades */) {
       ? alvoMovelPosAlvo(xAlvo, yAlvo, Math.min(tSim, ref.tQueda))
       : { x: xAlvo, y: yAlvo };
     const avDesenho = { x: c.px(alvoAtivo.x), y: c.py(alvoAtivo.y) };
-    ctx.fillStyle = 'rgba(255,159,10,0.75)';
-    ctx.beginPath(); ctx.moveTo(avDesenho.x, avDesenho.y); ctx.lineTo(avDesenho.x - 9, avDesenho.y + 14); ctx.lineTo(avDesenho.x + 9, avDesenho.y + 14); ctx.closePath(); ctx.fill();
+    // alvo bullseye (3 anéis concêntricos) + haste fina até o chão quando
+    // suspenso — troca a bandeirinha triangular por algo mais reconhecível.
+    if (alvoAtivo.y > 0.05) {
+      ctx.strokeStyle = 'rgba(169,211,255,0.3)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(avDesenho.x, avDesenho.y); ctx.lineTo(avDesenho.x, c.py(0)); ctx.stroke();
+    }
+    const aneisAlvo = [
+      { raio: 11, cor: 'rgba(255,69,58,0.85)' },
+      { raio: 7.5, cor: 'rgba(234,244,255,0.9)' },
+      { raio: 4, cor: 'rgba(255,69,58,0.85)' },
+    ];
+    aneisAlvo.forEach((anel) => {
+      ctx.fillStyle = anel.cor;
+      ctx.beginPath(); ctx.arc(avDesenho.x, avDesenho.y, anel.raio, 0, Math.PI * 2); ctx.fill();
+    });
     void av;
 
     // posição atual (fórmula fechada é a verdade; integração só anima)
     const t = emVooOuPousado ? Math.min(tSim, ref.tQueda) : 0;
     const p = emVooOuPousado ? projPos(0, ref.y0, ref.v0, ref.theta, t) : { x: 0, y: v.y0, vx: v.v0 * Math.cos(thetaRad), vy: v.v0 * Math.sin(thetaRad) };
 
-    // trajetória (traço fino, enquanto em voo ou já pousado)
-    if (emVooOuPousado) {
-      ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1.5;
+    // canhão: pedestal fixo + barril que gira com o ângulo mirado (ou o
+    // ângulo real do voo, enquanto em voo/pousado) — substitui o projétil
+    // "nascendo do nada" em (0,y0).
+    const anguloCanhao = emVooOuPousado ? ref.theta : thetaRad;
+    const origemX = c.px(0), origemY = c.py(emVooOuPousado ? ref.y0 : v.y0);
+    ctx.save();
+    ctx.fillStyle = 'rgba(169,211,255,0.22)';
+    ctx.fillRect(origemX - 11, origemY, 22, 11);
+    ctx.translate(origemX, origemY);
+    ctx.rotate(-anguloCanhao);
+    ctx.fillStyle = 'rgba(169,211,255,0.42)';
+    ctx.fillRect(0, -3.5, 26, 7);
+    ctx.restore();
+
+    // cota do alcance (régua com valor de R), só depois de pousar
+    if (terminado) {
+      const x0px = c.px(0), xRpx = c.px(ref.R), yCota = c.py(0) + 22;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,214,10,0.65)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x0px, yCota); ctx.lineTo(xRpx, yCota); ctx.stroke();
       ctx.beginPath();
-      const passos = 40;
-      for (let i = 0; i <= passos; i++) {
-        const ti = (t * i) / passos;
-        const pi = projPos(0, ref.y0, ref.v0, ref.theta, ti);
-        const px = c.px(pi.x), py = c.py(pi.y);
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-      }
+      ctx.moveTo(x0px, yCota - 4); ctx.lineTo(x0px, yCota + 4);
+      ctx.moveTo(xRpx, yCota - 4); ctx.lineTo(xRpx, yCota + 4);
       ctx.stroke();
+      ctx.fillStyle = '#ffd60a'; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('R = ' + fmt(ref.R, 1) + ' m', (x0px + xRpx) / 2, yCota + 14);
+      ctx.restore();
+    }
+
+    // trajetória: pontos a cada 0,1s (não traço contínuo) + ápice
+    // destacado em verde (quando vy troca de sinal) — leitura visual do
+    // "relógio" do voo, sem mexer na física (ref.* já vem pronto).
+    if (emVooOuPousado) {
+      ctx.fillStyle = 'rgba(169,211,255,0.55)';
+      const passoT = 0.1;
+      for (let ti = 0; ti <= t + 1e-9; ti += passoT) {
+        const tc = Math.min(ti, t);
+        const pi = projPos(0, ref.y0, ref.v0, ref.theta, tc);
+        const px = c.px(pi.x), py = c.py(pi.y);
+        ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      const tApice = ref.theta > 0 ? (ref.v0 * Math.sin(ref.theta)) / G : -1;
+      if (tApice > 0 && tApice <= t) {
+        const pApice = projPos(0, ref.y0, ref.v0, ref.theta, tApice);
+        const apx = c.px(pApice.x), apy = c.py(pApice.y);
+        ctx.fillStyle = '#30d158';
+        ctx.beginPath(); ctx.arc(apx, apy, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     const bx = c.px(p.x), by = c.py(p.y);
@@ -987,6 +1049,37 @@ export function montar(container /*, utilidades */) {
     // centro
     ctx.fillStyle = 'rgba(169,211,255,0.5)';
     ctx.beginPath(); ctx.arc(c.cx, c.cy, 2.5, 0, Math.PI * 2); ctx.fill();
+
+    // marca fixa em θ=0 + arco preenchido do ângulo já percorrido desde o
+    // início do giro (θ cresce anti-horário em coordenadas de mundo; na
+    // tela, y é invertido, então o ângulo de canvas é −θ).
+    const raioPx = r * c.escala;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(234,244,255,0.55)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(c.cx, c.cy); ctx.lineTo(c.cx + raioPx, c.cy); ctx.stroke();
+    if (rodando && Math.abs(theta - theta0) > 1e-6) {
+      // Preenche o setor traçando os pontos reais do percurso (em vez de
+      // confiar no parâmetro anti-horário do ctx.arc, que exigia acertar
+      // o sentido manualmente e preenchia o arco maior/reflexo por engano)
+      // — assim o setor desenhado é sempre exatamente o arco percorrido.
+      // theta-theta0 cresce sem limite enquanto gira; mostramos só a volta
+      // atual (mod 2π com o sinal preservado), senão depois de 1+ volta
+      // completa o setor fica permanentemente cheio (disco sólido).
+      let deltaVolta = theta - theta0;
+      deltaVolta -= Math.trunc(deltaVolta / (Math.PI * 2)) * Math.PI * 2;
+      const thetaInicioVolta = theta - deltaVolta;
+      ctx.fillStyle = 'rgba(255,159,10,0.18)';
+      ctx.beginPath();
+      ctx.moveTo(c.cx, c.cy);
+      const passosArco = Math.max(2, Math.ceil(Math.abs(deltaVolta) / 0.12));
+      for (let i = 0; i <= passosArco; i++) {
+        const th = thetaInicioVolta + deltaVolta * (i / passosArco);
+        ctx.lineTo(c.cx + Math.cos(th) * raioPx, c.cy - Math.sin(th) * raioPx);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
 
     const bx = c.cx + bx0 * c.escala, by = c.cy - by0 * c.escala;
 

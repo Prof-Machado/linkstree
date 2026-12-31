@@ -91,7 +91,8 @@ export function raioCoriolisTerra(v, omega, latRad) { return v / (2 * omega * Ma
 const COR_P = '#ff9f0a';      // peso/aceleração (laranja)
 const COR_RES = '#ff453a';    // resultante/normal (vermelho)
 const COR_V = '#5aa8f5';      // velocidade
-const COR_INERCIA = '#5e5ce6'; // centrífuga/Coriolis (roxo/índigo)
+const COR_INERCIA = '#5e5ce6';  // centrífuga (roxo/índigo)
+const COR_CORIOLIS = '#64d2ff'; // Coriolis (ciano) — cor exclusiva, nunca reaproveitada
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
@@ -334,10 +335,20 @@ export function montar(container, utilidades) {
   // ----- disco/topo: trajetória lançada (MRU no chão, fórmula fechada) -----
   let lancamento = null; // { p0, v0, t }
   let arrastandoBola = false;
+  // ----- disco/topo: ângulo acumulado de giro visual do disco (-ω·t), para
+  // o traçado radial realmente girar na tela (item A da espec visual) -----
+  let tGiroDisco = 0;
 
   // --------------------------------------------------------
   // CAPÍTULO 06: TROCA DE SUB-MÓDULO / ORIENTAÇÃO / OBJETO / VISTA
   // --------------------------------------------------------
+  // Inset (#fiInset) é reaproveitado em dois contextos: pêndulo do carrinho
+  // horizontal (sempre existiu) e, agora, vista do chão do disco (item B).
+  function atualizarInsetVisivel() {
+    inset.style.display = (modulo === 'elevador' && orientacao === 'horizontal') || (modulo === 'disco' && vista === 'topo')
+      ? 'block' : 'none';
+  }
+
   function selecionarModulo(novo) {
     modulo = novo;
     abasMod.forEach((b) => { const at = b.dataset.mod === modulo; b.classList.toggle('is-active', at); b.setAttribute('aria-selected', String(at)); });
@@ -345,7 +356,7 @@ export function montar(container, utilidades) {
     cardHorizontal.hidden = !(modulo === 'elevador' && orientacao === 'horizontal');
     cardDisco.hidden = modulo !== 'disco';
     container.querySelector('#fiCardOrient').hidden = modulo !== 'elevador';
-    inset.style.display = (modulo === 'elevador' && orientacao === 'horizontal') ? 'block' : 'none';
+    atualizarInsetVisivel();
     reiniciar();
   }
   abasMod.forEach((b) => b.addEventListener('click', () => selecionarModulo(b.dataset.mod)));
@@ -355,7 +366,7 @@ export function montar(container, utilidades) {
     abasOr.forEach((b) => { const at = b.dataset.or === orientacao; b.classList.toggle('is-active', at); b.setAttribute('aria-selected', String(at)); });
     cardVertical.hidden = orientacao !== 'vertical';
     cardHorizontal.hidden = orientacao !== 'horizontal';
-    inset.style.display = orientacao === 'horizontal' ? 'block' : 'none';
+    atualizarInsetVisivel();
     reiniciar();
   }
   abasOr.forEach((b) => b.addEventListener('click', () => selecionarOrientacao(b.dataset.or)));
@@ -376,6 +387,7 @@ export function montar(container, utilidades) {
     linhaTopo.hidden = vista !== 'topo';
     linhaBalde.hidden = vista !== 'balde';
     linhaTerra.hidden = vista !== 'terra';
+    atualizarInsetVisivel();
     // reiniciar (não só desenhar) — senão Balde/Terra herdam o status/dica de
     // "Saiu do disco"/"Em voo" deixado pelo Topo.
     reiniciar();
@@ -482,7 +494,7 @@ export function montar(container, utilidades) {
     estadoEl.textContent = estado;
   }
   function reiniciar() {
-    mola = null; lancamento = null; arrastandoBola = false; pausado = false;
+    mola = null; lancamento = null; arrastandoBola = false; pausado = false; tGiroDisco = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = modulo === 'elevador'
       ? (orientacao === 'vertical' ? 'Ajuste a aceleração do elevador' : 'Escolha o objeto e ajuste A')
@@ -598,10 +610,19 @@ export function montar(container, utilidades) {
     const a = aAtual(), m = massaAtual();
     const N = normalElevador(m, a), P = m * G;
 
-    // poço em corte lateral
+    // poço em corte lateral, com hachuras no trilho (item E: leitura visual
+    // de "compartimento fechado", só acabamento — nenhuma física nova)
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     const poçoX = w * 0.42, poçoW = Math.min(120, w * 0.28);
     ctx.strokeRect(poçoX - poçoW / 2, 16, poçoW, h - 32);
+    ctx.strokeStyle = 'rgba(169,211,255,0.30)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 14; i++) {
+      const y = 16 + (h - 32) * i / 14;
+      ctx.beginPath();
+      ctx.moveTo(poçoX - poçoW / 2, y); ctx.lineTo(poçoX - poçoW / 2 - 6, y + 6);
+      ctx.moveTo(poçoX + poçoW / 2, y); ctx.lineTo(poçoX + poçoW / 2 + 6, y + 6);
+      ctx.stroke();
+    }
 
     // cabine (sobe/desce visualmente com a direção de a, sem física de posição —
     // o invariante é a leitura, não um deslocamento animado)
@@ -609,6 +630,9 @@ export function montar(container, utilidades) {
     ctx.fillStyle = 'rgba(94,92,230,0.25)'; ctx.strokeStyle = COR_INERCIA; ctx.lineWidth = 1.6;
     ctx.fillRect(poçoX - poçoW / 2 + 8, cabY, poçoW - 16, 70);
     ctx.strokeRect(poçoX - poçoW / 2 + 8, cabY, poçoW - 16, 70);
+    // sombra/chão na base da cabine, pra dar noção de piso dentro dela
+    ctx.fillStyle = 'rgba(10,17,28,0.35)';
+    ctx.beginPath(); ctx.ellipse(poçoX, cabY + 70 + 4, (poçoW - 16) / 2 - 4, 4, 0, 0, Math.PI * 2); ctx.fill();
 
     // pessoa na balança (círculo simples)
     const px = poçoX, py = cabY + 70;
@@ -642,6 +666,13 @@ export function montar(container, utilidades) {
     // carroceria (retângulo acelerando, seta de A no teto)
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.strokeRect(24, meio - 40, w - 48, 80);
+    // pista tracejada sob a carroceria + rodas (item E: sugere deslocamento
+    // horizontal, só acabamento — nenhuma física nova)
+    ctx.strokeStyle = 'rgba(169,211,255,0.18)'; ctx.lineWidth = 1.4; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(24, meio + 46); ctx.lineTo(w - 24, meio + 46); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(169,211,255,0.4)';
+    ctx.beginPath(); ctx.arc(24 + 20, meio + 40, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w - 24 - 20, meio + 40, 6, 0, Math.PI * 2); ctx.fill();
     const lenA = escalaVetor(A, Math.max(0.5, 5), 30);
     if (lenA > 0) {
       seta(ctx, w / 2 - lenA, meio - 54, w / 2 + lenA, meio - 54, COR_P, 1.4, false);
@@ -700,6 +731,32 @@ export function montar(container, utilidades) {
     ctxInset.textAlign = 'center'; ctxInset.fillText('β=' + fmt(beta * 180 / Math.PI, 0) + '°', w / 2, h - 6);
   }
 
+  // Vista dupla (item B): o inset mostra sempre a vista do chão (disco
+  // girando de verdade, bola em MRU reto) — ao lado da vista principal, que
+  // segue o checkbox. É a comparação simultânea que a literatura (EJS
+  // Coriolis2D, arXiv 1902.10216) aponta como o que faz o conceito "clicar".
+  function desenharDiscoInset() {
+    prepararTela(inset, ctxInset);
+    const w = inset.clientWidth, h = inset.clientHeight;
+    ctxInset.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2, raioPx = Math.min(w, h) * 0.42;
+    const omega = omegaAtual();
+    desenharDiscoTopoBase(ctxInset, cx, cy, raioPx, omega * tGiroDisco);
+    const pxPorM = raioPx / RAIO_DISCO;
+    const m2p = (p) => ({ x: cx + p.x * pxPorM, y: cy - p.y * pxPorM });
+    if (lancamento) {
+      const t = lancamento.t;
+      const trilho = amostrarTrajetoriaChao(lancamento.p0, lancamento.v0, t, 20);
+      ctxInset.strokeStyle = COR_V; ctxInset.lineWidth = 1.4; ctxInset.beginPath();
+      trilho.forEach((p, i) => { const px = m2p(p); if (i === 0) ctxInset.moveTo(px.x, px.y); else ctxInset.lineTo(px.x, px.y); });
+      ctxInset.stroke();
+      const pAtual = m2p({ x: lancamento.p0.x + lancamento.v0.x * t, y: lancamento.p0.y + lancamento.v0.y * t });
+      ctxInset.fillStyle = '#eaf4ff'; ctxInset.beginPath(); ctxInset.arc(pAtual.x, pAtual.y, 5, 0, Math.PI * 2); ctxInset.fill();
+    }
+    ctxInset.font = '600 10px -apple-system, system-ui, sans-serif'; ctxInset.fillStyle = 'rgba(234,244,255,0.85)';
+    ctxInset.textAlign = 'center'; ctxInset.fillText('chão (inercial)', w / 2, h - 6);
+  }
+
   // --------------------------------------------------------
   // CAPÍTULO 15: DESENHO — DISCO (TOPO, BALDE, TERRA)
   // --------------------------------------------------------
@@ -712,19 +769,48 @@ export function montar(container, utilidades) {
     return pts;
   }
 
+  // Contorno + padrão radial ("pizza" de 10 fatias claro/escuro) + cruz,
+  // tudo rotacionado por `ang` com a própria `rotacionar()` da física —
+  // é o que torna o giro do disco (item A) visível de verdade na tela.
+  // Reaproveitado pelo canvas principal e pelo inset (item B, vista dupla).
+  function desenharDiscoTopoBase(cv, cx, cy, raioPx, ang) {
+    const N_FATIAS = 10;
+    for (let i = 0; i < N_FATIAS; i++) {
+      cv.fillStyle = i % 2 === 0 ? 'rgba(169,211,255,0.22)' : 'rgba(169,211,255,0.08)';
+      cv.beginPath(); cv.moveTo(cx, cy);
+      const a0 = (i / N_FATIAS) * Math.PI * 2, a1 = ((i + 1) / N_FATIAS) * Math.PI * 2;
+      for (let s = 0; s <= 6; s++) {
+        const a = a0 + (a1 - a0) * (s / 6);
+        const pMundo = rotacionar({ x: Math.cos(a) * RAIO_DISCO, y: Math.sin(a) * RAIO_DISCO }, ang);
+        const px = cx + pMundo.x * (raioPx / RAIO_DISCO), py = cy - pMundo.y * (raioPx / RAIO_DISCO);
+        cv.lineTo(px, py);
+      }
+      cv.closePath(); cv.fill();
+    }
+    cv.strokeStyle = 'rgba(169,211,255,0.28)'; cv.lineWidth = 2;
+    cv.beginPath(); cv.arc(cx, cy, raioPx, 0, Math.PI * 2); cv.stroke();
+    cv.setLineDash([4, 4]);
+    const e1 = rotacionar({ x: RAIO_DISCO, y: 0 }, ang), e2 = rotacionar({ x: 0, y: RAIO_DISCO }, ang);
+    const esc = raioPx / RAIO_DISCO;
+    cv.beginPath();
+    cv.moveTo(cx - e1.x * esc, cy + e1.y * esc); cv.lineTo(cx + e1.x * esc, cy - e1.y * esc);
+    cv.moveTo(cx - e2.x * esc, cy + e2.y * esc); cv.lineTo(cx + e2.x * esc, cy - e2.y * esc);
+    cv.stroke();
+    cv.setLineDash([]);
+  }
+
   function desenharDiscoTopo() {
     const w = tela.clientWidth, h = tela.clientHeight;
     const cx = w / 2, cy = h / 2, raioPx = Math.min(w, h) * 0.42;
     discoGeom = { cx, cy, pxPorM: raioPx / RAIO_DISCO };
     const omega = omegaAtual();
     const emDisco = refDisco.checked;
+    // ângulo visual do disco: no referencial do chão ele gira +ω·t de verdade;
+    // no referencial do disco (checkbox marcado) ele é, por definição, o que
+    // fica parado — quem gira na tela é o resto do mundo (a trajetória).
+    const angGiro = emDisco ? 0 : omega * tGiroDisco;
 
-    // disco (gira visualmente só como referência; a trajetória é que importa)
-    ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(cx - raioPx, cy); ctx.lineTo(cx + raioPx, cy); ctx.moveTo(cx, cy - raioPx); ctx.lineTo(cx, cy + raioPx); ctx.stroke();
-    ctx.setLineDash([]);
+    desenharDiscoTopoBase(ctx, cx, cy, raioPx, angGiro);
 
     if (lancamento) {
       const t = lancamento.t;
@@ -768,8 +854,8 @@ export function montar(container, utilidades) {
           const lenCor = escalaVetor(magCor, refF, 24);
           const dirCor = { x: fCor.x / magCor, y: fCor.y / magCor };
           const p2 = mundoParaPxDisco({ x: pAtual.x + dirCor.x * lenCor / discoGeom.pxPorM, y: pAtual.y + dirCor.y * lenCor / discoGeom.pxPorM });
-          seta(ctx, bp.x, bp.y, p2.x, p2.y, COR_INERCIA, 1.4, true);
-          rotuloVetor(ctx, 'F_cor', bp.x, bp.y, p2.x, p2.y, -10, COR_INERCIA);
+          seta(ctx, bp.x, bp.y, p2.x, p2.y, COR_CORIOLIS, 1.4, true);
+          rotuloVetor(ctx, 'F_cor', bp.x, bp.y, p2.x, p2.y, -10, COR_CORIOLIS);
         }
       }
     } else {
@@ -777,7 +863,9 @@ export function montar(container, utilidades) {
       ctx.fillStyle = '#eaf4ff'; ctx.beginPath(); ctx.arc(bp.x, bp.y, 8, 0, Math.PI * 2); ctx.fill();
     }
 
-    legenda(ctx, h, emDisco ? [{ texto: 'traj.', cor: COR_V }, { texto: 'F_cent/F_cor', cor: COR_INERCIA }] : [{ texto: 'traj.', cor: COR_V }]);
+    legenda(ctx, h, emDisco
+      ? [{ texto: 'traj.', cor: COR_V }, { texto: 'F_cent', cor: COR_INERCIA }, { texto: 'F_cor', cor: COR_CORIOLIS }]
+      : [{ texto: 'traj.', cor: COR_V }]);
   }
 
   function desenharBalde() {
@@ -824,7 +912,7 @@ export function montar(container, utilidades) {
     ctx.globalAlpha = estado === 'Pausado' ? 0.85 : 1;
     if (modulo === 'elevador' && orientacao === 'vertical') desenharElevador();
     else if (modulo === 'elevador' && orientacao === 'horizontal') { desenharCarrinho(); desenharPenduloInset(); }
-    else if (vista === 'topo') desenharDiscoTopo();
+    else if (vista === 'topo') { desenharDiscoTopo(); desenharDiscoInset(); }
     else if (vista === 'balde') desenharBalde();
     else desenharTerra();
     ctx.restore();
@@ -841,6 +929,10 @@ export function montar(container, utilidades) {
     if (!ultimo) ultimo = agora;
     let dt = Math.min((agora - ultimo) / 1000, 0.05);
     ultimo = agora;
+
+    // disco gira sempre que a aba está ativa (ω é propriedade do disco, não
+    // do lançamento da bola) — é o que torna o referencial girante visível.
+    if (modulo === 'disco' && vista === 'topo' && !pausado) tGiroDisco += dt;
 
     if (estado === 'Rodando' && !pausado) {
       if (modulo === 'elevador' && orientacao === 'horizontal' && objeto === 'mola') {

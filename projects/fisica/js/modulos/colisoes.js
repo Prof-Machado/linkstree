@@ -374,6 +374,7 @@ export function montar(container, utilidades) {
   let p1 = { x: -6, y: 0 }, p2 = { x: 6, y: 0 };
   let v1 = { x: 5, y: 0 }, v2 = { x: -3, y: 0 };
   let v1Depois = null, v2Depois = null, p1Col = null, p2Col = null;
+  let flashT0 = null, flashPonto = null; // instante/ponto do impacto, só para o anel visual
   let invariante = null; // { pAntes, pDepois, keAntes, keDepois, deltaKe }
   let cmInfo = null; // { vcm, v1cmAntes, v2cmAntes, v1cmDepois, v2cmDepois, chi }
   // quique
@@ -477,6 +478,7 @@ export function montar(container, utilidades) {
     rodando = false; pausado = false; terminado = false;
     tSim = 0; tColisao = null; colidiuJa = false;
     v1Depois = null; v2Depois = null; invariante = null;
+    flashT0 = null; flashPonto = null;
     quiques = []; segmentos = []; duracaoQuique = 0; linhaAtual = -1;
     corpoQuique.innerHTML = '';
     penduloEstado = 'configurando'; penduloInfo = null; penduloAngulo = 0;
@@ -515,6 +517,8 @@ export function montar(container, utilidades) {
     const dx = p2Col.x - p1Col.x, dy = p2Col.y - p1Col.y;
     const dist = Math.hypot(dx, dy) || 1;
     const normal = { x: dx / dist, y: dy / dist };
+    flashT0 = tColisao;
+    flashPonto = { x: (p1Col.x + p2Col.x) / 2, y: (p1Col.y + p2Col.y) / 2 };
     const keAntes = energiaCinetica(par.m1, v1) + energiaCinetica(par.m2, v2);
     const pAntes = { x: par.m1 * v1.x + par.m2 * v2.x, y: par.m1 * v1.y + par.m2 * v2.y };
     const r = colisao2D(par.m1, v1, par.m2, v2, par.e, normal);
@@ -662,10 +666,80 @@ export function montar(container, utilidades) {
   // CAPÍTULO 07: VETORES NA CENA (padrão comum: momento, teal)
   // --------------------------------------------------------
   const COR_P = '#40cbe0';
+  const COR1 = '#5aa8f5', COR2 = '#ff9f0a'; // cor própria de cada corpo (bola E vetor)
   const REF_P = 40; // kg·m/s típico do módulo (m~5kg, v~8m/s)
 
   function compPx(mag) {
     return Math.min(70, Math.max(12, 26 * Math.cbrt(Math.abs(mag) / REF_P)));
+  }
+
+  // Escurece uma cor hex (#rrggbb) por um fator 0..1 — usado nos
+  // gradientes de volume (esfera/bloco) sem precisar de nova lib.
+  function escurecer(hex, fator) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.round(((n >> 16) & 255) * fator);
+    const g2 = Math.round(((n >> 8) & 255) * fator);
+    const b = Math.round((n & 255) * fator);
+    return 'rgb(' + r + ',' + g2 + ',' + b + ')';
+  }
+
+  // Esfera com volume real: sombra de contato elíptica (profundidade)
+  // + gradiente radial deslocado (luz incidindo de cima-esquerda).
+  function desenharEsfera(g, x, y, r, cor, alpha, tracejado) {
+    g.save();
+    g.globalAlpha = alpha * 0.35;
+    g.beginPath();
+    g.ellipse(x, y + r * 0.78, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+    g.fillStyle = '#000';
+    g.fill();
+    g.restore();
+
+    const grad = g.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r * 1.05);
+    grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(0.25, cor);
+    grad.addColorStop(1, escurecer(cor, 0.5));
+    g.save();
+    g.globalAlpha = alpha;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = grad; g.fill();
+    g.restore();
+    if (tracejado) {
+      g.save();
+      g.setLineDash([3, 3]); g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = 1;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+      g.restore();
+    }
+  }
+
+  // Momenta diagram (PhET Collision Lab): p1 a partir do centro do
+  // quadro, p2 emendado tip-to-tail na ponta de p1, soma tracejada —
+  // reaproveita só os vetores já calculados na cena (sem física nova).
+  function desenharMomentaDiagram(g, w, h, m1, v1v, m2, v2v) {
+    const px1 = { x: m1 * v1v.x, y: m1 * v1v.y };
+    const px2 = { x: m2 * v2v.x, y: m2 * v2v.y };
+    const ptot = { x: px1.x + px2.x, y: px1.y + px2.y };
+    const magMax = Math.max(Math.hypot(px1.x, px1.y), Math.hypot(px2.x, px2.y), Math.hypot(ptot.x, ptot.y), 1e-6);
+    const lado = 90, escala = (lado * 0.38) / magMax;
+    const ox = w - lado - 10, oy = 10;
+    g.save();
+    g.globalAlpha = 0.9;
+    g.fillStyle = 'rgba(10,17,28,0.55)';
+    g.fillRect(ox, oy, lado, lado);
+    g.strokeStyle = 'rgba(169,211,255,0.25)'; g.lineWidth = 1;
+    g.strokeRect(ox, oy, lado, lado);
+    const cx = ox + lado / 2, cy = oy + lado / 2;
+    const p1x = cx + px1.x * escala, p1y = cy - px1.y * escala;
+    g.lineWidth = 2; g.lineCap = 'round';
+    g.strokeStyle = COR1; seta(g, cx, cy, p1x, p1y);
+    const p2x = p1x + px2.x * escala, p2y = p1y - px2.y * escala;
+    g.strokeStyle = COR2; seta(g, p1x, p1y, p2x, p2y);
+    g.setLineDash([3, 3]); g.strokeStyle = COR_P; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(p2x, p2y); g.stroke();
+    g.setLineDash([]);
+    g.font = '600 9px system-ui, sans-serif'; g.fillStyle = '#9fc3e0';
+    g.fillText('p1+p2', ox + 4, oy + lado - 4);
+    g.restore();
   }
 
   function seta(g, x0, y0, x1, y1) {
@@ -684,18 +758,19 @@ export function montar(container, utilidades) {
     g.fillStyle = cor || COR_P; g.fillText(texto, x, y);
   }
 
-  function vetorMomento(g, corpoPx, corpoPy, m, v, opacidade) {
+  function vetorMomento(g, corpoPx, corpoPy, m, v, opacidade, cor) {
     const mag = m * Math.hypot(v.x, v.y);
     if (mag < 1e-6) return;
     const L = compPx(mag);
     const ang = Math.atan2(v.y, v.x);
     const x1 = corpoPx + L * Math.cos(ang), y1 = corpoPy + L * Math.sin(ang);
+    const corVetor = cor || COR_P;
     g.save();
-    g.globalAlpha = opacidade; g.strokeStyle = COR_P; g.lineWidth = 1.6;
+    g.globalAlpha = opacidade; g.strokeStyle = corVetor; g.lineWidth = 2.2; g.lineCap = 'round';
     seta(g, corpoPx, corpoPy, x1, y1);
     g.restore();
     g.save(); g.globalAlpha = Math.min(1, opacidade + 0.2);
-    rotuloHalo(g, 'p=' + fmt(mag, 1), x1 + 6 * Math.cos(ang + Math.PI / 2), y1 + 6 * Math.sin(ang + Math.PI / 2));
+    rotuloHalo(g, 'p=' + fmt(mag, 1), x1 + 6 * Math.cos(ang + Math.PI / 2), y1 + 6 * Math.sin(ang + Math.PI / 2), corVetor);
     g.restore();
   }
 
@@ -779,17 +854,34 @@ export function montar(container, utilidades) {
       ctxAlvo.restore();
     }
 
-    [{ x: c1x, y: c1y, r: raioPx1, cor: '#5aa8f5' }, { x: c2x, y: c2y, r: raioPx2, cor: '#ff9f0a' }]
+    [{ x: c1x, y: c1y, r: raioPx1, cor: COR1 }, { x: c2x, y: c2y, r: raioPx2, cor: COR2 }]
       .forEach((b) => {
-        ctxAlvo.beginPath(); ctxAlvo.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctxAlvo.fillStyle = b.cor; ctxAlvo.globalAlpha = rodando || terminado ? 1 : 0.85; ctxAlvo.fill();
-        ctxAlvo.globalAlpha = 1;
-        if (!rodando && !terminado) { ctxAlvo.setLineDash([3, 3]); ctxAlvo.strokeStyle = 'rgba(255,255,255,0.4)'; ctxAlvo.lineWidth = 1; ctxAlvo.stroke(); ctxAlvo.setLineDash([]); }
+        desenharEsfera(ctxAlvo, b.x, b.y, b.r, b.cor, rodando || terminado ? 1 : 0.85, !rodando && !terminado);
       });
 
+    // flash no instante exato do contato: anel branco que cresce e
+    // desvanece em ~0,12s, centrado no ponto médio do contato.
+    if (!noCm && flashT0 != null) {
+      const dtFlash = tSim - flashT0;
+      const DUR_FLASH = 0.12;
+      if (dtFlash >= 0 && dtFlash < DUR_FLASH) {
+        const fx = mParaPx(flashPonto.x, w), fy = yParaPx(flashPonto.y, h);
+        const fase = dtFlash / DUR_FLASH;
+        ctxAlvo.save();
+        ctxAlvo.globalAlpha = 1 - fase;
+        ctxAlvo.strokeStyle = '#ffffff'; ctxAlvo.lineWidth = 3;
+        ctxAlvo.beginPath(); ctxAlvo.arc(fx, fy, 6 + fase * 26, 0, Math.PI * 2); ctxAlvo.stroke();
+        ctxAlvo.restore();
+      }
+    }
+
     const depoisJa = colidiuJa;
-    vetorMomento(ctxAlvo, c1x, c1y, par.m1, vv1, depoisJa ? 1 : 0.4);
-    vetorMomento(ctxAlvo, c2x, c2y, par.m2, vv2, depoisJa ? 1 : 0.4);
+    vetorMomento(ctxAlvo, c1x, c1y, par.m1, vv1, depoisJa ? 1 : 0.4, COR1);
+    vetorMomento(ctxAlvo, c2x, c2y, par.m2, vv2, depoisJa ? 1 : 0.4, COR2);
+
+    // momenta diagram só na cena do laboratório (não na cópia do CM,
+    // que já tem sua própria bolinha-fantasma como referência).
+    if (!noCm) desenharMomentaDiagram(ctxAlvo, w, h, par.m1, vv1, par.m2, vv2);
 
     ctxAlvo.font = '600 11px system-ui, sans-serif';
     ctxAlvo.fillStyle = 'rgba(10,17,28,0.55)';
@@ -822,9 +914,7 @@ export function montar(container, utilidades) {
     const info = segmentos.length ? alturaQuique(Math.min(tSim, duracaoQuique)) : { y: parseFloat(rH0.value), indice: -1, acabou: false };
     if (segmentos.length) atualizarTabelaQuique(info.indice);
     const bx = w / 2, by = chaoY - info.y * pxPorMetro;
-    ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2);
-    ctx.fillStyle = '#ff9f0a'; ctx.globalAlpha = rodando || terminado ? 1 : 0.85; ctx.fill(); ctx.globalAlpha = 1;
-    if (!rodando && !terminado) { ctx.setLineDash([3, 3]); ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.stroke(); ctx.setLineDash([]); }
+    desenharEsfera(ctx, bx, by, 10, COR2, rodando || terminado ? 1 : 0.85, !rodando && !terminado);
 
     // vetor velocidade vertical (azul), só enquanto roda
     if (rodando && segmentos.length) {
@@ -859,8 +949,17 @@ export function montar(container, utilidades) {
     const blocoX = pivoX + L * pxPorMetro * Math.sin(penduloAngulo);
     const blocoY = pivoY + L * pxPorMetro * Math.cos(penduloAngulo);
 
-    ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(pivoX, pivoY); ctx.lineTo(blocoX, blocoY); ctx.stroke();
+    // suporte em "T" no pivô — deixa de ser corda saindo do vazio
+    ctx.strokeStyle = 'rgba(169,211,255,0.45)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(pivoX - 16, pivoY - 8); ctx.lineTo(pivoX + 16, pivoY - 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pivoX, pivoY - 8); ctx.lineTo(pivoX, pivoY); ctx.stroke();
+
+    // corda com leve curvatura de tensão (sag cresce com o ângulo)
+    const sag = 4 * Math.sin(penduloAngulo);
+    const meioX = (pivoX + blocoX) / 2 + sag * Math.cos(penduloAngulo);
+    const meioY = (pivoY + blocoY) / 2 - sag * Math.sin(penduloAngulo);
+    ctx.strokeStyle = 'rgba(169,211,255,0.5)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(pivoX, pivoY); ctx.quadraticCurveTo(meioX, meioY, blocoX, blocoY); ctx.stroke();
     ctx.beginPath(); ctx.arc(pivoX, pivoY, 4, 0, Math.PI * 2); ctx.fillStyle = '#e8f1f7'; ctx.fill();
 
     // bala: visível só enquanto "voando"; some depois, embutida no bloco
@@ -870,13 +969,31 @@ export function montar(container, utilidades) {
       ctx.beginPath(); ctx.arc(bx, blocoY, 4, 0, Math.PI * 2); ctx.fillStyle = '#ff453a'; ctx.fill();
     }
 
-    ctx.beginPath(); ctx.rect(blocoX - 16, blocoY - 12, 32, 24); ctx.fillStyle = '#ff9f0a'; ctx.fill();
+    // bloco com volume: gradiente linear topo claro → base escura
+    const bw = 32, bh = 24;
+    const gradBloco = ctx.createLinearGradient(0, blocoY - bh / 2, 0, blocoY + bh / 2);
+    gradBloco.addColorStop(0, '#ffc266');
+    gradBloco.addColorStop(1, escurecer(COR2, 0.55));
+    ctx.fillStyle = gradBloco;
+    ctx.fillRect(blocoX - bw / 2, blocoY - bh / 2, bw, bh);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1;
+    ctx.strokeRect(blocoX - bw / 2, blocoY - bh / 2, bw, bh);
 
-    // vetor momento logo após a colisão (teal, padrão do módulo):
+    // flash no instante do impacto bala→bloco (mesmo anel do modo 1D/2D)
+    if (penduloEstado === 'subindo' && tSim < 0.12) {
+      const fase = tSim / 0.12;
+      ctx.save();
+      ctx.globalAlpha = 1 - fase;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(blocoX, blocoY, 6 + fase * 22, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    // vetor momento logo após a colisão (cor do bloco, padrão do módulo):
     // só ali, nunca redesenhado durante a subida (energia ≠ colisão).
     if (penduloInfo && penduloEstado === 'subindo' && tSim < 0.08) {
       const mTotal = parseFloat(rMBala.value) / 1000 + parseFloat(rMBloco.value);
-      vetorMomento(ctx, blocoX, blocoY, mTotal, { x: 0, y: -penduloInfo.V }, 1);
+      vetorMomento(ctx, blocoX, blocoY, mTotal, { x: 0, y: -penduloInfo.V }, 1, COR2);
     }
   }
 

@@ -111,7 +111,9 @@ export function derivadaNumerica(fV, t, h) {
 // CAPÍTULO 04: GEOMETRIA DE VETORES (padrão comum, seção 0 da espec)
 // --------------------------------------------------------
 const COR_V = '#5aa8f5';   // velocidade
-const COR_A = '#ff9f0a';   // aceleração
+const COR_A = '#ff9f0a';   // peso (sempre pra baixo)
+const COR_ARR = '#6fe0c4'; // arrasto (opõe-se à velocidade)
+const COR_EQ = '#30d158';  // destaque quando peso e arrasto convergem (~terminal)
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
@@ -238,6 +240,8 @@ export function montar(container, utilidades) {
   let pausado = false;
   let voo = null; // { t, tFinal }
   const historico = []; // { t, v } pra desenhar o osciloscópio
+  const trilha = []; // { t, x } pra desenhar o rastro de posição na cena
+  let bandaCacheKey = null, bandaCacheVal = null; // memoiza a faixa de v≈0,95·v_term
 
   // --------------------------------------------------------
   // CAPÍTULO 06: TROCA DE MODELO E CONTROLES
@@ -326,6 +330,7 @@ export function montar(container, utilidades) {
     const tFinal = m.tDesc > 0 ? m.tSub + m.tDesc : Math.max(2, m.tSub + 2);
     voo = { t: 0, tFinal };
     historico.length = 0;
+    trilha.length = 0;
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
@@ -339,7 +344,7 @@ export function montar(container, utilidades) {
     estadoEl.textContent = estado;
   }
   function reiniciar() {
-    voo = null; pausado = false; historico.length = 0;
+    voo = null; pausado = false; historico.length = 0; trilha.length = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = 'Ajuste v₀ e lance';
     atualizarMedidas();
@@ -366,6 +371,24 @@ export function montar(container, utilidades) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // Altura (posição, não velocidade) em que |v| cruza 0,95·v_terminal
+  // durante a queda — só desenho, memoizado por (modelo,v0,k) porque
+  // é recalculado por varredura numérica, não vale repetir por frame.
+  function alturaBanda95(v0, k) {
+    const chave = modelo + '|' + v0 + '|' + k;
+    if (chave === bandaCacheKey) return bandaCacheVal;
+    bandaCacheKey = chave;
+    const vt = modelo === 'quad' ? vTerminalQuad(k) : -vTerminalLinear(k);
+    if (!isFinite(vt) || vt <= 0) return (bandaCacheVal = null);
+    const alvo = 0.95 * vt;
+    const tSub = modelo === 'quad' ? tSubidaQuad(v0, k) : tSubidaLinear(v0, k);
+    const passoT = 0.05, tMax = tSub + 30;
+    for (let t = tSub; t < tMax; t += passoT) {
+      if (Math.abs(vDe(t)) >= alvo) return (bandaCacheVal = xDe(t));
+    }
+    return (bandaCacheVal = null); // queda curta demais: nunca chega a 95%
+  }
+
   function desenharTrajetoria(areaX, areaW, h) {
     const v0 = v0Atual(), k = kAtual();
     const m = medidas();
@@ -375,45 +398,88 @@ export function montar(container, utilidades) {
     const topoY = margem;
     const pxPorMetro = (baseY - topoY) / (hMaxRef * 1.15);
 
-    // régua vertical
+    const bx = areaX + areaW * 0.5;
+
+    // banda de v_terminal (posição onde |v| cruza 0,95·v_term na queda)
+    const alturaBanda = alturaBanda95(v0, k);
+    if (alturaBanda != null && alturaBanda > 0 && alturaBanda < hMaxRef * 1.2) {
+      const yBanda = baseY - alturaBanda * pxPorMetro;
+      ctx.fillStyle = 'rgba(111,224,196,0.10)';
+      ctx.fillRect(areaX + 8, yBanda - 5, areaW - 16, 10);
+      ctx.strokeStyle = 'rgba(111,224,196,0.45)'; ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(areaX + 8, yBanda); ctx.lineTo(areaX + areaW - 8, yBanda); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // régua vertical com ticks a cada hMaxRef/5
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(areaX + areaW * 0.5, baseY); ctx.lineTo(areaX + areaW * 0.5, topoY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, baseY); ctx.lineTo(bx, topoY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(areaX + 10, baseY); ctx.lineTo(areaX + areaW - 10, baseY); ctx.stroke();
+    ctx.font = '500 9px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(169,211,255,0.55)'; ctx.strokeStyle = 'rgba(169,211,255,0.55)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 5; i++) {
+      const hTick = i * hMaxRef / 5;
+      const yTick = baseY - hTick * pxPorMetro;
+      ctx.beginPath(); ctx.moveTo(bx - 5, yTick); ctx.lineTo(bx + 5, yTick); ctx.stroke();
+      if (i > 0) ctx.fillText(fmt(hTick, 1), bx - 44, yTick);
+    }
 
     const xAtual = voo ? xDe(voo.t) : 0;
-    const bx = areaX + areaW * 0.5;
     const by = baseY - xAtual * pxPorMetro;
 
-    // bola
-    ctx.fillStyle = '#eaf4ff';
+    // trilha de posição: pontos do rastro recente, mais apagados quanto mais velhos
+    if (voo) {
+      trilha.forEach((p) => {
+        const alpha = clamp(1 - (voo.t - p.t) / 1.2, 0, 1) * 0.35;
+        if (alpha <= 0.01) return;
+        const py = baseY - p.x * pxPorMetro;
+        ctx.fillStyle = 'rgba(234,244,255,' + alpha.toFixed(2) + ')';
+        ctx.beginPath(); ctx.arc(bx, py, 3, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+
+    // bola com gradiente radial (dá volume sem textura)
+    const grad = ctx.createRadialGradient(bx - 2, by - 3, 1, bx, by, 8);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.45, '#eaf4ff');
+    grad.addColorStop(1, COR_V);
+    ctx.fillStyle = grad;
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
 
-    // vetores v (azul) e a (laranja) — só a haste segue a bola; os
-    // valores numéricos ficam num HUD fixo no topo (nunca em cima um
-    // do outro, mesmo quando a bola está parada e os dois vetores
-    // acabam quase colados nela).
+    // vetores: v (azul), peso (laranja, fixo pra baixo) e arrasto (verde-água,
+    // oposto a v) — duas forças separadas, não a soma pronta, pra deixar
+    // visível quando convergem perto da terminal (realce verde).
     const vAtual = voo ? vDe(voo.t) : v0;
-    const aAtual = voo ? derivadaAnalitica(vAtual, k, modelo === 'quad') : -G;
     const refV = Math.max(1, Math.abs(v0));
     const lenV = escalaVetor(vAtual, refV, 26);
     if (lenV > 0) {
       const dirV = -Math.sign(vAtual); // tela cresce pra baixo: v>0 (subindo) desenha pra cima
       seta(ctx, bx + 18, by, bx + 18, by + dirV * lenV, COR_V, 1.8, false);
     }
+    const pesoMag = G; // sempre pra baixo, não depende de v
+    const arrastoMag = modelo === 'quad' ? k * vAtual * vAtual : k * Math.abs(vAtual);
+    const equilibrio = pesoMag > 0 && Math.abs(arrastoMag - pesoMag) / pesoMag < 0.05;
+    const corPeso = equilibrio ? COR_EQ : COR_A;
+    const corArrasto = equilibrio ? COR_EQ : COR_ARR;
     const refA = Math.max(1, G * 1.5);
-    const lenA = escalaVetor(aAtual, refA, 22);
-    if (lenA > 0) {
-      const dirA = -Math.sign(aAtual);
-      seta(ctx, bx - 18, by, bx - 18, by + dirA * lenA, COR_A, 1.4, false);
+    const lenPeso = escalaVetor(pesoMag, refA, 22);
+    seta(ctx, bx - 14, by, bx - 14, by + lenPeso, corPeso, equilibrio ? 2.2 : 1.4, false);
+    const lenArrasto = escalaVetor(arrastoMag, refA, 22);
+    if (lenArrasto > 0) {
+      const dirArrasto = Math.sign(vAtual); // oposto à velocidade
+      seta(ctx, bx - 34, by, bx - 34, by + dirArrasto * lenArrasto, corArrasto, equilibrio ? 2.2 : 1.4, false);
     }
 
     ctx.font = '600 11px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.strokeStyle = 'rgba(10,17,28,0.75)'; ctx.lineWidth = 3;
     const txtV = 'v = ' + fmt(vAtual, 2) + ' m/s';
-    const txtA = 'a = ' + fmt(aAtual, 2) + ' m/s²';
+    const txtPeso = 'peso = ' + fmt(pesoMag, 2) + ' m/s²';
+    const txtArr = 'arrasto = ' + fmt(arrastoMag, 2) + ' m/s²' + (equilibrio ? ' (equilíbrio)' : '');
     ctx.strokeText(txtV, areaX + 10, topoY + 2); ctx.fillStyle = COR_V; ctx.fillText(txtV, areaX + 10, topoY + 2);
-    ctx.strokeText(txtA, areaX + 10, topoY + 18); ctx.fillStyle = COR_A; ctx.fillText(txtA, areaX + 10, topoY + 18);
+    ctx.strokeText(txtPeso, areaX + 10, topoY + 18); ctx.fillStyle = corPeso; ctx.fillText(txtPeso, areaX + 10, topoY + 18);
+    ctx.strokeText(txtArr, areaX + 10, topoY + 34); ctx.fillStyle = corArrasto; ctx.fillText(txtArr, areaX + 10, topoY + 34);
   }
 
   function desenharOsciloscopio(areaX, areaW, h) {
@@ -463,8 +529,11 @@ export function montar(container, utilidades) {
     ctx.clearRect(0, 0, w, h);
     ctx.save();
     ctx.globalAlpha = (estado === 'Pausado' || estado === 'Terminado') ? 0.85 : 1;
-    const divisor = w * 0.38;
+    // cena principal maior e o gráfico recessado (fundo escurecido) —
+    // o movimento é o protagonista, o osciloscópio é apoio de leitura.
+    const divisor = w * 0.58;
     desenharTrajetoria(0, divisor, h);
+    ctx.fillStyle = 'rgba(6,10,18,0.22)'; ctx.fillRect(divisor, 0, w - divisor, h);
     ctx.strokeStyle = 'rgba(169,211,255,0.15)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(divisor, 0); ctx.lineTo(divisor, h); ctx.stroke();
     desenharOsciloscopio(divisor, w - divisor, h);
@@ -480,6 +549,8 @@ export function montar(container, utilidades) {
     if (estado === 'Rodando' && !pausado && voo) {
       voo.t += 1 / 60;
       historico.push({ t: voo.t, v: vDe(voo.t) });
+      trilha.push({ t: voo.t, x: xDe(voo.t) });
+      while (trilha.length && voo.t - trilha[0].t > 1.2) trilha.shift(); // só os últimos ~1,2s
       if (voo.t >= voo.tFinal) {
         voo.t = voo.tFinal;
         estado = 'Terminado'; estadoEl.textContent = 'Terminado';

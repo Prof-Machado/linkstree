@@ -227,7 +227,32 @@ function fmtCientifico(valor) {
   const mant = valor / Math.pow(10, exp);
   return fmt(mant, 1) + '×10' + sobrescrito(exp);
 }
+// Mesma conta de fmtCientifico, mas em HTML com mantissa e expoente em
+// canais tipográficos distintos (arXiv 2404.15150: o que importa numa
+// ordem de grandeza é a década, não o dígito — por isso o expoente
+// ganha destaque visual sobre a mantissa).
+function fmtCientificoHTML(valor) {
+  if (!(valor > 0)) return '0';
+  const exp = Math.floor(Math.log10(valor));
+  const mant = valor / Math.pow(10, exp);
+  return '<span class="fis-mant">' + fmt(mant, 1) + '×10</span><strong class="fis-exp">' + sobrescrito(exp) + '</strong>';
+}
+console.assert(fmtCientifico(5e5).replace(/<[^>]*>/g, '') === fmtCientificoHTML(5e5).replace(/<[^>]*>/g, ''),
+  'fmtCientificoHTML deve exibir o mesmo texto de fmtCientifico, só com marcação a mais');
 function clamp(x, min, max) { return Math.min(max, Math.max(min, x)); }
+
+// Âncora relacionável por caso (McCandless: nunca número nu) — texto
+// curto e fonte citada, indexado por "id:chave" do resultado principal
+// de cada caso. Puramente descritivo: não participa de nenhum cálculo.
+const ANCORAS = {
+  '1.1:N': { texto: 'N ~ 10⁵ ≈ assentos do Maracanã', fonte: 'capacidade de estádio, ordem de grandeza' },
+  '1.3:V': { texto: 'V ~ 10⁶ m³ ≈ 400 piscinas olímpicas', fonte: 'piscina olímpica, 2500 m³' },
+  '1.4:N': { texto: 'N ~ 10¹² ≈ grãos de areia numa praia pequena', fonte: 'estimativa comparativa' },
+  '1.5:Ng': { texto: 'N ~ 10¹⁶ ≈ estrelas em 100 galáxias como a Via Láctea', fonte: 'estimativa comparativa' },
+  '1.8:M': { texto: 'M ~ 10⁵² kg ≈ massa de bilhões de galáxias', fonte: 'estimativa comparativa' },
+  '1.9:P': { texto: 'P ~ 10¹⁶ ≈ 10 mil vezes a população atual', fonte: 'ONU, população mundial ~10¹⁰' },
+  '1.16:N': { texto: 'N ~ 10⁵⁰ ≈ grãos de areia em todas as praias da Terra', fonte: 'The Sand Reckoner, Arquimedes' },
+};
 
 // --------------------------------------------------------
 // CAPÍTULO 05: CONSTRUÇÃO DO MÓDULO (DOM, sliders, régua)
@@ -358,33 +383,52 @@ export function montar(container, utilidades) {
       elPalco.innerHTML =
         '<div style="display:flex; flex-direction:column; gap:6px; padding:0 8px;">' +
           '<div style="height:28px; border-radius:8px; background:rgba(169,211,255,0.12); overflow:hidden; position:relative;">' +
-            '<div data-barraFill style="position:absolute; left:0; top:0; bottom:0; width:0%; background:#5aa8f5; transition:width .2s ease;"></div>' +
+            '<div data-barraFill style="position:absolute; left:0; top:0; bottom:0; width:0%; background:#5aa8f5; transition:width .2s ease, background-color .15s ease;"></div>' +
+            '<div data-barraMarkerLivro title="Valor do livro" style="position:absolute; top:-3px; bottom:-3px; width:0; border-left:2px dashed rgba(232,241,247,0.75); transform:translateX(-1px);"></div>' +
           '</div>' +
           '<p class="fis-rotulo" data-barraLabel style="text-align:center;">P = 0%</p>' +
         '</div>';
-      barra = { fill: $('[data-barraFill]'), label: $('[data-barraLabel]') };
+      barra = { fill: $('[data-barraFill]'), label: $('[data-barraLabel]'), markerLivro: $('[data-barraMarkerLivro]') };
       return;
     }
-    // régua: trilho com marcas de década, zona-sombra ±1 década, marcador
-    // azul (calculado) sólido e marcador cinza tracejado (livro).
+    // régua: trilho com marcas de década, zona-sombra ±1 década (o
+    // elemento mais importante do capítulo — é ela que prova a
+    // robustez de Fermi), marcador do calculado (cor confere/diverge)
+    // e marcador tracejado do livro.
     elPalco.innerHTML =
-      '<div role="img" aria-label="Régua logarítmica. Marcador azul é o valor calculado, marcador tracejado é o valor do livro." ' +
-        'style="position:relative; height:64px; margin:0 10px;">' +
+      '<div role="img" aria-label="Régua logarítmica. O marcador colorido é o valor calculado (verde quando confere com o livro, laranja quando diverge); o marcador tracejado é o valor do livro." ' +
+        'style="position:relative; height:70px; margin:0 10px;">' +
         '<div data-trilho style="position:absolute; left:0; right:0; top:28px; height:2px; background:rgba(169,211,255,0.25);"></div>' +
-        '<div data-sombra style="position:absolute; top:18px; height:22px; background:rgba(131,168,186,0.18); border-radius:4px;"></div>' +
+        '<div data-bandas style="position:absolute; left:0; right:0; top:18px; height:22px; border-radius:4px; overflow:hidden;"></div>' +
+        '<div data-sombra style="position:absolute; top:14px; height:30px; background:var(--tint-2); border:1px dashed rgba(90,168,245,0.65); border-radius:5px;"></div>' +
         '<div data-ticks style="position:absolute; left:0; right:0; top:0; bottom:0;"></div>' +
         '<div data-markerLivro title="Valor do livro" style="position:absolute; top:10px; width:0; height:40px; border-left:2px dashed rgba(232,241,247,0.55); transform:translateX(-1px);"></div>' +
-        '<div data-markerCalc title="Valor calculado" style="position:absolute; top:22px; width:12px; height:12px; border-radius:50%; background:#5aa8f5; box-shadow:0 0 6px rgba(90,168,245,0.7); transform:translate(-6px,-1px); transition:left .2s ease;"></div>' +
+        '<div data-markerCalc title="Valor calculado" style="position:absolute; top:22px; width:12px; height:12px; border-radius:50%; background:#5aa8f5; box-shadow:0 0 6px rgba(90,168,245,0.7); transform:translate(-6px,-1px); transition:left .2s ease, background-color .15s ease, box-shadow .15s ease;"></div>' +
       '</div>';
     const elTicks = $('[data-ticks]');
+    const elBandas = $('[data-bandas]');
+    const SERIE = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)', 'var(--serie-6)'];
+    for (let e = janela.minExp; e < janela.maxExp; e++) {
+      // faixa de década [e, e+1): cor alternada por série — a unidade
+      // visual primária da régua, não o traço fino do tick.
+      const pos = ((e - janela.minExp) / (janela.maxExp - janela.minExp)) * 100;
+      const largura = (1 / (janela.maxExp - janela.minExp)) * 100;
+      const banda = document.createElement('div');
+      const cor = SERIE[((e % SERIE.length) + SERIE.length) % SERIE.length];
+      banda.style.cssText = 'position:absolute; top:0; bottom:0; left:' + pos + '%; width:' + largura + '%; background:' + cor + '; opacity:' + (e % 2 === 0 ? 0.16 : 0.09) + ';';
+      elBandas.appendChild(banda);
+    }
     for (let e = janela.minExp; e <= janela.maxExp; e++) {
       const pos = ((e - janela.minExp) / (janela.maxExp - janela.minExp)) * 100;
+      // hierarquia: múltiplos de 3 (10³,10⁶,10⁹...) ganham tick mais
+      // alto/grosso e label em peso cheio — são as décadas "âncora".
+      const destaque = e % 3 === 0;
       const tick = document.createElement('div');
-      tick.style.cssText = 'position:absolute; top:24px; bottom:14px; left:' + pos + '%; width:1px; background:rgba(169,211,255,0.2);';
+      tick.style.cssText = 'position:absolute; top:' + (destaque ? 18 : 24) + 'px; bottom:14px; left:' + pos + '%; width:' + (destaque ? 2 : 1) + 'px; background:' + (destaque ? 'rgba(232,241,247,0.55)' : 'rgba(169,211,255,0.28)') + ';';
       elTicks.appendChild(tick);
       const label = document.createElement('span');
       label.textContent = '10' + sobrescrito(e);
-      label.style.cssText = 'position:absolute; bottom:-2px; left:' + pos + '%; transform:translateX(-50%); font:600 10px system-ui, sans-serif; color:rgba(232,241,247,0.6);';
+      label.style.cssText = 'position:absolute; bottom:-2px; left:' + pos + '%; transform:translateX(-50%); font:' + (destaque ? '700 11px' : '600 10px') + ' system-ui, sans-serif; color:' + (destaque ? 'var(--label)' : 'rgba(232,241,247,0.6)') + ';';
       elTicks.appendChild(label);
     }
     regua = { sombra: $('[data-sombra]'), markerCalc: $('[data-markerCalc]'), markerLivro: $('[data-markerLivro]') };
@@ -394,9 +438,12 @@ export function montar(container, utilidades) {
     return clamp(((Math.log10(valor) - janela.minExp) / (janela.maxExp - janela.minExp)) * 100, 0, 100);
   }
 
-  function atualizarRegua(principal) {
+  function atualizarRegua(principal, cmp) {
     if (!regua) return;
+    const cor = cmp.confere ? 'var(--green)' : 'var(--orange)';
     regua.markerCalc.style.left = posicaoNaJanela(principal.valor) + '%';
+    regua.markerCalc.style.background = cor;
+    regua.markerCalc.style.boxShadow = '0 0 6px ' + cor;
     regua.markerLivro.style.left = posicaoNaJanela(principal.referencia) + '%';
     const refExp = Math.log10(principal.referencia);
     const esq = clamp(((refExp - 1 - janela.minExp) / (janela.maxExp - janela.minExp)) * 100, 0, 100);
@@ -405,10 +452,12 @@ export function montar(container, utilidades) {
     regua.sombra.style.width = (dir - esq) + '%';
   }
 
-  function atualizarBarra(principal) {
+  function atualizarBarra(principal, cmp) {
     if (!barra) return;
     const pct = clamp(principal.valor * 100, 0, 100);
     barra.fill.style.width = pct + '%';
+    barra.fill.style.background = cmp.confere ? 'var(--green)' : 'var(--orange)';
+    barra.markerLivro.style.left = clamp(principal.referencia * 100, 0, 100) + '%';
     barra.label.textContent = 'P = ' + fmt(pct, 0) + '%';
   }
 
@@ -416,7 +465,8 @@ export function montar(container, utilidades) {
   function atualizarResultados(resultados) {
     elResultados.innerHTML = resultados.map((r) => {
       const cmp = compararResultado(r);
-      const texto = r.tipo === 'direto' ? fmt(r.valor, 2) : fmtCientifico(r.valor);
+      const texto = r.tipo === 'direto' ? fmt(r.valor, 2) : fmtCientificoHTML(r.valor);
+      const ancora = ANCORAS[casoAtual.id + ':' + r.chave];
       return (
         '<div class="lab-row"><span class="lab-key">' + r.label + '</span>' +
           '<span class="fis-par">' +
@@ -431,7 +481,8 @@ export function montar(container, utilidades) {
             '<span class="ds-pill ' + (cmp.confere ? 'is-ok' : 'is-wait') + '" style="transition:background-color .15s ease, color .15s ease;">' +
               (cmp.confere ? 'Confere' : 'Divergindo') + '</span>' +
           '</span>' +
-        '</div>'
+        '</div>' +
+        (ancora ? '<p class="fis-ancora">' + ancora.texto + ' <span class="fis-fonte">— ' + ancora.fonte + '</span></p>' : '')
       );
     }).join('');
   }
@@ -441,8 +492,12 @@ export function montar(container, utilidades) {
     const v = lerValores();
     const resultados = casoAtual.calcular(v);
     atualizarResultados(resultados);
-    if (casoAtual.apresentacao === 'barra') atualizarBarra(resultados.find((r) => r.chave === 'P') || resultados[0]);
-    else atualizarRegua(resultados[0]);
+    if (casoAtual.apresentacao === 'barra') {
+      const principal = resultados.find((r) => r.chave === 'P') || resultados[0];
+      atualizarBarra(principal, compararResultado(principal));
+    } else {
+      atualizarRegua(resultados[0], compararResultado(resultados[0]));
+    }
   }
 
   function atualizarRotulosSliders() {

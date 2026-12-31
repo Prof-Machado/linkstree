@@ -110,14 +110,19 @@ export const fisica = {
 // --------------------------------------------------------
 const COR_A = '#5e5ce6';     // vetor a / vA (roxo, "forças individuais")
 const COR_B = '#5aa8f5';     // vetor b / vB (azul-aço, "velocidade")
-const COR_SOMA = '#ff453a';  // resultante a+b (vermelho)
+const COR_SOMA = '#30d158';  // resultante a+b (verde — convenção clássica; antes vermelho, colidia com erro)
 const COR_DIF = '#40cbe0';   // diferença b-a / v_rel (teal)
 
-function escalaVetorPx(mag, ref, basePx) {
+// maxPx é dinâmico (calculado a partir do palco real, não um valor fixo
+// pequeno): antes o teto era sempre 70px, então a,b,soma,diferença ficavam
+// todos espremidos na mesma região e os rótulos se sobrepunham em qualquer
+// ângulo/módulo. Agora o teto escala com o palco (até ~80% do raio livre).
+function escalaVetorPx(mag, ref, basePx, maxPx) {
   basePx = basePx || 40;
+  maxPx = maxPx || 70;
   const r = Math.max(ref, 1e-9);
   const L = basePx * Math.cbrt(Math.max(mag, 0) / r);
-  return Math.max(12, Math.min(70, L));
+  return Math.max(12, Math.min(maxPx, L));
 }
 function magnitudeDePx(comp, ref, basePx) {
   basePx = basePx || 40;
@@ -133,28 +138,98 @@ function seta(ctx, x, y, ang, comp, cor, espessura, tracejado) {
   if (tracejado) ctx.setLineDash([5, 4]); else ctx.setLineDash([]);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.setLineDash([]);
-  const abertura = 0.42, pontaComp = 7;
+  // ponta sólida (triângulo preenchido) — antes era um "V" aberto,
+  // lido como antena; espec PhET pede triângulo cheio.
+  const abertura = 0.42, pontaComp = 9;
+  const bx1 = x2 - Math.cos(ang - abertura) * pontaComp, by1 = y2 - Math.sin(ang - abertura) * pontaComp;
+  const bx2 = x2 - Math.cos(ang + abertura) * pontaComp, by2 = y2 - Math.sin(ang + abertura) * pontaComp;
+  ctx.fillStyle = cor;
   ctx.beginPath();
-  ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - Math.cos(ang - abertura) * pontaComp, y2 - Math.sin(ang - abertura) * pontaComp);
-  ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - Math.cos(ang + abertura) * pontaComp, y2 - Math.sin(ang + abertura) * pontaComp);
-  ctx.stroke();
+  ctx.moveTo(x2, y2); ctx.lineTo(bx1, by1); ctx.lineTo(bx2, by2); ctx.closePath();
+  ctx.fill();
   ctx.restore();
   return { x2, y2 };
 }
 
-function rotuloVetor(ctx, x, y, ang, comp, texto, cor) {
-  const px = x + Math.cos(ang) * comp * 0.7, py = y + Math.sin(ang) * comp * 0.7;
+// Handle na ponta do vetor: pontilhado quando livre, preenchido ao arrastar
+// (espec PhET: alça sempre visível, não só no hover).
+function handlePonta(ctx, x, y, cor, arrastando) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+  if (arrastando) {
+    ctx.fillStyle = cor; ctx.fill();
+    ctx.strokeStyle = 'rgba(10,17,28,0.7)'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else {
+    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = cor; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Grade leve + eixos reforçados na origem (espec PhET: fundo liso
+// dificultava leitura de módulo/ângulo por referência visual).
+function desenharGrade(ctx, w, h, origem) {
+  ctx.save();
+  const passo = 40;
+  ctx.strokeStyle = 'rgba(234,244,255,0.06)'; ctx.lineWidth = 1;
+  for (let x = origem.x % passo; x < w; x += passo) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = origem.y % passo; y < h; y += passo) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(234,244,255,0.22)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(0, origem.y); ctx.lineTo(w, origem.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(origem.x, 0); ctx.lineTo(origem.x, h); ctx.stroke();
+  ctx.restore();
+}
+
+// posFrac (0..1, ao longo da seta) é ajustável por chamador: quando dois
+// vetores ficam colineares/paralelos (teste "Paralelo"/"Antiparalelo"),
+// usar frações diferentes por rótulo evita que ambos caiam no mesmo ponto
+// da mesma reta (o teto dinâmico de comprimento já resolve a maioria dos
+// casos). posicaoRotulo calcula só a posição-base; afastarRotulos empurra
+// pares que ainda colidem (bounding-box de texto), ao estilo PhET Vector
+// Addition — cobre o resto: módulos iguais com ângulos muito próximos.
+function posicaoRotulo(x, y, ang, comp, posFrac) {
+  posFrac = posFrac === undefined ? 0.7 : posFrac;
+  const px = x + Math.cos(ang) * comp * posFrac, py = y + Math.sin(ang) * comp * posFrac;
   const perp = ang + Math.PI / 2;
-  const lx = px + Math.cos(perp) * 8, ly = py + Math.sin(perp) * 8;
+  return { x: px + Math.cos(perp) * 8, y: py + Math.sin(perp) * 8 };
+}
+
+// Bounding box aproximado de texto a 11px (largura generosa pra cobrir
+// os rótulos mais longos, ex. "a+b = 99,9 m").
+const ROTULO_MEIA_LARG = 44, ROTULO_MEIA_ALT = 8;
+function rotulosColidem(p1, p2) {
+  return Math.abs(p1.x - p2.x) < ROTULO_MEIA_LARG * 2 && Math.abs(p1.y - p2.y) < ROTULO_MEIA_ALT * 2;
+}
+// Relaxamento iterativo: pares que colidem se afastam ao longo da reta que
+// une seus centros (ou numa direção fixa de desempate se os centros coincidirem).
+function afastarRotulos(lista) {
+  for (let it = 0; it < 24; it++) {
+    let colidiu = false;
+    for (let i = 0; i < lista.length; i++) {
+      for (let j = i + 1; j < lista.length; j++) {
+        const a = lista[i].pos, b = lista[j].pos;
+        if (!rotulosColidem(a, b)) continue;
+        colidiu = true;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 1e-6) { dx = 1; dy = (j - i); } else { dx /= d; dy /= d; }
+        const empurra = 6;
+        a.x -= dx * empurra; a.y -= dy * empurra;
+        b.x += dx * empurra; b.y += dy * empurra;
+      }
+    }
+    if (!colidiu) break;
+  }
+}
+
+function rotuloVetor(ctx, pos, texto, cor) {
   ctx.save();
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,17,28,0.75)';
-  ctx.strokeText(texto, lx, ly);
+  ctx.strokeText(texto, pos.x, pos.y);
   ctx.fillStyle = cor;
-  ctx.fillText(texto, lx, ly);
+  ctx.fillText(texto, pos.x, pos.y);
   ctx.restore();
 }
 
@@ -166,7 +241,7 @@ function arcoAngulo(ctx, cx, cy, angTela1, angTela2, raio, cor, textoGraus) {
   ctx.setLineDash([]);
   ctx.restore();
   const meio = (angTela1 + angTela2) / 2;
-  rotuloVetor(ctx, cx, cy, meio, raio, textoGraus, cor);
+  rotuloVetor(ctx, posicaoRotulo(cx, cy, meio, raio, 0.7), textoGraus, cor);
 }
 
 function fmt(n, casas) {
@@ -213,6 +288,9 @@ export function montar(container /*, utilidades */) {
         '<input class="ds-range" id="vrModulo" type="range" min="0" max="40" step="0.5" value="20">' +
         '<div class="lab-row"><label class="lab-key" for="vrAngulo">ângulo</label><output id="vrOAngulo">30°</output></div>' +
         '<input class="ds-range" id="vrAngulo" type="range" min="0" max="360" step="1" value="30">' +
+        '<label class="lab-row" style="cursor:pointer;"><span class="lab-key">Mostrar componentes x/y</span>' +
+          '<span class="ds-switch"><input type="checkbox" id="vrComponentes"><span></span></span>' +
+        '</label>' +
       '</section>' +
       '<section class="lab-card">' +
         '<h2>Leituras</h2>' +
@@ -271,6 +349,7 @@ export function montar(container /*, utilidades */) {
   const labelModulo = container.querySelector('#vrLabelModulo');
   const rModulo = container.querySelector('#vrModulo'), oModulo = container.querySelector('#vrOModulo');
   const rAngulo = container.querySelector('#vrAngulo'), oAngulo = container.querySelector('#vrOAngulo');
+  const chkComponentes = container.querySelector('#vrComponentes');
   const labelSoma = container.querySelector('#vrLabelSoma'), oSoma = container.querySelector('#vrOSoma');
   const labelDif = container.querySelector('#vrLabelDif'), oDiferenca = container.querySelector('#vrODiferenca');
   const oAnguloEntre = container.querySelector('#vrOAnguloEntre');
@@ -353,6 +432,8 @@ export function montar(container /*, utilidades */) {
     oAngulo.textContent = Math.round(vetores()[selecionado].angulo) + '°';
     renderizar();
   });
+  let mostrarComponentes = false;
+  chkComponentes.addEventListener('change', () => { mostrarComponentes = chkComponentes.checked; desenhar(); });
 
   function aplicarPreset(indice) {
     presetAtual = indice;
@@ -396,8 +477,14 @@ export function montar(container /*, utilidades */) {
     const w = tela.clientWidth, h = tela.clientHeight;
     return { x: w / 2, y: h / 2 };
   }
+  // Teto de comprimento das setas em px: proporcional ao palco real, não
+  // fixo (80% do raio livre até a borda do lado menor).
+  function maxCompPx() {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    return Math.max(40, Math.min(w, h) / 2 * 0.8);
+  }
   function pontaVetorPx(v, origem) {
-    const comp = escalaVetorPx(v.modulo, cfg().ref, cfg().basePx);
+    const comp = escalaVetorPx(v.modulo, cfg().ref, cfg().basePx, maxCompPx());
     const rad = (v.angulo * Math.PI) / 180;
     return { x: origem.x + Math.cos(rad) * comp, y: origem.y - Math.sin(rad) * comp, comp, rad };
   }
@@ -455,7 +542,7 @@ export function montar(container /*, utilidades */) {
     const p = posPointer(e);
     const origem = origemPx();
     const dx = p.x - origem.x, dy = origem.y - p.y; // y da tela cresce pra baixo
-    const comp = Math.max(0, Math.min(70, Math.hypot(dx, dy)));
+    const comp = Math.max(0, Math.min(maxCompPx(), Math.hypot(dx, dy)));
     let angulo = Math.atan2(dy, dx) * 180 / Math.PI;
     if (angulo < 0) angulo += 360;
     const modulo = Math.max(cfg().min, Math.min(cfg().max, magnitudeDePx(comp, cfg().ref, cfg().basePx)));
@@ -557,6 +644,49 @@ export function montar(container /*, utilidades */) {
       ctx.fillText(p.nome, p.x + 6, p.y - 6);
     });
     ctx.restore();
+    desenharRosaEEscala(m);
+  }
+
+  // Rosa-dos-ventos (N fixo pra cima, projeção local já é plana) e barra
+  // de escala — sem eles o mapa não tinha orientação nem noção de distância.
+  function desenharRosaEEscala(m) {
+    const w = tela.clientWidth, h = tela.clientHeight;
+    ctx.save();
+    const cx = w - 32, cy = 32;
+    ctx.strokeStyle = 'rgba(234,244,255,0.5)'; ctx.fillStyle = 'rgba(234,244,255,0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 14); ctx.lineTo(cx, cy + 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 14, cy); ctx.lineTo(cx + 14, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - 14); ctx.lineTo(cx - 4, cy - 6); ctx.lineTo(cx + 4, cy - 6); ctx.closePath(); ctx.fill();
+    ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('N', cx, cy - 18);
+    ctx.textAlign = 'left';
+
+    const preset = PRESETS_REL[presetAtual];
+    const o = CIDADES[preset.origem], dA = CIDADES[preset.destinoA], dB = CIDADES[preset.destinoB];
+    const pA = projecaoLocal(o.lat, o.lon, dA.lat, dA.lon), pB = projecaoLocal(o.lat, o.lon, dB.lat, dB.lon);
+    const maxKm = Math.max(vMod(pA), vMod(pB), 1);
+    const raioPx = Math.min(w, h) * 0.3;
+    const escalaPxPorKm = raioPx / maxKm;
+    const barraPx = 60;
+    const kmPorBarra = barraPx / escalaPxPorKm;
+    const bx = 16, by = h - 16;
+    ctx.strokeStyle = 'rgba(234,244,255,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + barraPx, by); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by + 4); ctx.moveTo(bx + barraPx, by - 4); ctx.lineTo(bx + barraPx, by + 4); ctx.stroke();
+    ctx.fillStyle = 'rgba(234,244,255,0.7)'; ctx.font = '500 10px system-ui, sans-serif';
+    ctx.fillText(fmt(kmPorBarra, 0) + ' km', bx, by - 8);
+    ctx.restore();
+  }
+
+  // Projeções x/y da ponta até os eixos (toggle opcional no painel) —
+  // reforça visualmente o significado de componente.
+  function desenharComponentes(px, py, origem, cor) {
+    ctx.save();
+    ctx.strokeStyle = cor; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, origem.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(origem.x, py); ctx.stroke();
+    ctx.restore();
   }
 
   function desenhar() {
@@ -564,44 +694,59 @@ export function montar(container /*, utilidades */) {
     const w = tela.clientWidth, h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
 
-    if (aba === 'relativa') desenharMapa();
+    const origem = origemPx();
+    if (aba === 'relativa') desenharMapa(); else desenharGrade(ctx, w, h, origem);
 
     const v = vetores();
-    const origem = origemPx();
     const a = vDeAngMod((v.a.angulo * Math.PI) / 180, v.a.modulo);
     const b = vDeAngMod((v.b.angulo * Math.PI) / 180, v.b.modulo);
 
     const rotA = (v.a.angulo * Math.PI) / 180, angTelaA = -rotA;
     const rotB = (v.b.angulo * Math.PI) / 180, angTelaB = -rotB;
-    const compA = escalaVetorPx(v.a.modulo, cfg().ref, cfg().basePx);
-    const compB = escalaVetorPx(v.b.modulo, cfg().ref, cfg().basePx);
+    const maxComp = maxCompPx();
+    const compA = escalaVetorPx(v.a.modulo, cfg().ref, cfg().basePx, maxComp);
+    const compB = escalaVetorPx(v.b.modulo, cfg().ref, cfg().basePx, maxComp);
     const nomeA = aba === 'soma' ? 'a' : 'vA', nomeB = aba === 'soma' ? 'b' : 'vB';
 
     // arco do ângulo entre a e b (atrás das setas)
     arcoAngulo(ctx, origem.x, origem.y, angTelaA, angTelaB, Math.min(compA, compB) * 0.55 + 6, 'rgba(234,244,255,0.55)', fmt(anguloEntre(a, b) * 180 / Math.PI, 0) + '°');
 
-    // paralelogramo tracejado (diagonal: a a partir da ponta de b)
+    // paralelogramo tracejado (diagonal: a a partir da ponta de b) — reforçado
+    // (opacidade/espessura maiores; antes quase sumia no fundo escuro)
     const pontaB = { x: origem.x + Math.cos(angTelaB) * compB, y: origem.y + Math.sin(angTelaB) * compB };
-    seta(ctx, pontaB.x, pontaB.y, angTelaA, compA, 'rgba(234,244,255,0.35)', 1, true);
+    seta(ctx, pontaB.x, pontaB.y, angTelaA, compA, 'rgba(234,244,255,0.55)', 1.5, true);
 
     // tip-to-tail sólido: b a partir da ponta de a → chega no mesmo ponto
     const pontaA = { x: origem.x + Math.cos(angTelaA) * compA, y: origem.y + Math.sin(angTelaA) * compA };
-    seta(ctx, pontaA.x, pontaA.y, angTelaB, compB, 'rgba(234,244,255,0.45)', 1, true);
+    seta(ctx, pontaA.x, pontaA.y, angTelaB, compB, 'rgba(234,244,255,0.6)', 1.5, true);
 
     // vetores a e b (origem comum, arrastáveis)
     seta(ctx, origem.x, origem.y, angTelaA, compA, COR_A, 1.6, arrastando === 'a');
-    rotuloVetor(ctx, origem.x, origem.y, angTelaA, compA, nomeA + ' = ' + fmt(v.a.modulo, 1) + ' ' + cfg().unidade, COR_A);
+    handlePonta(ctx, pontaA.x, pontaA.y, COR_A, arrastando === 'a');
     seta(ctx, origem.x, origem.y, angTelaB, compB, COR_B, 1.6, arrastando === 'b');
-    rotuloVetor(ctx, origem.x, origem.y, angTelaB, compB, nomeB + ' = ' + fmt(v.b.modulo, 1) + ' ' + cfg().unidade, COR_B);
+    handlePonta(ctx, pontaB.x, pontaB.y, COR_B, arrastando === 'b');
 
-    // resultante a+b (vermelha, mais grossa)
+    if (mostrarComponentes) {
+      desenharComponentes(pontaA.x, pontaA.y, origem, COR_A);
+      desenharComponentes(pontaB.x, pontaB.y, origem, COR_B);
+    }
+
+    // rótulos de a, b, soma e diferença: posição-base calculada por vetor,
+    // depois afastados em conjunto onde ainda colidem (ex. módulos iguais
+    // com ângulos muito próximos) — ver afastarRotulos().
+    const rotulos = [
+      { pos: posicaoRotulo(origem.x, origem.y, angTelaA, compA, 0.55), texto: nomeA + ' = ' + fmt(v.a.modulo, 1) + ' ' + cfg().unidade, cor: COR_A },
+      { pos: posicaoRotulo(origem.x, origem.y, angTelaB, compB, 0.85), texto: nomeB + ' = ' + fmt(v.b.modulo, 1) + ' ' + cfg().unidade, cor: COR_B },
+    ];
+
+    // resultante a+b (verde, mais grossa)
     const soma = vSoma(a, b);
     const modSoma = vMod(soma);
     if (modSoma > 1e-6) {
-      const compSoma = escalaVetorPx(modSoma, cfg().ref, cfg().basePx);
+      const compSoma = escalaVetorPx(modSoma, cfg().ref, cfg().basePx, maxComp);
       const angSomaTela = Math.atan2(-soma.y, soma.x);
       seta(ctx, origem.x, origem.y, angSomaTela, compSoma, COR_SOMA, 2.2, false);
-      rotuloVetor(ctx, origem.x, origem.y, angSomaTela, compSoma, (nomeA + '+' + nomeB) + ' = ' + fmt(modSoma, 1) + ' ' + cfg().unidade, COR_SOMA);
+      rotulos.push({ pos: posicaoRotulo(origem.x, origem.y, angSomaTela, compSoma, 0.7), texto: (nomeA + '+' + nomeB) + ' = ' + fmt(modSoma, 1) + ' ' + cfg().unidade, cor: COR_SOMA });
     }
 
     // diferença b-a (teal): segmento da ponta de a até a ponta de b,
@@ -611,8 +756,11 @@ export function montar(container /*, utilidades */) {
       const angDifTela = Math.atan2(pontaB.y - pontaA.y, pontaB.x - pontaA.x);
       const compDif = Math.hypot(pontaB.x - pontaA.x, pontaB.y - pontaA.y);
       seta(ctx, pontaA.x, pontaA.y, angDifTela, compDif, COR_DIF, 1.6, false);
-      rotuloVetor(ctx, pontaA.x, pontaA.y, angDifTela, compDif, (nomeB + '−' + nomeA) + ' = ' + fmt(vMod(dif), 1) + ' ' + cfg().unidade, COR_DIF);
+      rotulos.push({ pos: posicaoRotulo(pontaA.x, pontaA.y, angDifTela, compDif, 0.7), texto: (nomeB + '−' + nomeA) + ' = ' + fmt(vMod(dif), 1) + ' ' + cfg().unidade, cor: COR_DIF });
     }
+
+    afastarRotulos(rotulos);
+    rotulos.forEach((r) => rotuloVetor(ctx, r.pos, r.texto, r.cor));
 
     // origem (ponto comum)
     ctx.fillStyle = 'rgba(169,211,255,0.7)';

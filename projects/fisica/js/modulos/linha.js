@@ -561,6 +561,10 @@ export function montar(container /*, utilidades */) {
   // sub-modo A
   let aRodando = false, aPausado = false, aTerminando = 0;
   let aEstadoSim = { x: 0, v: 0 }, aTSim = 0, aV0Lancado = 0, aFasesLancadas = [], aXParada = 0;
+  let aTrilha = []; // melhoria 1: rastro de posição — {x} por frame em voo, mais recente no fim
+
+  // sub-modo B
+  let bTrilha1 = [], bTrilha2 = []; // melhoria 1: rastro de posição, um por corpo
 
   // Fase 1 (a0) é 0 (MRU) a menos que "Queda livre" esteja ligado — cobre
   // os enunciados do capítulo com MRU puro + fases extras, sem reintroduzir
@@ -647,7 +651,7 @@ export function montar(container /*, utilidades */) {
     aV0Lancado = parseFloat(rV0.value);
     aFasesLancadas = fasesConfiguradas();
     aEstadoSim = { x: 0, v: aV0Lancado };
-    aTSim = 0; aTerminando = 0; aRodando = true; aPausado = false;
+    aTSim = 0; aTerminando = 0; aRodando = true; aPausado = false; aTrilha = [];
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = true;
   }
@@ -660,7 +664,7 @@ export function montar(container /*, utilidades */) {
   }
   function aAlternarPausa() { if (!aRodando) return; aPausado = !aPausado; bPausar.textContent = aPausado ? 'Retomar' : 'Pausar'; }
   function aReiniciar() {
-    aRodando = false; aPausado = false; aTerminando = 0; aTSim = 0; aEstadoSim = { x: 0, v: 0 }; aXParada = 0;
+    aRodando = false; aPausado = false; aTerminando = 0; aTSim = 0; aEstadoSim = { x: 0, v: 0 }; aXParada = 0; aTrilha = [];
     bPausar.textContent = 'Pausar';
     dica.textContent = 'Arraste a bola ou use o slider v₀ — Lançar para soltar';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = false;
@@ -679,7 +683,7 @@ export function montar(container /*, utilidades */) {
 
   function bLancarCorpos() {
     bCorpo1Lancado = corpoB1(); bCorpo2Lancado = corpoB2();
-    bTSim = 0; bRodando = true; bPausado = false;
+    bTSim = 0; bRodando = true; bPausado = false; bTrilha1 = []; bTrilha2 = [];
     dica.textContent = 'Correndo — Espaço pausa, R reinicia';
     [rB1X0, rB1V0, rB1A, rB2X0, rB2V0, rB2A].forEach((r) => { r.disabled = true; });
   }
@@ -689,7 +693,7 @@ export function montar(container /*, utilidades */) {
     [rB1X0, rB1V0, rB1A, rB2X0, rB2V0, rB2A].forEach((r) => { r.disabled = false; });
   }
   function bAlternarPausa() { if (!bRodando) return; bPausado = !bPausado; bBPausar.textContent = bPausado ? 'Retomar' : 'Pausar'; }
-  function bReiniciar() { bRodando = false; bPausado = false; bTSim = 0; bBPausar.textContent = 'Pausar'; bPararCorpos(); atualizar(); desenhar(); }
+  function bReiniciar() { bRodando = false; bPausado = false; bTSim = 0; bTrilha1 = []; bTrilha2 = []; bBPausar.textContent = 'Pausar'; bPararCorpos(); atualizar(); desenhar(); }
   bBLancar.addEventListener('click', () => { if (!bRodando) bLancarCorpos(); });
   bBPausar.addEventListener('click', bAlternarPausa);
   bBReset.addEventListener('click', bReiniciar);
@@ -906,12 +910,75 @@ export function montar(container /*, utilidades */) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // melhoria 3: régua numerada — tiques a cada 5 m com números, ao longo da pista.
+  function desenharRegua(y) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(169,211,255,0.35)'; ctx.lineWidth = 1;
+    ctx.font = '500 9px -apple-system, system-ui, sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(169,211,255,0.55)';
+    const passo = 5;
+    for (let m = Math.ceil(worldMin / passo) * passo; m <= worldMax; m += passo) {
+      const px = metroParaPx(m);
+      ctx.beginPath(); ctx.moveTo(px, y - 5); ctx.lineTo(px, y + 5); ctx.stroke();
+      ctx.fillText(String(m), px, y + 7);
+    }
+    ctx.restore();
+  }
+
+  // melhoria 1: rastro de posição — pontos com alpha decrescente por idade.
+  function desenharRastro(trilha, y, cor) {
+    if (!trilha.length) return;
+    ctx.save();
+    const n = trilha.length;
+    for (let i = 0; i < n; i++) {
+      const px = metroParaPx(trilha[i]);
+      ctx.globalAlpha = 0.5 * ((i + 1) / n);
+      ctx.fillStyle = cor;
+      ctx.beginPath(); ctx.arc(px, y, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // melhoria 2: sombra de contato + squash/stretch proporcional a |v| — comunica
+  // velocidade e dá apoio visual no "chão" da pista, sem custo de motion blur real.
+  function desenharSombraEsquat(bx, y, raio, vAbs) {
+    const alongamento = Math.min(1.8, 1 + vAbs * 0.03);
+    const rx = raio * alongamento, ry = raio / Math.sqrt(alongamento);
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#000814';
+    ctx.beginPath(); ctx.ellipse(bx, y + raio * 0.9, rx * 0.9, raio * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return { rx, ry };
+  }
+
   function desenharA() {
     const w = tela.clientWidth, h = tela.clientHeight, meio = h / 2;
     ctx.globalAlpha = aPausado ? 0.85 : 1;
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(margemPx, meio); ctx.lineTo(w - margemPx, meio); ctx.stroke();
     ctx.fillStyle = 'rgba(169,211,255,0.5)'; ctx.fillRect(metroParaPx(0) - 0.5, meio - 10, 1, 20);
+    desenharRegua(meio + 30); // melhoria 3
+
+    // melhoria 4: marcadores de transição de fase — linha vertical fina +
+    // rótulo "fase N" na posição em que a trajetória muda de trecho.
+    if (aRodando && aFasesLancadas.length > 1) {
+      let tAcum = 0;
+      for (let i = 0; i < aFasesLancadas.length - 1; i++) {
+        tAcum += aFasesLancadas[i].dur;
+        const est = estadoEmFases(0, aV0Lancado, aFasesLancadas, tAcum);
+        const mx = metroParaPx(est.x);
+        if (mx >= margemPx && mx <= w - margemPx) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(mx, meio - 60); ctx.lineTo(mx, meio + 60); ctx.stroke();
+          ctx.restore();
+          rotuloVetor(ctx, mx, meio - 64, 'fase ' + (i + 2), 'rgba(255,255,255,0.75)');
+        }
+      }
+    }
+
+    desenharRastro(aTrilha, meio, 'rgba(169,211,255,0.9)'); // melhoria 1
 
     let bx = Math.max(margemPx, Math.min(w - margemPx, metroParaPx(bolaX())));
     const vAtual = aRodando ? aEstadoSim.v : parseFloat(rV0.value);
@@ -930,20 +997,24 @@ export function montar(container /*, utilidades */) {
       rotuloVetor(ctx, bx + dir * (comp + 6), meio + 20, 'a = ' + fmt(aAtual, 1) + ' m/s²', '#ff9f0a');
     } else rotuloVetor(ctx, bx + 6, meio + 20, 'a = 0', '#ff9f0a');
 
+    const { rx, ry } = desenharSombraEsquat(bx, meio, raioBola(), Math.abs(vAtual)); // melhoria 2
     const grad = ctx.createRadialGradient(bx - 3, meio - 3, 1, bx, meio, raioBola());
     grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5aa8f5');
-    ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(bx, meio, raioBola(), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.ellipse(bx, meio, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
 
-    // clone defasado (malabarismo) — mesma trajetória, atraso Δt.
+    // clone defasado (malabarismo) — mesma trajetória, atraso Δt. Contorno
+    // tracejado (não preenchido) pra nunca ser lido como "segunda bola real".
     if (swMala.checked) {
       const dt = parseFloat(rMalaDt.value);
       const tClone = (aRodando ? aTSim : 0) - dt;
       if (tClone >= 0) {
         const estClone = estadoEmFases(0, aV0Lancado || parseFloat(rV0.value), aFasesLancadas.length ? aFasesLancadas : fasesConfiguradas(), tClone);
         const cx = Math.max(margemPx, Math.min(w - margemPx, metroParaPx(estClone.x)));
-        ctx.globalAlpha = 0.55;
-        ctx.fillStyle = '#9fd8ff';
-        ctx.beginPath(); ctx.arc(cx, meio, raioBola() * 0.8, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.globalAlpha = 0.75;
+        ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.arc(cx, meio, raioBola() * 0.8, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
         ctx.globalAlpha = aPausado ? 0.85 : 1;
       }
     }
@@ -980,11 +1051,15 @@ export function montar(container /*, utilidades */) {
       ctx.setLineDash([]);
     });
     ctx.globalAlpha = 1;
+    desenharRegua(bTrilhaY(1) + 16); // melhoria 3 — uma régua serve às duas pistas paralelas
+    desenharRastro(bTrilha1, bTrilhaY(0), 'rgba(90,168,245,0.9)'); // melhoria 1
+    desenharRastro(bTrilha2, bTrilhaY(1), 'rgba(111,224,196,0.9)');
     [c1, c2].forEach((c, i) => {
       const t = bRodando ? bTSim : 0;
       const est = estadoCorpo(c, t);
       const bx = Math.max(margemPx, Math.min(w - margemPx, metroParaPx(est.x)));
       const by = bTrilhaY(i);
+      desenharSombraEsquat(bx, by, 9, Math.abs(est.v)); // melhoria 2
       ctx.fillStyle = i === 0 ? '#5aa8f5' : '#6fe0c4';
       ctx.beginPath(); ctx.arc(bx, by, 9, 0, Math.PI * 2); ctx.fill();
       rotuloVetor(ctx, bx, by - 16, 'corpo ' + (i + 1), i === 0 ? '#5aa8f5' : '#6fe0c4');
@@ -1064,6 +1139,7 @@ export function montar(container /*, utilidades */) {
         restante -= h2;
       }
       aTSim += dt;
+      aTrilha.push(aEstadoSim.x); if (aTrilha.length > 120) aTrilha.shift(); // melhoria 1: rastro, últimos ~120 frames
       // Sem "parar real" (v e a mesmo sinal, nunca cruza v=0): a bola sai da
       // tela ou atinge o limite de tempo — mensagem explícita em cada caso,
       // nunca um reset silencioso (bug: corpo acelerando indefinidamente).
@@ -1077,6 +1153,8 @@ export function montar(container /*, utilidades */) {
       bTSim += dt;
       const c1 = bCorpo1Lancado, c2 = bCorpo2Lancado;
       const x1 = estadoCorpo(c1, bTSim).x, x2 = estadoCorpo(c2, bTSim).x;
+      bTrilha1.push(x1); bTrilha2.push(x2); // melhoria 1: rastro, um por corpo
+      if (bTrilha1.length > 120) { bTrilha1.shift(); bTrilha2.shift(); }
       if (bTSim > 20 || Math.max(Math.abs(x1), Math.abs(x2)) > 1000) bPararCorpos();
     }
 

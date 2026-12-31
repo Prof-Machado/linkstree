@@ -136,6 +136,37 @@ function rotuloVetor(ctx, texto, x, y, cor) {
 
 const CORES_FORMA = ['#5aa8f5', '#6fe0c4', '#f0c060', '#ff8a8a'];
 
+// Desenha um corpo circular com padrão interno conforme coef=I/MR² (0,4 maciço
+// → 1 anel): quanto maior coef, mais "vazado" o centro (massa afastada do
+// eixo), em vez de 4 círculos idênticos só com cor — a física fica visível no
+// desenho, não só no resultado (coef precisa estar no quadro local, já
+// transladado/rotacionado pelo chamador; origem em 0,0).
+function desenharCorpoForma(ctx, raioPx, cor, coef) {
+  const vazio = clamp((coef - 0.4) / 0.6, 0, 1); // 0 (maciço) .. 1 (anel)
+  const grad = ctx.createRadialGradient(0, 0, raioPx * 0.1, 0, 0, raioPx);
+  if (vazio > 0.02) {
+    const borda = clamp(0.15 + 0.55 * vazio, 0.2, 0.72);
+    grad.addColorStop(0, 'rgba(10,17,28,0.9)');
+    grad.addColorStop(Math.max(0.05, borda - 0.04), 'rgba(10,17,28,0.9)');
+    grad.addColorStop(Math.min(0.99, borda + 0.1), cor);
+  } else {
+    grad.addColorStop(0, '#ffffff55');
+    grad.addColorStop(0.6, cor);
+  }
+  grad.addColorStop(1, cor);
+  ctx.beginPath(); ctx.arc(0, 0, raioPx, 0, Math.PI * 2);
+  ctx.fillStyle = grad; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  // 3 marcadores na borda (em vez de 1 traço radial único) — a rotação w fica
+  // perceptível mesmo quando os 4 corpos giram em velocidades próximas.
+  for (let k = 0; k < 3; k++) {
+    const ang = k * (2 * Math.PI / 3);
+    ctx.beginPath();
+    ctx.arc(Math.cos(ang) * raioPx * 0.82, Math.sin(ang) * raioPx * 0.82, Math.max(2, raioPx * 0.13), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,17,28,0.82)'; ctx.fill();
+  }
+}
+
 // --------------------------------------------------------
 // CAPÍTULO 06: MONTAGEM DO MÓDULO (DOM, interação, loop)
 // --------------------------------------------------------
@@ -348,7 +379,7 @@ export function montar(container, utilidades) {
 
   function soltarIoio() {
     if (subIoio === 'vertical') {
-      ioioVert = { s: 0, v: 0, terminado: false };
+      ioioVert = { s: 0, v: 0, t: 0, terminado: false };
       dica.textContent = 'Descendo — Espaço pausa, R reinicia';
     } else {
       // φ fica fixo no valor do slider/arrasto no instante do Soltar (puxão a
@@ -495,6 +526,18 @@ export function montar(container, utilidades) {
     const faixaPx = clamp(raioPx * 2.6, 18, 26);
     const perp = subCorrida === 'rampa' ? { x: Math.sin(theta), y: Math.cos(theta) } : { x: 0, y: 1 };
 
+    // faixa sólida com gradiente dá profundidade à rampa/pista (antes era só
+    // grade fina de depuração) — vem antes das raias-guia, que ficam por cima
+    const bandaGrad = ctx.createLinearGradient(baseX, baseY, topX, topY);
+    bandaGrad.addColorStop(0, 'rgba(70,92,124,0.55)');
+    bandaGrad.addColorStop(1, 'rgba(30,40,58,0.4)');
+    ctx.save();
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = faixaPx * FORMAS.length + 14;
+    ctx.strokeStyle = bandaGrad;
+    ctx.beginPath(); ctx.moveTo(baseX, baseY); ctx.lineTo(topX, topY); ctx.stroke();
+    ctx.restore();
+
     ctx.strokeStyle = 'rgba(169,211,255,0.28)'; ctx.lineWidth = 2;
     if (subCorrida === 'rampa') {
       FORMAS.forEach((f, i) => {
@@ -517,12 +560,18 @@ export function montar(container, utilidades) {
         ? topY + d.y * sPx + perp.y * off
         : margem + 20 + i * ((h - margem - 20 - margem) / FORMAS.length);
 
+      // sombra elíptica de contato (fora da rotação) — dá profundidade ao
+      // corpo apoiado na rampa/pista, achatada e alinhada com a direção d
+      ctx.save();
+      ctx.translate(cx + perp.x * raioPx * 0.4, cy + perp.y * raioPx * 0.4);
+      ctx.rotate(Math.atan2(d.y, d.x));
+      ctx.scale(1, 0.32);
+      ctx.beginPath(); ctx.arc(0, 0, raioPx * 0.95, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fill();
+      ctx.restore();
+
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(c.s / Math.max(R, 1e-6));
-      ctx.beginPath(); ctx.arc(0, 0, raioPx, 0, Math.PI * 2);
-      ctx.fillStyle = CORES_FORMA[i]; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
-      // traço radial fino girando com ω (anel/esfera oca e também os outros, sutil)
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx, 0); ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+      desenharCorpoForma(ctx, raioPx, CORES_FORMA[i], f.coef);
       ctx.restore();
 
       const rotuloY = subCorrida === 'rampa'
@@ -561,15 +610,23 @@ export function montar(container, utilidades) {
       const pxPerMetro = (h - 80) / 2;
       const s = ioioVert ? ioioVert.s : 0;
       const cy = clamp(topoY + 20 + s * pxPerMetro, topoY + 20, h - 40);
-      ctx.strokeStyle = 'rgba(169,211,255,0.4)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(cx, topoY); ctx.lineTo(cx, cy - 22); ctx.stroke();
       const raioPx = 22;
-      ctx.beginPath(); ctx.arc(cx, cy, raioPx, 0, Math.PI * 2);
-      ctx.fillStyle = formaIoio < 0.75 ? '#5aa8f5' : '#f0c060'; ctx.globalAlpha = 0.85; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+      // bobina de fita: 2 traços paralelos (largura da fita) em vez de 1 fio
+      // genérico, tangentes ao carretel interno — sobe/desce com s
+      const reixoPx = clamp(raioPx * clamp(eixoAtual() / 0.08, 0.15, 0.6), 3, raioPx * 0.62);
+      const fitaOff = Math.max(2, reixoPx * 0.9);
+      ctx.strokeStyle = 'rgba(169,211,255,0.45)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(cx - fitaOff, topoY); ctx.lineTo(cx - fitaOff, cy - 22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + fitaOff, topoY); ctx.lineTo(cx + fitaOff, cy - 22); ctx.stroke();
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(s / Math.max(eixoAtual(), 1e-6));
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx, 0); ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.stroke();
+      desenharCorpoForma(ctx, raioPx, formaIoio < 0.75 ? '#5aa8f5' : '#f0c060', formaIoio);
+      // carretel sobreposto: anel preenchido no raio do eixo r (antes quase
+      // invisível, agora é o conceito central do ioiô)
+      ctx.beginPath(); ctx.arc(0, 0, reixoPx, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10,17,28,0.6)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(234,180,90,0.9)'; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
+      rotuloVetor(ctx, 'r', cx + reixoPx + 4, cy - reixoPx - 4, '#eab45a');
 
       const v = ioioVert ? ioioVert.v : 0;
       if (Math.abs(v) > 0.02) {
@@ -588,15 +645,17 @@ export function montar(container, utilidades) {
       const pxPorMetro = 220;
       const dx = ioioVert ? clamp(ioioVert.s * pxPorMetro, -200, 200) : 0;
       const c = { x: cCentro.x + dx, y: cCentro.y };
-      ctx.beginPath(); ctx.arc(c.x, c.y, raioPx, 0, Math.PI * 2);
-      ctx.fillStyle = '#83a8ba'; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(10,17,28,0.6)'; ctx.stroke();
       ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(ioioVert ? ioioVert.theta : 0);
-      ctx.beginPath(); ctx.arc(0, 0, raioPx * (r / R), 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(10,17,28,0.5)'; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(raioPx * (r / R), 0);
-      ctx.strokeStyle = 'rgba(10,17,28,0.55)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.globalAlpha = 0.55;
+      desenharCorpoForma(ctx, raioPx, '#83a8ba', formaIoio);
+      ctx.globalAlpha = 1;
+      // carretel interno em destaque — anel preenchido no raio do eixo r
+      const reixoPx2 = raioPx * (r / R);
+      ctx.beginPath(); ctx.arc(0, 0, reixoPx2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(10,17,28,0.6)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(234,180,90,0.9)'; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
+      rotuloVetor(ctx, 'r', c.x + reixoPx2 + 6, c.y - reixoPx2 - 6, '#eab45a');
 
       const phi0 = anguloCriticoPuxado(r, R);
       // leque tracejado em φ0 (fixo) — mais curto que o vetor F (abaixo) pra
@@ -672,8 +731,11 @@ export function montar(container, utilidades) {
           });
           if (corpos.every((c) => c.terminado)) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Corrida terminou — R reinicia'; }
         } else if (situacao === 'ioio' && subIoio === 'vertical' && ioioVert && !ioioVert.terminado) {
+          // fórmula fechada exata (a é constante), como na rampa — Euler
+          // semi-implícito tinha viés de O(dt) que abria o selo em Divergindo.
           const a = aceleracaoIoioVertical(G, formaIoio);
-          ioioVert = { ...ioioVert, ...passoIoioVertical(ioioVert, a, DT_FISICA) };
+          const t = ioioVert.t + DT_FISICA;
+          ioioVert = { ...ioioVert, t, v: a * t, s: 0.5 * a * t * t };
           if (ioioVert.s >= 1.6) { ioioVert.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim da fita — R reinicia'; }
         } else if (situacao === 'ioio' && subIoio === 'puxado' && ioioVert && ioioVert.ativo && !ioioVert.terminado) {
           // integra alfaPuxado() — antes calculada e nunca usada, então soltar

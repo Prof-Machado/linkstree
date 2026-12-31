@@ -173,6 +173,8 @@ export function montar(container, _utilidades) {
         '<div class="lab-row"><span class="lab-key">erro</span><span class="fis-par"><output id="tbOErro">—</output><span class="ds-pill is-ok" id="tbPErro">Confere</span></span></div>' +
         '<p class="fis-rotulo">W(t) e ΔEc(t) sobrepostos</p>' +
         '<canvas class="fis-spark" id="tbSpE" role="img" aria-label="Gráfico de trabalho e energia cinética pelo tempo"></canvas>' +
+        '<p class="fis-rotulo">W e ΔEc agora (barras)</p>' +
+        '<canvas class="fis-spark" id="tbBar" role="img" aria-label="Barras de trabalho e energia cinética no instante atual"></canvas>' +
       '</section>' +
     '</aside>';
 
@@ -211,6 +213,7 @@ export function montar(container, _utilidades) {
   const oErro = container.querySelector('#tbOErro');
   const pErro = container.querySelector('#tbPErro');
   const spE = container.querySelector('#tbSpE');
+  const barE = container.querySelector('#tbBar');
 
   function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
 
@@ -504,6 +507,14 @@ export function montar(container, _utilidades) {
       ctx.lineTo(xParaPx(b), yEixo);
       ctx.closePath(); ctx.fill();
     }
+    // borda da área acumulada pulsa sutilmente conforme o bloco avança —
+    // liga palco↔painel (invariante W×ΔEc), só durante o movimento.
+    if (rodando) {
+      const pulso = 0.4 + 0.3 * Math.sin(tSim * 6);
+      const pxBorda = xParaPx(xAteOnde);
+      ctx.strokeStyle = 'rgba(234,244,255,' + pulso.toFixed(2) + ')'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pxBorda, topoY0()); ctx.lineTo(pxBorda, topoAltura()); ctx.stroke();
+    }
 
     // curva F(x)
     ctx.strokeStyle = 'rgba(94,92,230,0.9)'; ctx.lineWidth = 2;
@@ -521,15 +532,16 @@ export function montar(container, _utilidades) {
       ctx.beginPath(); ctx.moveTo(px, topoY0()); ctx.lineTo(px, topoAltura()); ctx.stroke(); ctx.setLineDash([]);
     });
 
-    // pontos de controle (configurando)
-    if (!rodando) {
-      pontos.forEach((p, i) => {
-        const px = xParaPx(p.x), py = fParaPy(p.F);
-        ctx.beginPath(); ctx.arc(px, py, i === pontoSelecionado ? 7 : 5, 0, Math.PI * 2);
-        ctx.fillStyle = i === pontoSelecionado ? '#5e5ce6' : 'rgba(234,244,255,0.85)';
-        ctx.fill();
-      });
-    }
+    // pontos de controle — continuam visíveis durante `rodando`, só
+    // esmaecidos (globalAlpha), em vez de sumir: são referência estável.
+    ctx.globalAlpha = rodando ? 0.35 : 1;
+    pontos.forEach((p, i) => {
+      const px = xParaPx(p.x), py = fParaPy(p.F);
+      ctx.beginPath(); ctx.arc(px, py, i === pontoSelecionado ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = i === pontoSelecionado ? '#5e5ce6' : 'rgba(234,244,255,0.85)';
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
 
     // vetor F no gráfico, na posição x do bloco
     if (rodando) {
@@ -549,6 +561,9 @@ export function montar(container, _utilidades) {
 
     if (rodando || estadoUI === 'terminado') {
       const px = xParaPx(bloco.x);
+      // sombra de contato elíptica — ancora o bloco ao trilho (ponto 4)
+      ctx.fillStyle = 'rgba(10,17,28,0.35)';
+      ctx.beginPath(); ctx.ellipse(px, yBase + 7, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
       const grad = ctx.createRadialGradient(px - 3, yBase - 3, 1, px, yBase, 9);
       grad.addColorStop(0, '#eaf4ff'); grad.addColorStop(1, '#5aa8f5');
       ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(px, yBase, 9, 0, Math.PI * 2); ctx.fill();
@@ -594,7 +609,9 @@ export function montar(container, _utilidades) {
     const tMin = Math.max(0, tSim - 6);
     const px = (t) => ((t - tMin) / Math.max(1e-6, tSim - tMin)) * w;
     const py = (v) => h - ((v - vMin) / (vMax - vMin)) * h;
-    g.strokeStyle = 'rgba(111,224,196,0.9)'; g.lineWidth = 1.8;
+    // W=indigo (mesma cor do vetor F), ΔEc=steel (mesma cor do vetor v) —
+    // cor fixa por grandeza em toda a sim, não mais verde/azul soltos.
+    g.strokeStyle = 'rgba(94,92,230,0.9)'; g.lineWidth = 1.8;
     g.beginPath();
     for (let i = 0; i < buf.t.length; i++) { const x = px(buf.t[i]), y = py(buf.w[i]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
     g.stroke();
@@ -602,6 +619,33 @@ export function montar(container, _utilidades) {
     g.beginPath();
     for (let i = 0; i < buf.t.length; i++) { const x = px(buf.t[i]), y = py(buf.ec[i]); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
     g.stroke(); g.setLineDash([]);
+  }
+
+  // ----------------------------------------------------------
+  // CAPÍTULO 06.8b: MINI-GRÁFICO DE BARRAS W×ΔEc — complementa a
+  // sparkline (linha=histórico, barra=instante), melhoria 1 da spec.
+  // Zero ao centro pra caber valores negativos. Mesmas cores de W/ΔEc.
+  // ----------------------------------------------------------
+  function desenharBarras() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = barE.clientWidth, h = barE.clientHeight;
+    if (barE.width !== Math.round(w * dpr) || barE.height !== Math.round(h * dpr)) { barE.width = Math.round(w * dpr); barE.height = Math.round(h * dpr); }
+    const g = barE.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const Wagora = buf.w.length ? buf.w[buf.w.length - 1] : 0;
+    const ECagora = buf.ec.length ? buf.ec[buf.ec.length - 1] : 0;
+    const escalaBar = Math.max(Math.abs(Wagora), Math.abs(ECagora), 0.05) * 1.2;
+    const meioY = h / 2;
+    const pxPorValor = (h / 2 - 4) / escalaBar;
+    g.strokeStyle = 'rgba(169,211,255,0.2)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, meioY); g.lineTo(w, meioY); g.stroke();
+    const larguraBarra = Math.min(28, w * 0.22);
+    const xW = w * 0.35, xEc = w * 0.65;
+    g.fillStyle = 'rgba(94,92,230,0.85)';
+    g.fillRect(xW - larguraBarra / 2, Math.min(meioY, meioY - Wagora * pxPorValor), larguraBarra, Math.abs(Wagora * pxPorValor));
+    g.fillStyle = 'rgba(90,168,245,0.85)';
+    g.fillRect(xEc - larguraBarra / 2, Math.min(meioY, meioY - ECagora * pxPorValor), larguraBarra, Math.abs(ECagora * pxPorValor));
   }
 
   // ----------------------------------------------------------
@@ -628,6 +672,7 @@ export function montar(container, _utilidades) {
     atualizarLeituras();
     desenhar();
     desenharSparkE();
+    desenharBarras();
   }
 
   document.addEventListener('visibilitychange', () => {
