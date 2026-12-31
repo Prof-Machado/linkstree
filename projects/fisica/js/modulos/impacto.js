@@ -10,6 +10,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², mesmo valor-padrão didático dos outros módulos
 
 // --------------------------------------------------------
@@ -241,9 +243,7 @@ export function montar(container /*, utilidades */) {
       '<canvas id="imTela" tabindex="0" role="img" ' +
         'aria-label="Impacto. Setas mostram a força média de frenagem e a reação pela 3ª lei; use os chips de cenário ou os sliders de massa, velocidade e distância de freada."></canvas>' +
       '<span class="ds-pill is-info" id="imLegenda" style="position:absolute;left:10px;bottom:10px;background:rgba(10,17,28,0.55);">● F̄  ● reação</span>' +
-      '<button class="lab-btn is-primary" type="button" id="imDisparar" aria-keyshortcuts="Enter" ' +
-        'style="position:absolute;right:10px;bottom:10px" title="Reproduz o impacto (tecla Enter)">Disparar</button>' +
-      '<p class="lab-hint" id="imDica" aria-live="polite">Escolha um cenário ou ajuste os sliders</p>' +
+      '<p class="lab-hint" id="imDica" aria-live="polite">Escolha um cenário ou ajuste os sliders — Rodar (ou Enter) dispara</p>' +
     '</div>' +
     '<aside class="lab-panel" id="imPainel">' +
       '<section class="lab-card">' +
@@ -254,6 +254,7 @@ export function montar(container /*, utilidades */) {
           '<button class="lab-chip" type="button" data-c="martelo">Martelo</button>' +
         '</div>' +
       '</section>' +
+      '<div id="imPainelSim"></div>' +
       '<section class="lab-card">' +
         '<h2>Parâmetros (escala log)</h2>' +
         '<div class="lab-row"><label class="lab-key" for="imMassa">m</label><output id="imOMassa">—</output></div>' +
@@ -262,7 +263,7 @@ export function montar(container /*, utilidades */) {
         '<input class="ds-range" id="imVel" type="range" min="0" max="3" step="0.01" value="2.6">' +
         '<div class="lab-row"><label class="lab-key" for="imDist">d</label><output id="imODist">—</output></div>' +
         '<input class="ds-range" id="imDist" type="range" min="-4" max="-1" step="0.01" value="-1">' +
-        '<p class="lab-hint" style="margin-top:4px">escala ampliada — cada passo multiplica/divide por 10 ao longo da barra</p>' +
+        '<p class="t-foot t-2" style="margin-top:4px">escala ampliada — cada passo multiplica/divide por 10 ao longo da barra</p>' +
       '</section>' +
       '<section class="lab-card">' +
         '<h2>Força média</h2>' +
@@ -274,10 +275,10 @@ export function montar(container /*, utilidades */) {
         '<h2>Impulso (F×t)</h2>' +
         '<div class="lab-row"><span class="lab-key">t contato (~d/v)</span><output id="imOTempo">—</output></div>' +
         '<canvas class="fis-spark" id="imSpark" aria-hidden="true"></canvas>' +
-        '<p class="lab-hint" style="margin-top:4px">área sombreada = impulso; largura ∝ duração do contato, altura ∝ F̄ — mesma área, formas bem diferentes entre pulga/bala/martelo</p>' +
+        '<p class="t-foot t-2" style="margin-top:4px">área sombreada = impulso; largura ∝ duração do contato, altura ∝ F̄ — mesma área, formas bem diferentes entre pulga/bala/martelo</p>' +
       '</section>' +
       '<section class="lab-card">' +
-        '<p class="lab-hint" style="margin:0">3ª lei: F̄ (no corpo) e a reação (no alvo) têm a mesma intensidade e sentidos opostos, aplicadas no mesmo ponto de contato.</p>' +
+        '<p class="t-foot t-2" style="margin:0">3ª lei: F̄ (no corpo) e a reação (no alvo) têm a mesma intensidade e sentidos opostos, aplicadas no mesmo ponto de contato.</p>' +
       '</section>' +
       '<section class="lab-card">' +
         '<h2>Invariante: F̄=mv²/2d ≡ F̄=ma</h2>' +
@@ -318,7 +319,6 @@ export function montar(container /*, utilidades */) {
   const tela = container.querySelector('#imTela');
   const ctx = tela.getContext('2d');
   const dica = container.querySelector('#imDica');
-  const btnDisparar = container.querySelector('#imDisparar');
   const chips = container.querySelectorAll('#imChips .lab-chip');
 
   const rMassa = container.querySelector('#imMassa'), oMassa = container.querySelector('#imOMassa');
@@ -345,13 +345,13 @@ export function montar(container /*, utilidades */) {
   let animTransicao = 0;   // s restantes da animação de 300ms ao trocar cenário (também pisca o impacto)
   const DURACAO_TRANSICAO = 0.3;
   const reduzido = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let flashPausado = false; // Pausar do painel congela o flash de 300ms (não a física, instantânea)
 
   // Dispara o flash de impacto (§2.3) reaproveitando o mesmo timer da
   // transição de cenário — sem estado novo. Pulado se reduced-motion.
   function dispararImpacto() {
     animTransicao = reduzido ? 0 : DURACAO_TRANSICAO;
   }
-  btnDisparar.addEventListener('click', dispararImpacto);
 
   function valores() {
     return {
@@ -414,6 +414,59 @@ export function montar(container /*, utilidades */) {
   });
 
   // --------------------------------------------------------
+  // CAPÍTULO 06B: PAINEL DE SIMULAÇÃO PADRÃO (Rodar/Pausar/Parar + CSV)
+  // --------------------------------------------------------
+  // Impacto não evolui no tempo (cada cenário é um instantâneo); "Rodar"
+  // dispara o mesmo flash de 300ms que antes vivia no botão "Disparar" —
+  // ele some daqui, o painel novo assume o gatilho. Cada disparo também
+  // vira uma linha no registro (CSV), com t = tempo decorrido desde o
+  // primeiro disparo da sessão (volta a 0 ao apertar Parar).
+  //
+  // Decisão de design sobre o mini-gráfico: o módulo já tem um gráfico
+  // F×t dedicado (.fis-spark em "Impulso", pulso triangular ilustrativo
+  // de UM disparo). Repetir essa mesma forma aqui seria redundante — em
+  // vez disso, o mini-gráfico do painel novo plota o HISTÓRICO de F̄ entre
+  // disparos sucessivos (séries 'F' no tempo da sessão), que é uma leitura
+  // diferente e complementar, não uma cópia visual.
+  let tInicioSessao = 0;
+  const painelImpacto = montarPainelSimulacao(container.querySelector('#imPainelSim'), {
+    titulo: 'Disparo (Rodar/Pausar/Parar)',
+    colunas: [
+      { chave: 't', rotulo: 't sessão', unidade: 's' },
+      { chave: 'F', rotulo: 'F̄', unidade: 'N' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'm', rotulo: 'm', unidade: 'kg' },
+      { chave: 'd', rotulo: 'd', unidade: 'm' },
+      { chave: 'tempoContato', rotulo: 't contato', unidade: 's' },
+      { chave: 'impulso', rotulo: 'impulso', unidade: 'N·s' },
+    ],
+    seriesGrafico: [{ chave: 'F', cor: '#ff453a' }],
+    nomeArquivo: 'impacto',
+    rotuloRodar: 'Rodar',
+    // cada clique em Rodar é um disparo instantâneo que volta a 'parado' sozinho —
+    // sem isto, o CSV/gráfico nunca acumula mais de 1 linha entre disparos.
+    acumularEntreRodadas: true,
+    aoRodar() {
+      if (painelImpacto.registro.quantidade() === 0) tInicioSessao = performance.now();
+      dispararImpacto();
+      registrarDisparo();
+      if (reduzido) painelImpacto.definirEstado('parado'); // sem flash, não há "rodando" pra sustentar
+    },
+    aoPausar(pausado) { flashPausado = pausado; },
+    aoParar() { animTransicao = 0; flashPausado = false; },
+  });
+
+  // Registra a leitura do disparo atual (fórmulas já existentes, só lidas).
+  function registrarDisparo() {
+    const v = valores();
+    const fEnergia = forcaMediaPorEnergia(v.m, v.v, v.d);
+    const tempoContato = v.d / Math.max(v.v, 1e-12);
+    const impulso = fEnergia * tempoContato; // J = F̄·Δt (mesmo t já usado na leitura "Impulso")
+    const t = (performance.now() - tInicioSessao) / 1000;
+    painelImpacto.registrarPonto({ t, F: fEnergia, v: v.v, m: v.m, d: v.d, tempoContato, impulso }, true);
+  }
+
+  // --------------------------------------------------------
   // CAPÍTULO 07: TECLADO GLOBAL (1-3 troca cenário, nunca rouba de input)
   // --------------------------------------------------------
   function onKeydown(e) {
@@ -423,7 +476,11 @@ export function montar(container /*, utilidades */) {
     if (e.key === '1') { carregarCenario('pulga'); e.preventDefault(); }
     else if (e.key === '2') { carregarCenario('bala'); e.preventDefault(); }
     else if (e.key === '3') { carregarCenario('martelo'); e.preventDefault(); }
-    else if (e.key === 'Enter') { dispararImpacto(); e.preventDefault(); }
+    else if (e.key === 'Enter') {
+      const botaoRodar = painelImpacto.elemento.querySelector('[data-acao="rodar"]');
+      if (botaoRodar && !botaoRodar.disabled) botaoRodar.click();
+      e.preventDefault();
+    }
   }
   window.addEventListener('keydown', onKeydown);
 
@@ -565,7 +622,12 @@ export function montar(container /*, utilidades */) {
     if (!ultimo) ultimo = agora;
     const dt = Math.min((agora - ultimo) / 1000, 0.05);
     ultimo = agora;
-    if (animTransicao > 0) animTransicao = Math.max(0, animTransicao - dt);
+    if (animTransicao > 0 && !flashPausado) {
+      animTransicao = Math.max(0, animTransicao - dt);
+      // flash terminou sozinho (sem passar pelo botão Parar) — devolve o
+      // trio a 'parado', mesmo padrão de aPararVoo em linha.js.
+      if (animTransicao === 0 && painelImpacto.estadoAtual() === 'rodando') painelImpacto.definirEstado('parado');
+    }
     desenhar();
   }
 

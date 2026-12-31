@@ -10,6 +10,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², queda livre (convenção didática, igual ao módulo antigo)
 
 // --------------------------------------------------------
@@ -412,11 +414,6 @@ export function montar(container /*, utilidades */) {
         '<h2 style="margin-top:var(--s-3)">Leituras</h2>' +
         '<div class="lab-row"><span class="lab-key">t até parar</span><output id="lnOTParar">∞</output></div>' +
         '<div class="lab-row"><span class="lab-key">distância</span><output id="lnODist">0,0 m</output></div>' +
-        '<div class="lab-row lab-actions">' +
-          '<button class="lab-btn is-primary" id="lnLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>' +
-          '<button class="lab-btn" id="lnPausar" type="button">Pausar</button>' +
-          '<button class="lab-btn" id="lnReset" type="button">Reiniciar</button>' +
-        '</div>' +
       '</section>' +
 
       '<section class="lab-card" id="lnCardB" hidden>' +
@@ -439,11 +436,6 @@ export function montar(container /*, utilidades */) {
         '<div class="lab-row"><span class="lab-key">t (numérico)</span><output id="lnOBTNum">—</output></div>' +
         '<div class="lab-row"><span class="lab-key">t (fechado)</span><output id="lnOBTAn">—</output></div>' +
         '<div class="lab-row"><span class="lab-key">|Δt|</span><span class="fis-par"><output id="lnOBErro">—</output><span class="ds-pill is-ok" id="lnPBErro">Confere</span></span></div>' +
-        '<div class="lab-row lab-actions">' +
-          '<button class="lab-btn is-primary" id="lnBLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>' +
-          '<button class="lab-btn" id="lnBPausar" type="button">Pausar</button>' +
-          '<button class="lab-btn" id="lnBReset" type="button">Reiniciar</button>' +
-        '</div>' +
       '</section>' +
 
       '<section class="lab-card" id="lnCardC" hidden>' +
@@ -522,9 +514,6 @@ export function montar(container /*, utilidades */) {
   const pSincro = container.querySelector('#lnPSincro');
   const oTParar = container.querySelector('#lnOTParar');
   const oDist = container.querySelector('#lnODist');
-  const bLancar = container.querySelector('#lnLancar');
-  const bPausar = container.querySelector('#lnPausar');
-  const bReset = container.querySelector('#lnReset');
 
   // B
   const rB1X0 = container.querySelector('#lnB1X0'), oB1X0 = container.querySelector('#lnOB1X0');
@@ -538,9 +527,6 @@ export function montar(container /*, utilidades */) {
   const oBTAn = container.querySelector('#lnOBTAn');
   const oBErro = container.querySelector('#lnOBErro');
   const pBErro = container.querySelector('#lnPBErro');
-  const bBLancar = container.querySelector('#lnBLancar');
-  const bBPausar = container.querySelector('#lnBPausar');
-  const bBReset = container.querySelector('#lnBReset');
 
   // C
   const abasC = container.querySelectorAll('#lnCAbas .ds-segment');
@@ -647,32 +633,43 @@ export function montar(container /*, utilidades */) {
     return fases;
   }
 
+  const painelA = montarPainelSimulacao(cardA, {
+    titulo: 'Execução',
+    colunas: [{ chave: 't', rotulo: 't', unidade: 's' }, { chave: 'x', rotulo: 'x', unidade: 'm' }, { chave: 'v', rotulo: 'v', unidade: 'm/s' }],
+    seriesGrafico: [{ chave: 'x', cor: '#5aa8f5' }, { chave: 'v', cor: '#ff9f0a' }],
+    nomeArquivo: 'linha-um-corpo',
+    aoRodar() { if (aPausado) { aPausado = false; return; } if (!aRodando) aLancar(); },
+    aoPausar(pausado) { if (aRodando) aPausado = pausado; },
+    aoParar() { aReiniciar(); },
+  });
+
   function aLancar() {
     aV0Lancado = parseFloat(rV0.value);
     aFasesLancadas = fasesConfiguradas();
     aEstadoSim = { x: 0, v: aV0Lancado };
     aTSim = 0; aTerminando = 0; aRodando = true; aPausado = false; aTrilha = [];
+    painelA.definirEstado('rodando');
+    painelA.registrarPonto({ t: 0, x: aEstadoSim.x, v: aEstadoSim.v }, true);
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = true;
   }
   function aPararVoo(motivo) {
     aXParada = aEstadoSim.x; // guarda a última posição — bolaX() não deve "saltar" pra 0
     aRodando = false; aTerminando = 0.4;
+    painelA.registrarPonto({ t: aTSim, x: aEstadoSim.x, v: aEstadoSim.v }, true);
+    painelA.definirEstado('parado');
     dica.textContent = (motivo || 'Fim do voo') + ' — Arraste a bola ou use o slider v₀ para outra tentativa';
     rV0.disabled = swSubida.disabled = swFase2.disabled = false;
     swQueda.disabled = swSubida.checked;
   }
-  function aAlternarPausa() { if (!aRodando) return; aPausado = !aPausado; bPausar.textContent = aPausado ? 'Retomar' : 'Pausar'; }
+  function aAlternarPausa() { if (!aRodando) return; aPausado = !aPausado; painelA.definirEstado(aPausado ? 'pausado' : 'rodando'); }
   function aReiniciar() {
     aRodando = false; aPausado = false; aTerminando = 0; aTSim = 0; aEstadoSim = { x: 0, v: 0 }; aXParada = 0; aTrilha = [];
-    bPausar.textContent = 'Pausar';
+    painelA.definirEstado('parado');
     dica.textContent = 'Arraste a bola ou use o slider v₀ — Lançar para soltar';
     rV0.disabled = swQueda.disabled = swSubida.disabled = swFase2.disabled = false;
     atualizar(); desenhar();
   }
-  bLancar.addEventListener('click', () => { if (!aRodando) aLancar(); });
-  bPausar.addEventListener('click', aAlternarPausa);
-  bReset.addEventListener('click', aReiniciar);
 
   // --------------------------------------------------------
   // CAPÍTULO 11: SUB-MODO B — CONTROLES
@@ -681,22 +678,32 @@ export function montar(container /*, utilidades */) {
   bLigarRange(rB1X0, oB1X0, 1, ' m'); bLigarRange(rB1V0, oB1V0, 1, ' m/s'); bLigarRange(rB1A, oB1A, 1, ' m/s²');
   bLigarRange(rB2X0, oB2X0, 1, ' m'); bLigarRange(rB2V0, oB2V0, 1, ' m/s'); bLigarRange(rB2A, oB2A, 1, ' m/s²');
 
+  const painelB = montarPainelSimulacao(cardB, {
+    titulo: 'Execução',
+    colunas: [{ chave: 't', rotulo: 't', unidade: 's' }, { chave: 'x1', rotulo: 'x₁', unidade: 'm' }, { chave: 'x2', rotulo: 'x₂', unidade: 'm' }],
+    seriesGrafico: [{ chave: 'x1', cor: '#5aa8f5' }, { chave: 'x2', cor: '#6fe0c4' }],
+    nomeArquivo: 'linha-dois-corpos',
+    aoRodar() { if (bPausado) { bPausado = false; return; } if (!bRodando) bLancarCorpos(); },
+    aoPausar(pausado) { if (bRodando) bPausado = pausado; },
+    aoParar() { bReiniciar(); },
+  });
+
   function bLancarCorpos() {
     bCorpo1Lancado = corpoB1(); bCorpo2Lancado = corpoB2();
     bTSim = 0; bRodando = true; bPausado = false; bTrilha1 = []; bTrilha2 = [];
+    painelB.definirEstado('rodando');
+    painelB.registrarPonto({ t: 0, x1: bCorpo1Lancado.x0, x2: bCorpo2Lancado.x0 }, true);
     dica.textContent = 'Correndo — Espaço pausa, R reinicia';
     [rB1X0, rB1V0, rB1A, rB2X0, rB2V0, rB2A].forEach((r) => { r.disabled = true; });
   }
   function bPararCorpos() {
     bRodando = false;
+    painelB.definirEstado('parado');
     dica.textContent = 'Arraste x₀ nas pistas — Lançar para rodar';
     [rB1X0, rB1V0, rB1A, rB2X0, rB2V0, rB2A].forEach((r) => { r.disabled = false; });
   }
-  function bAlternarPausa() { if (!bRodando) return; bPausado = !bPausado; bBPausar.textContent = bPausado ? 'Retomar' : 'Pausar'; }
-  function bReiniciar() { bRodando = false; bPausado = false; bTSim = 0; bTrilha1 = []; bTrilha2 = []; bBPausar.textContent = 'Pausar'; bPararCorpos(); atualizar(); desenhar(); }
-  bBLancar.addEventListener('click', () => { if (!bRodando) bLancarCorpos(); });
-  bBPausar.addEventListener('click', bAlternarPausa);
-  bBReset.addEventListener('click', bReiniciar);
+  function bAlternarPausa() { if (!bRodando) return; bPausado = !bPausado; painelB.definirEstado(bPausado ? 'pausado' : 'rodando'); }
+  function bReiniciar() { bRodando = false; bPausado = false; bTSim = 0; bTrilha1 = []; bTrilha2 = []; bPararCorpos(); atualizar(); desenhar(); }
 
   // --------------------------------------------------------
   // CAPÍTULO 12: SUB-MODO C — CONTROLES + ARRASTO DOS PONTOS
@@ -1140,6 +1147,7 @@ export function montar(container /*, utilidades */) {
       }
       aTSim += dt;
       aTrilha.push(aEstadoSim.x); if (aTrilha.length > 120) aTrilha.shift(); // melhoria 1: rastro, últimos ~120 frames
+      painelA.registrarPonto({ t: aTSim, x: aEstadoSim.x, v: aEstadoSim.v });
       // Sem "parar real" (v e a mesmo sinal, nunca cruza v=0): a bola sai da
       // tela ou atinge o limite de tempo — mensagem explícita em cada caso,
       // nunca um reset silencioso (bug: corpo acelerando indefinidamente).
@@ -1155,6 +1163,7 @@ export function montar(container /*, utilidades */) {
       const x1 = estadoCorpo(c1, bTSim).x, x2 = estadoCorpo(c2, bTSim).x;
       bTrilha1.push(x1); bTrilha2.push(x2); // melhoria 1: rastro, um por corpo
       if (bTrilha1.length > 120) { bTrilha1.shift(); bTrilha2.shift(); }
+      painelB.registrarPonto({ t: bTSim, x1, x2 });
       if (bTSim > 20 || Math.max(Math.abs(x1), Math.abs(x2)) > 1000) bPararCorpos();
     }
 

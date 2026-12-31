@@ -9,6 +9,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², mesmo valor-padrão didático usado no resto do lab
 
 // --------------------------------------------------------
@@ -165,7 +167,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="qaV0" type="range" min="0" max="30" step="0.5" value="20">
         <div class="lab-row"><span class="lab-key" id="qaKLabel">b/m</span><output id="qaOK">0,50 s⁻¹</output></div>
         <input class="ds-range" id="qaK" type="range" min="0.1" max="2" step="0.01" value="0.5">
-        <button class="lab-btn is-primary" id="qaLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>
       </section>
 
       <section class="lab-card">
@@ -223,7 +224,7 @@ export function montar(container, utilidades) {
   const kLabel = container.querySelector('#qaKLabel');
   const v0R = container.querySelector('#qaV0'), oV0 = container.querySelector('#qaOV0');
   const kR = container.querySelector('#qaK'), oK = container.querySelector('#qaOK');
-  const bLancar = container.querySelector('#qaLancar');
+  const secLancamento = v0R.closest('.lab-card');
 
   const oTSub = container.querySelector('#qaTSub');
   const oTDesc = container.querySelector('#qaTDesc');
@@ -272,6 +273,13 @@ export function montar(container, utilidades) {
 
   v0R.addEventListener('input', () => { oV0.textContent = fmt(v0Atual(), 1) + ' m/s'; if (!voo) atualizarMedidas(); desenhar(); });
   kR.addEventListener('input', () => { oK.textContent = fmt(kAtual(), 2) + (modelo === 'linear' ? ' s⁻¹' : ' m⁻¹'); if (!voo) atualizarMedidas(); desenhar(); });
+
+  // arrasto (m/s²) no instante t — mesma fórmula usada no desenho dos
+  // vetores (CAPÍTULO 08); reaproveitada aqui só pra exportar no CSV.
+  function arrastoDe(t) {
+    const v = vDe(t), k = kAtual();
+    return modelo === 'quad' ? k * v * v : k * Math.abs(v);
+  }
 
   function vDe(t) { return modelo === 'linear' ? vLinear(t, v0Atual(), kAtual()) : vQuad(t, v0Atual(), kAtual()); }
   function xDe(t) {
@@ -325,6 +333,23 @@ export function montar(container, utilidades) {
   // --------------------------------------------------------
   // CAPÍTULO 07: AÇÃO PRINCIPAL E TECLADO
   // --------------------------------------------------------
+  // painel padrão (Rodar/Pausar/Parar + leitura/gráfico/CSV) — reaproveita
+  // lancar()/alternarPausa()/reiniciar() já existentes, sem mexer na física.
+  const painelQA = montarPainelSimulacao(secLancamento, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'arrasto', rotulo: 'arrasto', unidade: 'm/s²' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: '#5aa8f5' }, { chave: 'v', cor: '#ff9f0a' }],
+    nomeArquivo: 'queda-arrasto',
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; } if (!voo) lancar(); },
+    aoPausar(p) { if (voo) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
+
   function lancar() {
     const m = medidas();
     const tFinal = m.tDesc > 0 ? m.tSub + m.tDesc : Math.max(2, m.tSub + 2);
@@ -334,19 +359,22 @@ export function montar(container, utilidades) {
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
+    painelQA.definirEstado('rodando');
+    painelQA.registrarPonto({ t: 0, x: 0, v: v0Atual(), arrasto: arrastoDe(0) }, true);
   }
-  bLancar.addEventListener('click', lancar);
 
   function alternarPausa() {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
     pausado = !pausado;
     estado = pausado ? 'Pausado' : 'Rodando';
     estadoEl.textContent = estado;
+    painelQA.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     voo = null; pausado = false; historico.length = 0; trilha.length = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = 'Ajuste v₀ e lance';
+    painelQA.definirEstado('parado');
     atualizarMedidas();
     desenhar();
   }
@@ -551,10 +579,13 @@ export function montar(container, utilidades) {
       historico.push({ t: voo.t, v: vDe(voo.t) });
       trilha.push({ t: voo.t, x: xDe(voo.t) });
       while (trilha.length && voo.t - trilha[0].t > 1.2) trilha.shift(); // só os últimos ~1,2s
+      painelQA.registrarPonto({ t: voo.t, x: xDe(voo.t), v: vDe(voo.t), arrasto: arrastoDe(voo.t) });
       if (voo.t >= voo.tFinal) {
         voo.t = voo.tFinal;
         estado = 'Terminado'; estadoEl.textContent = 'Terminado';
         dica.textContent = 'Pousou — R reinicia';
+        painelQA.definirEstado('parado');
+        painelQA.registrarPonto({ t: voo.t, x: xDe(voo.t), v: vDe(voo.t), arrasto: arrastoDe(voo.t) }, true);
       }
       atualizarMedidas();
     }
@@ -572,6 +603,7 @@ export function montar(container, utilidades) {
     cancelAnimationFrame(raf);
     ro.disconnect();
     window.removeEventListener('keydown', onKeydown);
+    painelQA.destruir();
     container.innerHTML = '';
   }
 

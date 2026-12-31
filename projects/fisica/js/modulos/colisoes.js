@@ -6,6 +6,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: FÍSICA PURA — sem DOM, fonte da verdade
 // --------------------------------------------------------
@@ -269,11 +271,12 @@ export function montar(container, utilidades) {
         <h2>Restituição</h2>
         <div class="lab-row" data-rowE><label class="lab-key" for="${uid}E">e</label><output id="${uid}OE">1,00 (elástica)</output></div>
         <input class="ds-range" id="${uid}E" type="range" min="0" max="1" step="0.05" value="1" data-rowE>
-        <div class="lab-row">
+        <div class="lab-row" data-rowAcao>
           <span class="lab-key">Ação</span>
           <button class="lab-btn is-primary" type="button" data-colidir aria-keyshortcuts="Enter">Colidir</button>
         </div>
       </section>
+      <div data-painelColisaoWrap></div>
       <section class="lab-card" data-cardMomento>
         <h2>Momento p = Σmv</h2>
         <div class="lab-row"><span class="lab-key">antes</span><output data-pAntes>—</output></div>
@@ -362,6 +365,8 @@ export function montar(container, utilidades) {
   const bRevelar = $('[data-revelar]');
   const cardAcao = $('[data-cardAcao]');
   const rowE = container.querySelectorAll('[data-rowE]');
+  const rowAcao = $('[data-rowAcao]');
+  const painelColisaoWrap = $('[data-painelColisaoWrap]');
 
   function fmt(n, casas) { return n.toFixed(casas == null ? 1 : casas).replace('.', ','); }
   function fmtVet(v, casas) { return fmt(v.x, casas) + ', ' + fmt(v.y, casas); }
@@ -383,6 +388,43 @@ export function montar(container, utilidades) {
   let penduloEstado = 'configurando'; // configurando|voando|subindo|apice|revelado
   let penduloInfo = null; // { V, h, thetaMax, vMedido }
   let penduloAngulo = 0;
+
+  // Painel de simulação (padrão do laboratório) — só faz sentido nos
+  // sub-modos 1D/2D, onde os dois corpos se movem/colidem no tempo;
+  // quique e pêndulo mantêm o botão "Colidir"/"Soltar"/"Lançar" antigo
+  // (reaproveita colidir()/alternarPausa()/reiniciar(), sem física nova).
+  const painelColisao = montarPainelSimulacao(painelColisaoWrap, {
+    titulo: 'Execução (1D/2D)',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x1', rotulo: 'x₁', unidade: 'm' }, { chave: 'y1', rotulo: 'y₁', unidade: 'm' },
+      { chave: 'vx1', rotulo: 'vx₁', unidade: 'm/s' }, { chave: 'vy1', rotulo: 'vy₁', unidade: 'm/s' },
+      { chave: 'x2', rotulo: 'x₂', unidade: 'm' }, { chave: 'y2', rotulo: 'y₂', unidade: 'm' },
+      { chave: 'vx2', rotulo: 'vx₂', unidade: 'm/s' }, { chave: 'vy2', rotulo: 'vy₂', unidade: 'm/s' },
+      { chave: 'px', rotulo: 'pₓ', unidade: 'kg·m/s' }, { chave: 'py', rotulo: 'p_y', unidade: 'kg·m/s' },
+      { chave: 'ke', rotulo: 'KE total', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'x1', cor: '#5aa8f5' }, { chave: 'x2', cor: '#ff9f0a' }, { chave: 'ke', cor: '#40cbe0' }],
+    nomeArquivo: 'colisoes-1d-2d',
+    aoRodar() { if (pausado) { alternarPausa(); return; } if (!rodando) colidir(); },
+    aoPausar() { if (rodando) alternarPausa(); },
+    aoParar() { reiniciar(); },
+  });
+
+  // Ponto de leitura único (t, posição/velocidade de cada corpo, momento
+  // total px/py, energia cinética total) — reaproveita lerParametros(),
+  // posicaoAtual() e energiaCinetica(), nenhuma fórmula nova aqui.
+  function registrarPontoColisao(forcar) {
+    const par = lerParametros();
+    const pos = posicaoAtual();
+    const px = par.m1 * pos.v1.x + par.m2 * pos.v2.x;
+    const py = par.m1 * pos.v1.y + par.m2 * pos.v2.y;
+    const ke = energiaCinetica(par.m1, pos.v1) + energiaCinetica(par.m2, pos.v2);
+    painelColisao.registrarPonto({
+      t: tSim, x1: pos.p1.x, y1: pos.p1.y, vx1: pos.v1.x, vy1: pos.v1.y,
+      x2: pos.p2.x, y2: pos.p2.y, vx2: pos.v2.x, vy2: pos.v2.y, px, py, ke,
+    }, forcar);
+  }
 
   function raioM(m) { return 0.28 + 0.12 * Math.cbrt(m); }
   function lerParametros() {
@@ -467,6 +509,8 @@ export function montar(container, utilidades) {
     pEstado.className = 'ds-pill is-ok'; pEstado.textContent = 'Rodando';
     dica.textContent = 'Espaço pausa, R reinicia';
     travarControles(true);
+    painelColisao.definirEstado('rodando');
+    registrarPontoColisao(true);
   }
 
   function travarControles(trava) {
@@ -475,6 +519,7 @@ export function montar(container, utilidades) {
   }
 
   function reiniciar() {
+    painelColisao.definirEstado('parado');
     rodando = false; pausado = false; terminado = false;
     tSim = 0; tColisao = null; colidiuJa = false;
     v1Depois = null; v2Depois = null; invariante = null;
@@ -507,6 +552,7 @@ export function montar(container, utilidades) {
     pEstado.className = 'ds-pill ' + (pausado ? 'is-wait' : 'is-ok');
     pEstado.textContent = pausado ? 'Pausado' : 'Rodando';
     palco.style.opacity = pausado ? '0.85' : '1';
+    painelColisao.definirEstado(pausado ? 'pausado' : 'rodando');
   }
 
   // --- 03.4: aplica a colisão no instante exato (fórmula fechada) ---
@@ -1024,6 +1070,11 @@ export function montar(container, utilidades) {
     // slider de e se esconde; o botão continua visível em todo modo.
     cardAcao.hidden = false;
     rowE.forEach((el) => { el.hidden = modo === 'pendulo'; });
+    // Painel de simulação (Rodar/Pausar/Parar/CSV) só em 1D/2D — nos
+    // outros dois sub-modos o botão "Ação" antigo (Soltar/Lançar) continua
+    // sendo o único gatilho, porque não há um 2º corpo colidindo no tempo.
+    painelColisaoWrap.hidden = !doisCorpos;
+    rowAcao.hidden = doisCorpos;
     rowCm.hidden = !doisCorpos;
     if (!doisCorpos) { cCm.checked = false; cmAtivo = false; }
     rowAngulo.hidden = modo !== '2d'; rAngulo.hidden = modo !== '2d';
@@ -1053,11 +1104,14 @@ export function montar(container, utilidades) {
           aplicarColisao(par);
           pEstado.className = 'ds-pill is-ok'; pEstado.textContent = 'Rodando';
         }
+        registrarPontoColisao(false);
         if (colidiuJa && tSim - tColisao > 1.6) {
           rodando = false; terminado = true;
           pEstado.className = 'ds-pill is-ok'; pEstado.textContent = 'Terminado';
           dica.textContent = 'R reinicia, ou ajuste os controles';
           travarControles(false);
+          registrarPontoColisao(true);
+          painelColisao.definirEstado('parado');
         }
       } else if (modo === 'pendulo') {
         passoPendulo(dt);

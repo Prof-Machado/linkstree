@@ -11,6 +11,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², mesmo valor-padrão didático dos outros módulos
 export const OMEGA_TERRA = 7.29e-5; // rad/s, dia sideral 86164s (IAU)
 export const R_TERRA = 6.37e6;      // m, raio médio (IUGG/IAU)
@@ -217,7 +219,8 @@ export function montar(container, utilidades) {
           <label class="lab-row"><input type="checkbox" id="fiRefDisco"> Referencial: disco</label>
           <div class="lab-row"><span class="lab-key">ω</span><output id="fiOOmega">1,0 rad/s</output></div>
           <input class="ds-range" id="fiOmega" type="range" min="0" max="5" step="0.1" value="1">
-          <button class="lab-btn is-primary" id="fiLancar" type="button" aria-keyshortcuts="Enter">Lançar bola</button>
+          <!-- O trio Rodar/Pausar/Parar do painel de simulação (abaixo) substitui
+               o antigo botão "Lançar bola": "Rodar" lança a bola. -->
         </div>
         <div id="fiLinhaBalde" hidden>
           <div class="lab-row"><span class="lab-key">ω</span><output id="fiOOmegaB">1,0 rad/s</output></div>
@@ -313,7 +316,6 @@ export function montar(container, utilidades) {
 
   const refDisco = container.querySelector('#fiRefDisco');
   const omegaR = container.querySelector('#fiOmega'), oOmega = container.querySelector('#fiOOmega');
-  const bLancar = container.querySelector('#fiLancar');
   const omegaBR = container.querySelector('#fiOmegaB'), oOmegaB = container.querySelector('#fiOOmegaB');
   const latR = container.querySelector('#fiLat'), oLat = container.querySelector('#fiOLat');
   const vpR = container.querySelector('#fiVp'), oVp = container.querySelector('#fiOVp');
@@ -332,6 +334,7 @@ export function montar(container, utilidades) {
 
   // ----- carrinho/mola: estado em andamento (posição relativa ao equilíbrio) -----
   let mola = null; // { xRel, v, a }
+  let molaT = 0; // tempo decorrido da oscilação em curso, para o registro do painel
   // ----- disco/topo: trajetória lançada (MRU no chão, fórmula fechada) -----
   let lancamento = null; // { p0, v0, t }
   let arrastandoBola = false;
@@ -432,6 +435,28 @@ export function montar(container, utilidades) {
   thetaR.addEventListener('input', () => { oTheta.textContent = thetaR.value + '°'; atualizarLeituras(); desenhar(); });
   mueR.addEventListener('input', () => { oMue.textContent = fmt(mueAtual(), 2); atualizarLeituras(); desenhar(); });
 
+  // Painel Rodar/Pausar/Parar — só a mola tem um ciclo de movimento no
+  // tempo (oscilação em torno de x_eq); caixote/cunha são leituras
+  // instantâneas (sem "play"), por isso o painel mora dentro da própria
+  // div da mola e só aparece quando ela está selecionada.
+  const painelMola = montarPainelSimulacao(linhaMola, {
+    titulo: 'Execução (oscilação da mola)',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'xRel', rotulo: 'x_rel', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'F', rotulo: 'F_mola', unidade: 'N' },
+    ],
+    seriesGrafico: [{ chave: 'xRel', cor: COR_INERCIA }, { chave: 'v', cor: COR_V }],
+    nomeArquivo: 'forcas-inercia-mola',
+    aoRodar() {
+      if (estado === 'Pausado') { aplicarPausaExterna(false); return; }
+      if (estado !== 'Rodando') iniciarOscilacaoMola();
+    },
+    aoPausar(p) { aplicarPausaExterna(p); },
+    aoParar() { reiniciar(); },
+  });
+
   // --------------------------------------------------------
   // CAPÍTULO 09: CONTROLES — DISCO (TOPO/BALDE/TERRA)
   // --------------------------------------------------------
@@ -447,12 +472,49 @@ export function montar(container, utilidades) {
   vpR.addEventListener('input', () => { oVp.textContent = vpR.value + ' m/s'; atualizarLeituras(); desenhar(); });
 
   const RAIO_DISCO = 4; // m
+
+  // Decisão sobre o disco contínuo (item 2 da tarefa): o giro do disco
+  // (tGiroDisco, no passo()) é sempre ligado enquanto a aba está aberta —
+  // é o referencial em si, não "uma simulação" com início/fim, igual ao
+  // ponteiro de um relógio. Quem tem de fato um ciclo rodar→observar→parar
+  // é o lançamento da bola (trajetória em voo sobre o disco até sair ou
+  // ser interrompida) — por isso o painel Rodar/Pausar/Parar abaixo
+  // governa "Lançar bola", e não o giro do disco, que nunca pausa com ele.
+  const painelDisco = montarPainelSimulacao(linhaTopo, {
+    titulo: 'Execução (lançamento da bola)',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'rhoChao', rotulo: 'ρ (chão)', unidade: 'm' },
+      { chave: 'rhoDisco', rotulo: 'ρ (disco)', unidade: 'm' },
+      { chave: 'fCent', rotulo: 'F_cent/m', unidade: 'm/s²' },
+      { chave: 'fCor', rotulo: 'F_cor/m', unidade: 'm/s²' },
+    ],
+    seriesGrafico: [{ chave: 'rhoChao', cor: COR_V }, { chave: 'fCent', cor: COR_INERCIA }, { chave: 'fCor', cor: COR_CORIOLIS }],
+    nomeArquivo: 'forcas-inercia-disco',
+    aoRodar() {
+      if (estado === 'Pausado' && lancamento && !lancamento.saiu) { aplicarPausaExterna(false); return; }
+      if (!lancamento) lancarBola();
+    },
+    aoPausar(p) { aplicarPausaExterna(p); },
+    aoParar() { reiniciar(); },
+  });
+
   function lancarBola() {
     lancamento = { p0: { x: -RAIO_DISCO * 0.7, y: 0 }, v0: { x: 1.4, y: 0.6 }, t: 0 };
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
+    const omega0 = omegaAtual();
+    const rho0 = Math.hypot(lancamento.p0.x, lancamento.p0.y);
+    const vDisco0 = velocidadeDisco(lancamento.p0, lancamento.v0, omega0, 0);
+    const fCor0 = forcaCoriolis(1, omega0, vDisco0);
+    painelDisco.registro.limpar();
+    painelDisco.definirEstado('rodando');
+    painelDisco.registrarPonto({
+      t: 0, rhoChao: rho0, rhoDisco: rho0,
+      fCent: forcaCentrifuga(1, omega0, rho0),
+      fCor: Math.hypot(fCor0.x, fCor0.y),
+    }, true);
   }
-  bLancar.addEventListener('click', lancarBola);
 
   // --------------------------------------------------------
   // CAPÍTULO 10: ARRASTAR A BOLA (posição/velocidade inicial, só configurando)
@@ -485,20 +547,41 @@ export function montar(container, utilidades) {
   tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') soltarArrastoBola(); });
 
   // --------------------------------------------------------
-  // CAPÍTULO 11: TECLADO (padrão comum)
+  // CAPÍTULO 11: TECLADO (padrão comum) + SINCRONIA COM OS PAINÉIS
   // --------------------------------------------------------
-  function alternarPausa() {
+  // `estado`/`pausado` são o único relógio do módulo (compartilhado entre
+  // a oscilação da mola e o lançamento da bola, nunca os dois ao mesmo
+  // tempo); os dois painéis só espelham esse relógio nos botões deles.
+  function sincronizarPaineis() {
+    const mapa = { Rodando: 'rodando', Pausado: 'pausado', Configurando: 'parado' };
+    const pEstado = mapa[estado] || 'parado';
+    if (modulo === 'elevador' && orientacao === 'horizontal' && objeto === 'mola') painelMola.definirEstado(pEstado);
+    if (modulo === 'disco' && vista === 'topo' && lancamento && !lancamento.saiu) painelDisco.definirEstado(pEstado);
+  }
+  function aplicarPausaExterna(p) {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
-    pausado = !pausado;
+    pausado = p;
     estado = pausado ? 'Pausado' : 'Rodando';
     estadoEl.textContent = estado;
+    sincronizarPaineis();
+  }
+  function alternarPausa() { aplicarPausaExterna(!pausado); }
+  function iniciarOscilacaoMola() {
+    mola = { xRel: 0.3, v: 0 };
+    molaT = 0;
+    estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+    painelMola.registro.limpar();
+    painelMola.definirEstado('rodando');
+    painelMola.registrarPonto({ t: 0, xRel: mola.xRel, v: mola.v, F: -kAtual() * mola.xRel }, true);
   }
   function reiniciar() {
-    mola = null; lancamento = null; arrastandoBola = false; pausado = false; tGiroDisco = 0;
+    mola = null; lancamento = null; arrastandoBola = false; pausado = false; tGiroDisco = 0; molaT = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = modulo === 'elevador'
       ? (orientacao === 'vertical' ? 'Ajuste a aceleração do elevador' : 'Escolha o objeto e ajuste A')
-      : (vista === 'topo' ? 'Arraste a bola ou clique em Lançar' : 'Ajuste ω');
+      : (vista === 'topo' ? 'Arraste a bola ou Rodar para lançar' : 'Ajuste ω');
+    painelMola.definirEstado('parado');
+    painelDisco.definirEstado('parado');
     atualizarLeituras();
     desenhar();
   }
@@ -945,12 +1028,26 @@ export function montar(container, utilidades) {
           mola.xRel = mola.xRel + v * DT_FISICA; mola.v = v;
           acumulador -= DT_FISICA;
         }
+        molaT += dt;
+        painelMola.registrarPonto({ t: molaT, xRel: mola.xRel, v: mola.v, F: -k * mola.xRel });
       } else if (modulo === 'disco' && vista === 'topo' && lancamento && !lancamento.fantasma) {
         lancamento.t += dt;
+        const omega = omegaAtual();
         const pChao = { x: lancamento.p0.x + lancamento.v0.x * lancamento.t, y: lancamento.p0.y + lancamento.v0.y * lancamento.t };
-        if (Math.hypot(pChao.x, pChao.y) > RAIO_DISCO * 1.6) {
+        const rhoChao = Math.hypot(pChao.x, pChao.y);
+        const pDisco = pontoChaoParaDisco(pChao, omega, lancamento.t);
+        const rhoDisco = Math.hypot(pDisco.x, pDisco.y);
+        const vDiscoAtual = velocidadeDisco(pChao, lancamento.v0, omega, lancamento.t);
+        const fCentAtual = forcaCentrifuga(1, omega, rhoDisco);
+        const fCorAtual = forcaCoriolis(1, omega, vDiscoAtual);
+        const ponto = { t: lancamento.t, rhoChao, rhoDisco, fCent: fCentAtual, fCor: Math.hypot(fCorAtual.x, fCorAtual.y) };
+        if (rhoChao > RAIO_DISCO * 1.6) {
           estado = 'Pausado'; estadoEl.textContent = 'Saiu do disco'; lancamento.saiu = true;
           dica.textContent = 'Saiu do disco — R reinicia';
+          painelDisco.registrarPonto(ponto, true);
+          painelDisco.definirEstado('parado');
+        } else {
+          painelDisco.registrarPonto(ponto);
         }
       }
     }
@@ -961,10 +1058,7 @@ export function montar(container, utilidades) {
 
   // ação principal para a mola horizontal: usar Enter/clique na própria carroceria inicia oscilação
   tela.addEventListener('pointerdown', (e) => {
-    if (modulo === 'elevador' && orientacao === 'horizontal' && objeto === 'mola' && !mola) {
-      mola = { xRel: 0.3, v: 0 };
-      estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
-    }
+    if (modulo === 'elevador' && orientacao === 'horizontal' && objeto === 'mola' && !mola) iniciarOscilacaoMola();
   });
 
   const ro = new ResizeObserver(() => { ajustarLayoutFi(); desenhar(); });

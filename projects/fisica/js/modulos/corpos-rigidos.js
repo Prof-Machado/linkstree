@@ -9,6 +9,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², mesmo valor-padrão didático usado no resto do laboratório
 
 // --------------------------------------------------------
@@ -199,7 +201,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="crV0" type="range" min="1" max="8" step="0.5" value="3" hidden>
         <div class="lab-row" id="crLinhaMuc" hidden><span class="lab-key">μc</span><output id="crOMuc">0,20</output></div>
         <input class="ds-range" id="crMuc" type="range" min="0.05" max="0.5" step="0.01" value="0.2" hidden>
-        <button class="lab-btn is-primary" id="crSoltar" type="button" aria-keyshortcuts="Enter">Largar</button>
       </section>
 
       <section class="lab-card" id="crCardIoio" hidden>
@@ -218,7 +219,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="crRaioMesa" type="range" min="0.05" max="0.2" step="0.01" value="0.10" hidden>
         <div class="lab-row" id="crLinhaPhi" hidden><span class="lab-key">φ</span><output id="crOPhi">60°</output></div>
         <input class="ds-range" id="crPhi" type="range" min="0" max="90" step="1" value="60" hidden>
-        <button class="lab-btn is-primary" id="crSoltarIoio" type="button" aria-keyshortcuts="Enter">Soltar</button>
       </section>
 
       <section class="lab-card">
@@ -271,12 +271,10 @@ export function montar(container, utilidades) {
   const rR = container.querySelector('#crR'), oR = container.querySelector('#crOR');
   const linhaV0 = container.querySelector('#crLinhaV0'), v0R = container.querySelector('#crV0'), oV0 = container.querySelector('#crOV0');
   const linhaMuc = container.querySelector('#crLinhaMuc'), mucR = container.querySelector('#crMuc'), oMuc = container.querySelector('#crOMuc');
-  const bSoltar = container.querySelector('#crSoltar');
 
   const eixoR = container.querySelector('#crEixo'), oEixo = container.querySelector('#crOEixo');
   const linhaRaioMesa = container.querySelector('#crLinhaRaioMesa'), raioMesaR = container.querySelector('#crRaioMesa'), oRaioMesa = container.querySelector('#crORaioMesa');
   const linhaPhi = container.querySelector('#crLinhaPhi'), phiR = container.querySelector('#crPhi'), oPhi = container.querySelector('#crOPhi');
-  const bSoltarIoio = container.querySelector('#crSoltarIoio');
 
   const chaveInv = container.querySelector('#crChaveInv');
   const chaveInvAn = container.querySelector('#crChaveInvAn');
@@ -374,8 +372,9 @@ export function montar(container, utilidades) {
     tempoCorrida = 0;
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = subCorrida === 'rampa' ? 'Descendo — Espaço pausa, R reinicia' : 'Deslizando até rolar — Espaço pausa, R reinicia';
+    painelCorrida.definirEstado('rodando');
+    painelCorrida.registrarPonto({ t: 0, s: 0, v: 0, ec: 0 }, true);
   }
-  bSoltar.addEventListener('click', soltarCorrida);
 
   function soltarIoio() {
     if (subIoio === 'vertical') {
@@ -385,12 +384,54 @@ export function montar(container, utilidades) {
       // φ fica fixo no valor do slider/arrasto no instante do Soltar (puxão a
       // ângulo constante); antes disso nada rodava: alfaPuxado() existia mas
       // nunca era chamada no loop de simulação.
-      ioioVert = { ativo: true, phiFixo: phiAtual(), omega: 0, theta: 0, s: 0, terminado: false };
+      ioioVert = { ativo: true, phiFixo: phiAtual(), omega: 0, theta: 0, s: 0, t: 0, terminado: false };
       dica.textContent = 'Rolando — Espaço pausa, R reinicia';
     }
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+    painelIoio.definirEstado('rodando');
+    painelIoio.registrarPonto({ t: 0, s: 0, v: 0, ec: 0 }, true);
   }
-  bSoltarIoio.addEventListener('click', soltarIoio);
+
+  // --------------------------------------------------------
+  // CAPÍTULO 08b: PAINÉIS DE SIMULAÇÃO (padrão Rodar/Pausar/Parar
+  // + leitura/gráfico/CSV) — um por card, reaproveitando as mesmas
+  // funções de solta/pausa/reinício já usadas pelo teclado.
+  // --------------------------------------------------------
+  const painelCorrida = montarPainelSimulacao(cardCorrida, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 's', rotulo: 's', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'ec', rotulo: 'Ec', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 's', cor: '#5aa8f5' }, { chave: 'v', cor: '#ff9f0a' }],
+    nomeArquivo: 'corpos-rigidos-corrida',
+    aoRodar() {
+      if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; }
+      if (!corpos) soltarCorrida();
+    },
+    aoPausar(p) { if (corpos) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
+
+  const painelIoio = montarPainelSimulacao(cardIoio, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 's', rotulo: 's', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'ec', rotulo: 'Ec', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 's', cor: '#5aa8f5' }, { chave: 'v', cor: '#ff9f0a' }],
+    nomeArquivo: 'corpos-rigidos-ioio',
+    aoRodar() {
+      if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; }
+      if (!ioioVert) soltarIoio();
+    },
+    aoPausar(p) { if (ioioVert) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
 
   // --------------------------------------------------------
   // CAPÍTULO 09: ARRASTAR A PONTA DO VETOR φ (puxado, gesto único)
@@ -425,6 +466,7 @@ export function montar(container, utilidades) {
   function alternarPausa() {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
     pausado = !pausado; estado = pausado ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado;
+    (situacao === 'corrida' ? painelCorrida : painelIoio).definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     corpos = null; ioioVert = null; arrastandoPhi = false; pausado = false; acumulador = 0; tempoCorrida = 0;
@@ -432,6 +474,8 @@ export function montar(container, utilidades) {
     dica.textContent = situacao === 'corrida'
       ? (subCorrida === 'rampa' ? 'Ajuste o ângulo e largue os quatro corpos' : 'Ajuste v₀ e μc, depois largue')
       : (subIoio === 'vertical' ? 'Escolha a forma e solte o ioiô' : 'Arraste φ para ver o ângulo crítico');
+    painelCorrida.definirEstado('parado');
+    painelIoio.definirEstado('parado');
     atualizarLeituras();
     desenhar();
   }
@@ -462,14 +506,25 @@ export function montar(container, utilidades) {
       const eNum = subCorrida === 'rampa'
         ? energiaCorrida(M_PADRAO, G, h0, c.s, theta, c.v, coef)
         : 0.5 * M_PADRAO * c.v * c.v * (1 + coef) + 0; // boliche: só cinética (piso plano)
-      const eAn = subCorrida === 'rampa' ? M_PADRAO * G * h0 : 0.5 * M_PADRAO * v0Atual() * v0Atual();
       invNum.textContent = fmt(eNum, 3) + ' J';
-      invAn.textContent = fmt(eAn, 3) + ' J';
-      const erro = Math.abs(eNum - eAn) / Math.max(1e-9, Math.abs(eAn));
-      oErro.textContent = (erro * 100).toFixed(4) + ' %';
-      const ok = erro < 1e-3;
-      pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
-      pill.textContent = ok ? 'Confere' : 'Divergindo';
+      if (subCorrida === 'boliche' && !c.rolando) {
+        // enquanto desliza, o atrito cinético dissipa energia de verdade (física
+        // correta) — comparar com a energia inicial só acusaria "Divergindo"
+        // sempre, como se fosse erro. O invariante válido aqui é depois que
+        // rola sem deslizar (ver ramo abaixo).
+        invAn.textContent = '—'; oErro.textContent = '—';
+        pill.className = 'ds-pill is-wait'; pill.textContent = 'Atrito';
+      } else {
+        const eAn = subCorrida === 'rampa'
+          ? M_PADRAO * G * h0
+          : (() => { const { v: vRoll } = transicaoBoliche(v0Atual(), G, mucAtual(), coef); return 0.5 * M_PADRAO * vRoll * vRoll * (1 + coef); })();
+        invAn.textContent = fmt(eAn, 3) + ' J';
+        const erro = Math.abs(eNum - eAn) / Math.max(1e-9, Math.abs(eAn));
+        oErro.textContent = (erro * 100).toFixed(4) + ' %';
+        const ok = erro < 1e-3;
+        pill.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
+        pill.textContent = ok ? 'Confere' : 'Divergindo';
+      }
     } else if (subIoio === 'vertical') {
       chaveInv.textContent = 'E (num)'; chaveInvAn.textContent = 'E esperado';
       if (!ioioVert) { invNum.textContent = '—'; invAn.textContent = '—'; oErro.textContent = '—'; pill.className = 'ds-pill is-ok'; pill.textContent = 'Confere'; return; }
@@ -729,14 +784,22 @@ export function montar(container, utilidades) {
             if (nova.s >= L_VISIVEL) nova.terminado = true;
             return nova;
           });
-          if (corpos.every((c) => c.terminado)) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Corrida terminou — R reinicia'; }
+          // leitura do painel: esfera maciça (índice 1) como referência visual,
+          // igual ao invariante em atualizarLeituras — Ec=½mv²(1+coef) translação+rotação
+          const cRef = corpos[1], terminouTudo = corpos.every((c) => c.terminado);
+          const ecRef = 0.5 * M_PADRAO * cRef.v * cRef.v * (1 + FORMAS[1].coef);
+          painelCorrida.registrarPonto({ t: tempoCorrida, s: cRef.s, v: cRef.v, ec: ecRef }, terminouTudo);
+          if (terminouTudo) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Corrida terminou — R reinicia'; painelCorrida.definirEstado('parado'); }
         } else if (situacao === 'ioio' && subIoio === 'vertical' && ioioVert && !ioioVert.terminado) {
           // fórmula fechada exata (a é constante), como na rampa — Euler
           // semi-implícito tinha viés de O(dt) que abria o selo em Divergindo.
           const a = aceleracaoIoioVertical(G, formaIoio);
           const t = ioioVert.t + DT_FISICA;
           ioioVert = { ...ioioVert, t, v: a * t, s: 0.5 * a * t * t };
-          if (ioioVert.s >= 1.6) { ioioVert.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim da fita — R reinicia'; }
+          if (ioioVert.s >= 1.6) ioioVert.terminado = true;
+          const ecIoio = 0.5 * M_PADRAO * ioioVert.v * ioioVert.v * (1 + formaIoio);
+          painelIoio.registrarPonto({ t: ioioVert.t, s: ioioVert.s, v: ioioVert.v, ec: ecIoio }, ioioVert.terminado);
+          if (ioioVert.terminado) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim da fita — R reinicia'; painelIoio.definirEstado('parado'); }
         } else if (situacao === 'ioio' && subIoio === 'puxado' && ioioVert && ioioVert.ativo && !ioioVert.terminado) {
           // integra alfaPuxado() — antes calculada e nunca usada, então soltar
           // nunca movia nem girava a bobina.
@@ -745,9 +808,15 @@ export function montar(container, utilidades) {
           const omega = ioioVert.omega + alpha * DT_FISICA;
           const theta = ioioVert.theta + omega * DT_FISICA;
           const s = ioioVert.s + omega * R * DT_FISICA;
+          const t = ioioVert.t + DT_FISICA;
           const terminado = Math.abs(s) >= S_LIMITE_PUXADO;
-          ioioVert = { ...ioioVert, omega, theta, s, terminado };
-          if (terminado) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim do percurso — R reinicia'; }
+          ioioVert = { ...ioioVert, omega, theta, s, t, terminado };
+          // v = ωR (rolamento sem deslizar sobre a mesa) — mesma forma de Ec
+          // do vertical, pois a restrição v=ωR é a mesma, só muda o raio de rolamento.
+          const vPuxado = omega * R;
+          const ecPuxado = 0.5 * M_PADRAO * vPuxado * vPuxado * (1 + formaIoio);
+          painelIoio.registrarPonto({ t, s, v: vPuxado, ec: ecPuxado }, terminado);
+          if (terminado) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Fim do percurso — R reinicia'; painelIoio.definirEstado('parado'); }
         }
         acumulador -= DT_FISICA;
       }

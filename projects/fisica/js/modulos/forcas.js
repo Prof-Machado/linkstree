@@ -8,6 +8,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², fonte: valor-padrão didático (igual Linha)
 
 // --------------------------------------------------------
@@ -472,7 +474,6 @@ export function montar(container /*, utilidades */) {
         '<input class="ds-range" id="fsM1" type="range" min="0.1" max="10" step="0.1" value="3">' +
         '<div class="lab-row"><label class="lab-key" for="fsM2">m₂</label><output id="fsOM2">5,0 kg</output></div>' +
         '<input class="ds-range" id="fsM2" type="range" min="0.1" max="10" step="0.1" value="5">' +
-        '<button class="lab-btn is-primary" id="fsSoltar" type="button" aria-keyshortcuts="Enter">Soltar</button>' +
       '</section>' +
       '<section class="lab-card" id="fsCardNos" hidden>' +
         '<h2>Nó</h2>' +
@@ -627,7 +628,6 @@ export function montar(container /*, utilidades */) {
 
   const rM1 = container.querySelector('#fsM1'), oM1 = container.querySelector('#fsOM1');
   const rM2 = container.querySelector('#fsM2'), oM2 = container.querySelector('#fsOM2');
-  const bSoltar = container.querySelector('#fsSoltar');
 
   // Nós e Polias
   const chipsNo = container.querySelectorAll('#fsChipsNo .lab-chip');
@@ -720,6 +720,7 @@ export function montar(container /*, utilidades */) {
 
   let agModo = 'dinamica'; // 'dinamica' | 'equilibrio'
   let tPendulo = 0; // tempo acumulado (s), só pro giro visual do pêndulo cônico
+  let pdRodando = false, pdPausado = false; // giro do pêndulo só avança com o painel de simulação em 'rodando'
   // prefers-reduced-motion: congela o giro contínuo do pêndulo cônico
   // (não afeta θ/T/r, só a animação azimutal).
   const prefersReduzido = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -771,8 +772,13 @@ export function montar(container /*, utilidades */) {
   };
   function selecionarModo(novo) {
     if (novo === modo) return;
+    // sair de um sub-modo dinâmico pára sua simulação e sincroniza o
+    // painel compartilhado (senão os botões ficavam com o estado antigo
+    // ao voltar pro sub-modo depois).
+    if (modo === 'atwood') { rodando = false; pausado = false; terminado = 0; painelAtwood.definirEstado('parado'); }
+    if (modo === 'pendulo') { pdRodando = false; pdPausado = false; painelPendulo.definirEstado('parado'); }
     modo = novo;
-    rodando = false; pausado = false; terminado = 0; arrastando = -1; arrastandoNo = -1;
+    arrastando = -1; arrastandoNo = -1;
     abas.forEach((b) => {
       const ativo = b.dataset.modo === modo;
       b.classList.toggle('is-active', ativo);
@@ -836,34 +842,59 @@ export function montar(container /*, utilidades */) {
   });
 
   // --------------------------------------------------------
-  // CAPÍTULO 09: ATWOOD — ação principal, pausa, reinício
+  // CAPÍTULO 09: ATWOOD — painel de simulação (Rodar/Pausar/Parar)
   // --------------------------------------------------------
-  function soltar() {
-    const v = valoresAtwood();
-    const a = atwoodA(v.m1, v.m2), aSinal = atwoodASinal(v.m1, v.m2), T = atwoodT(v.m1, v.m2);
-    refAtwood = { m1: v.m1, m2: v.m2, a, aSinal, T, xMax: 1.1 };
-    tSim = 0; rodando = true; pausado = false; terminado = 0;
-    dica.textContent = 'Caindo — Espaço pausa, R reinicia';
-  }
-  function acaoPrincipal() {
-    if (modo !== 'atwood' || rodando) return;
-    soltar();
-  }
-  function alternarPausa() {
-    if (modo !== 'atwood' || !rodando) return;
-    pausado = !pausado;
-    dica.textContent = pausado ? 'Pausado' : 'Caindo — Espaço pausa, R reinicia';
-  }
-  function reiniciar() {
-    if (modo === 'atwood') {
+  // Painel compartilhado substitui o antigo botão "Soltar": aoRodar faz a
+  // física real (fórmula fechada, nunca integração ingênua — ver cap.02),
+  // o loop (CAPÍTULO 15) alimenta registrarPonto a cada frame em queda.
+  const painelAtwood = montarPainelSimulacao(cardAtwood, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'a', rotulo: 'a', unidade: 'm/s²' },
+      { chave: 'T', rotulo: 'T', unidade: 'N' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: '#5e5ce6' }, { chave: 'v', cor: '#ff9f0a' }],
+    nomeArquivo: 'forcas-atwood',
+    aoRodar() {
+      if (pausado) { pausado = false; dica.textContent = 'Caindo — Espaço pausa, R reinicia'; return; }
+      if (rodando) return;
+      const v = valoresAtwood();
+      const a = atwoodA(v.m1, v.m2), aSinal = atwoodASinal(v.m1, v.m2), T = atwoodT(v.m1, v.m2);
+      refAtwood = { m1: v.m1, m2: v.m2, a, aSinal, T, xMax: 1.1 };
+      tSim = 0; rodando = true; pausado = false; terminado = 0;
+      dica.textContent = 'Caindo — Espaço pausa, R reinicia';
+      painelAtwood.registrarPonto({ t: 0, x: 0, v: 0, a: refAtwood.a, T: refAtwood.T }, true);
+    },
+    aoPausar(p) { if (rodando) { pausado = p; dica.textContent = p ? 'Pausado' : 'Caindo — Espaço pausa, R reinicia'; } },
+    aoParar() {
       rodando = false; pausado = false; terminado = 0; tSim = 0;
       dica.textContent = 'Ajuste m₁, m₂ — Soltar inicia';
-    } else {
-      cancelarArrasto();
-    }
+      atualizar();
+    },
+  });
+  // Enter/Espaço/R (teclado) acionam os mesmos botões do painel — único
+  // caminho de estado, sem duplicar a lógica de aplicarEstadoBotoes().
+  function clicarBotaoPainel(painel, acao) {
+    const b = painel.elemento.querySelector('[data-acao="' + acao + '"]');
+    if (b && !b.disabled) b.click();
+  }
+  function acaoPrincipal() {
+    if (modo === 'atwood') clicarBotaoPainel(painelAtwood, 'rodar');
+    else if (modo === 'pendulo') clicarBotaoPainel(painelPendulo, 'rodar');
+  }
+  function alternarPausa() {
+    if (modo === 'atwood') clicarBotaoPainel(painelAtwood, 'pausar');
+    else if (modo === 'pendulo') clicarBotaoPainel(painelPendulo, 'pausar');
+  }
+  function reiniciar() {
+    if (modo === 'atwood') clicarBotaoPainel(painelAtwood, 'parar');
+    else if (modo === 'pendulo') clicarBotaoPainel(painelPendulo, 'parar');
+    else cancelarArrasto();
     atualizar();
   }
-  bSoltar.addEventListener('click', acaoPrincipal);
   function ligarRange(input, fn) { input.addEventListener('input', fn); }
   ligarRange(rM1, () => { oM1.textContent = fmt(parseFloat(rM1.value), 1) + ' kg'; atualizar(); });
   ligarRange(rM2, () => { oM2.textContent = fmt(parseFloat(rM2.value), 1) + ' kg'; atualizar(); });
@@ -932,6 +963,31 @@ export function montar(container /*, utilidades */) {
   ligarRange(rPdD, () => { oPdD.textContent = fmt(parseFloat(rPdD.value), 2) + ' m'; atualizar(); });
   ligarRange(rPdL, () => { oPdL.textContent = fmt(parseFloat(rPdL.value), 2) + ' m'; atualizar(); });
   ligarRange(rPdM, () => { oPdM.textContent = fmt(parseFloat(rPdM.value), 1) + ' kg'; atualizar(); });
+
+  // Painel de simulação: o giro azimutal (CAPÍTULO 15) só avança com
+  // pdRodando ativo — antes girava sem parar assim que o sub-modo era
+  // selecionado, sem nenhum controle Rodar/Pausar/Parar.
+  const painelPendulo = montarPainelSimulacao(cardPendulo, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'azimute', rotulo: 'azimute', unidade: '°' },
+      { chave: 'theta', rotulo: 'θ', unidade: '°' },
+      { chave: 'T', rotulo: 'T', unidade: 'N' },
+    ],
+    seriesGrafico: [{ chave: 'azimute', cor: COR_F }],
+    nomeArquivo: 'forcas-pendulo-conico',
+    aoRodar() {
+      if (pdPausado) { pdPausado = false; return; }
+      if (!pdRodando) {
+        pdRodando = true; pdPausado = false;
+        const v = valoresPendulo(); const r = penduloConico(v.omega, v.d, v.l, v.m);
+        painelPendulo.registrarPonto({ t: tPendulo, azimute: 0, theta: (r.theta * 180) / Math.PI, T: r.T }, true);
+      }
+    },
+    aoPausar(p) { if (pdRodando) pdPausado = p; },
+    aoParar() { pdRodando = false; pdPausado = false; tPendulo = 0; atualizar(); desenhar(); },
+  });
 
   // --------------------------------------------------------
   // CAPÍTULO 09e: CURVA/CENTRÍFUGA — toggle pista/parede, sliders
@@ -1583,11 +1639,18 @@ export function montar(container /*, utilidades */) {
       tSim += dt;
       const a = Math.max(refAtwood.a, 1e-9);
       const tFim = Math.sqrt((2 * refAtwood.xMax) / a);
-      if (tSim >= tFim) {
-        tSim = tFim; rodando = false; terminado = agora;
-      }
+      const parouAgora = tSim >= tFim;
+      if (parouAgora) { tSim = tFim; rodando = false; terminado = agora; }
+      const ponto = { t: tSim, x: atwoodX(refAtwood.a, tSim), v: refAtwood.a * tSim, a: refAtwood.a, T: refAtwood.T };
+      painelAtwood.registrarPonto(ponto, parouAgora);
+      if (parouAgora) painelAtwood.definirEstado('parado');
     }
-    if (modo === 'pendulo' && !prefersReduzido) tPendulo += dt; // giro visual em tempo real, não afeta a física fechada
+    if (modo === 'pendulo' && pdRodando && !pdPausado && !prefersReduzido) {
+      tPendulo += dt; // giro visual em tempo real, não afeta a física fechada (θ/T/r vêm só de ω)
+      const v = valoresPendulo(); const r = penduloConico(v.omega, v.d, v.l, v.m);
+      const azimDeg = ((v.omega * tPendulo * 180 / Math.PI) % 360 + 360) % 360;
+      painelPendulo.registrarPonto({ t: tPendulo, azimute: azimDeg, theta: (r.theta * 180) / Math.PI, T: r.T });
+    }
     atualizar();
     desenhar();
   }

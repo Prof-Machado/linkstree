@@ -8,6 +8,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: FÍSICA — SUB-MODO A (momento angular, I(r) variável)
 // --------------------------------------------------------
@@ -206,7 +208,6 @@ export function montar(container, utilidades) {
         <div class="lab-row"><span class="lab-key">m₁,m₂,m₃</span><output id="rtOMassas">2,0 · 2,0 · 2,0 kg</output></div>
         <div class="lab-row"><label class="lab-key" for="rtOmega0">ω₀ (ao girar)</label><output id="rtOOmega0">3,0 rad/s</output></div>
         <input class="ds-range" id="rtOmega0" type="range" min="-10" max="10" step="0.1" value="3">
-        <button class="lab-btn is-primary" id="rtGirar" type="button" aria-keyshortcuts="Enter">Girar</button>
       </section>
 
       <section class="lab-card" id="rtCardMomangInv">
@@ -254,8 +255,7 @@ export function montar(container, utilidades) {
           <button class="lab-chip" type="button" data-c="dipolo">Dipolo em campo</button>
         </div>
         <div id="rtBlocoImpulso">
-          <p class="lab-hint" style="position:static;transform:none;white-space:normal;max-width:100%;">Clique num ponto do corpo, depois arraste a ponta de J</p>
-          <button class="lab-btn is-primary" id="rtAplicar" type="button" aria-keyshortcuts="Enter" disabled>Aplicar impulso</button>
+          <p class="lab-hint" style="position:static;transform:none;white-space:normal;max-width:100%;">Clique num ponto do corpo, depois arraste a ponta de J — "Rodar" aplica o impulso</p>
         </div>
         <div id="rtBlocoDipolo" hidden>
           <div class="lab-row"><label class="lab-key" for="rtCampoE">E (campo)</label><output id="rtOCampoE">4,0 u</output></div>
@@ -316,6 +316,15 @@ export function montar(container, utilidades) {
   let estado = 'Configurando';
   let pausado = false;
 
+  // Painel de simulação (Rodar/Pausar/Parar + leitura/gráfico/CSV), um por
+  // sub-modo — reaproveita a peça compartilhada, sem duplicar física.
+  function estadoPainelAtual() { return pausado ? 'pausado' : (estado === 'Rodando' ? 'rodando' : 'parado'); }
+  function sincronizarPainelSub() {
+    if (sub === 'momang') painelMomang.definirEstado(estadoPainelAtual());
+    else if (sub === 'orbita') painelOrbita.definirEstado(estadoPainelAtual());
+    else painelTorque.definirEstado(estadoPainelAtual());
+  }
+
   function selecionarSub(novo) {
     sub = novo;
     abas.forEach((b) => {
@@ -339,23 +348,39 @@ export function montar(container, utilidades) {
     { m: 2, r: 1.5, angulo: Math.PI / 2 - (2 * Math.PI / 3) },
     { m: 2, r: 1.5, angulo: Math.PI / 2 + (2 * Math.PI / 3) },
   ];
-  let girando = false, L0 = 0, thetaRot = 0, arrastandoHaste = -1;
+  let girando = false, L0 = 0, thetaRot = 0, arrastandoHaste = -1, tSimMomang = 0;
   const oMassas = container.querySelector('#rtOMassas');
   const omega0r = container.querySelector('#rtOmega0'), oOmega0 = container.querySelector('#rtOOmega0');
-  const bGirar = container.querySelector('#rtGirar');
   const oI = container.querySelector('#rtOI'), oL0 = container.querySelector('#rtOL0');
   const oLAgora = container.querySelector('#rtOLAgora'), oErroL = container.querySelector('#rtOErroL'), pillL = container.querySelector('#rtPillL');
   const oK = container.querySelector('#rtOK');
 
   omega0r.addEventListener('input', () => { oOmega0.textContent = fmt(parseFloat(omega0r.value), 1) + ' rad/s'; });
+
+  const painelMomang = montarPainelSimulacao(cardMomangInv, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'I', rotulo: 'I', unidade: 'kg·m²' },
+      { chave: 'omega', rotulo: 'ω', unidade: 'rad/s' },
+      { chave: 'L', rotulo: 'L', unidade: 'kg·m²/s' },
+    ],
+    seriesGrafico: [{ chave: 'omega', cor: COR_L }, { chave: 'I', cor: COR_P }],
+    nomeArquivo: 'rotacoes-momento-angular',
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; } if (!girando) girar(); },
+    aoPausar(p) { if (!girando) return; pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; },
+    aoParar() { reiniciar(); },
+  });
+
   function girar() {
     L0 = momentoInercia(hastes) * parseFloat(omega0r.value);
-    girando = true;
+    girando = true; tSimMomang = 0;
     estado = 'Rodando'; estadoEl.textContent = estado;
     dica.textContent = 'Girando — arraste as massas pra mudar r; Espaço pausa, R reinicia';
-    omega0r.disabled = bGirar.disabled = true;
+    omega0r.disabled = true;
+    painelMomang.definirEstado('rodando');
+    painelMomang.registrarPonto({ t: 0, I: momentoInercia(hastes), omega: omegaAtualMomang(), L: L0 }, true);
   }
-  bGirar.addEventListener('click', girar);
 
   function omegaAtualMomang() {
     if (!girando) return 0;
@@ -381,6 +406,24 @@ export function montar(container, utilidades) {
   const nr = container.querySelector('#rtN'), oN = container.querySelector('#rtON');
   const oEnergia = container.querySelector('#rtOEnergia'), oErroE = container.querySelector('#rtOErroE'), pillE = container.querySelector('#rtPillE');
   const oLOrb = container.querySelector('#rtOLOrb'), pillOrb = container.querySelector('#rtPillOrb');
+  let tSimOrbita = 0;
+
+  const painelOrbita = montarPainelSimulacao(cardOrbitaInv, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'r', rotulo: 'r', unidade: 'u' },
+      { chave: 'theta', rotulo: 'θ', unidade: 'rad' },
+      { chave: 'E', rotulo: 'E', unidade: 'u' },
+    ],
+    seriesGrafico: [{ chave: 'r', cor: COR_L }, { chave: 'E', cor: COR_TAU }],
+    nomeArquivo: 'rotacoes-orbita',
+    // a órbita já roda sozinha assim que o sub-modo é escolhido — "Rodar" só
+    // precisa cobrir o caso de retomar depois de Pausar.
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; } },
+    aoPausar(p) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; },
+    aoParar() { reiniciar(); },
+  });
 
   function vEfMin(tipo, l, m, p) {
     // busca numérica simples do mínimo de V_ef (não existe fórmula fechada
@@ -453,11 +496,30 @@ export function montar(container, utilidades) {
   const chipsCorpo = container.querySelectorAll('#rtChipsCorpo .lab-chip');
   const blocoImpulso = container.querySelector('#rtBlocoImpulso');
   const blocoDipolo = container.querySelector('#rtBlocoDipolo');
-  const bAplicar = container.querySelector('#rtAplicar');
   const campoEr = container.querySelector('#rtCampoE'), oCampoE = container.querySelector('#rtOCampoE');
   const linhaDipolo = container.querySelector('#rtLinhaDipolo');
   const oJ = container.querySelector('#rtOJ'), oMVcm = container.querySelector('#rtOMVcm'), oLcm = container.querySelector('#rtOLcm');
   const oTauU = container.querySelector('#rtOTauU'), pillTorque = container.querySelector('#rtPillTorque');
+
+  const painelTorque = montarPainelSimulacao(cardTorqueInv, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'theta', rotulo: 'θ', unidade: 'rad' },
+      { chave: 'omega', rotulo: 'ω', unidade: 'rad/s' },
+    ],
+    seriesGrafico: [{ chave: 'theta', cor: COR_CORPO }, { chave: 'omega', cor: COR_L }],
+    nomeArquivo: 'rotacoes-torque-impulso',
+    // dipolo é interação contínua (sem "rodar"): o botão Rodar fica inerte
+    // nesse caso — o painel inteiro é escondido ao escolher o dipolo.
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; } if (!impulsoAtivo) aplicarImpulso(); },
+    aoPausar(p) { if (!impulsoAtivo) return; pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; },
+    aoParar() { reiniciar(); },
+  });
+  // mesma função do antigo botão "Aplicar impulso" (removido): o painel
+  // compartilhado passa a disparar o impulso via "Rodar".
+  const bRodarTorque = painelTorque.elemento.querySelector('[data-acao="rodar"]');
+  bRodarTorque.disabled = true;
 
   chipsCorpo.forEach((b) => b.addEventListener('click', () => {
     tipoCorpo = b.dataset.c;
@@ -465,6 +527,7 @@ export function montar(container, utilidades) {
     blocoImpulso.hidden = tipoCorpo === 'dipolo';
     blocoDipolo.hidden = tipoCorpo !== 'dipolo';
     linhaDipolo.hidden = tipoCorpo !== 'dipolo';
+    painelTorque.elemento.hidden = tipoCorpo === 'dipolo';
     reiniciar();
   }));
   campoEr.addEventListener('input', () => { oCampoE.textContent = fmt(parseFloat(campoEr.value), 1) + ' u'; });
@@ -482,9 +545,10 @@ export function montar(container, utilidades) {
     impulsoAtivo = { Vcm, omega, torque, M: geo.M, Icm: geo.Icm, J: { ...jVetor }, t: 0, cmTrace: [{ x: 0, y: 0 }], theta: 0, pos: { x: 0, y: 0 } };
     estado = 'Rodando'; estadoEl.textContent = estado;
     dica.textContent = 'Corpo translada e gira livremente — R reinicia';
-    bAplicar.disabled = true;
+    bRodarTorque.disabled = true;
+    painelTorque.definirEstado('rodando');
+    painelTorque.registrarPonto({ t: 0, theta: 0, omega }, true);
   }
-  bAplicar.addEventListener('click', aplicarImpulso);
 
   // --------------------------------------------------------
   // CAPÍTULO 09: COORDENADAS DE CENA (mundo métrico ↔ px)
@@ -536,7 +600,7 @@ export function montar(container, utilidades) {
       const c = centroPx(), esc = escalaPx();
       const origemX = c.x + pontoAplicacao.x * esc, origemY = c.y + pontoAplicacao.y * esc;
       jVetor = { x: (p.x - origemX) / esc * 2, y: (p.y - origemY) / esc * 2 };
-      bAplicar.disabled = false;
+      bRodarTorque.disabled = false;
     } else if (sub === 'torque' && arrastandoDipolo) {
       const c = centroPx();
       thetaDipolo = Math.atan2(p.y - c.y, p.x - c.x);
@@ -555,20 +619,29 @@ export function montar(container, utilidades) {
     pausado = !pausado;
     estado = pausado ? 'Pausado' : 'Rodando';
     estadoEl.textContent = estado;
+    sincronizarPainelSub();
   }
   function reiniciar() {
-    girando = false; L0 = 0; thetaRot = 0; arrastandoHaste = -1; pausado = false;
+    girando = false; L0 = 0; thetaRot = 0; arrastandoHaste = -1; pausado = false; tSimMomang = 0;
     hastes.forEach((h) => { h.r = 1.5; });
-    omega0r.disabled = bGirar.disabled = false;
-    orb = null; if (sub === 'orbita') iniciarOrbita();
-    impulsoAtivo = null; pontoAplicacao = null; jVetor = { x: 0, y: 0 }; bAplicar.disabled = true;
+    omega0r.disabled = false;
+    orb = null; tSimOrbita = 0; if (sub === 'orbita') iniciarOrbita();
+    impulsoAtivo = null; pontoAplicacao = null; jVetor = { x: 0, y: 0 }; bRodarTorque.disabled = true;
     thetaDipolo = Math.PI / 6;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = sub === 'momang' ? 'Arraste uma massa ao longo da haste'
       : sub === 'orbita' ? 'Ajuste l, E ou n — a órbita roda sozinha'
       : (tipoCorpo === 'dipolo' ? 'Arraste a ponta de p pra girar θ' : 'Clique num ponto do corpo, depois arraste a ponta de J');
-    if (sub === 'orbita') estado = 'Rodando';
+    if (sub === 'orbita') { estado = 'Rodando'; estadoEl.textContent = estado; painelOrbita.registro.limpar(); }
     atualizarLeituras();
+    // os 3 paineis existem sempre (um por sub-modo) — resetar todos evita
+    // botão "Rodar" preso em "rodando" ao voltar pra um sub-modo já usado.
+    painelMomang.definirEstado(sub === 'momang' ? estadoPainelAtual() : 'parado');
+    painelOrbita.definirEstado(sub === 'orbita' ? estadoPainelAtual() : 'parado');
+    painelTorque.definirEstado(sub === 'torque' ? estadoPainelAtual() : 'parado');
+    // o painel compartilhado reabilita "Rodar" ao entrar em estado 'parado' —
+    // sobrescreve a trava manual do torque, que só deve liberar com ponto+J.
+    bRodarTorque.disabled = true;
   }
   function acaoPrincipal() {
     if (sub === 'momang' && !girando) girar();
@@ -880,6 +953,9 @@ export function montar(container, utilidades) {
         const omega = omegaAtualMomang();
         thetaRot += omega * dt;
         faseOmegaMomang += omega * dt;
+        tSimMomang += dt;
+        const I = momentoInercia(hastes);
+        painelMomang.registrarPonto({ t: tSimMomang, I, omega, L: I * omega });
       } else if (sub === 'orbita' && orb && orb.tipo !== 'bohr' && !orb.colapsou) {
         const subPassos = 24; // periápside íngreme exige substep curto (Verlet)
         for (let i = 0; i < subPassos; i++) {
@@ -900,6 +976,8 @@ export function montar(container, utilidades) {
         // substep) pra densidade ficar estável independente do dt.
         orb.trace.push({ x: orb.r * Math.cos(orb.theta), y: orb.r * Math.sin(orb.theta) });
         if (orb.trace.length > 220) orb.trace.shift();
+        tSimOrbita += dt;
+        painelOrbita.registrarPonto({ t: tSimOrbita, r: orb.r, theta: orb.theta, E: energiaOrbital(orb.tipo, orb.r, orb.vr, orb.l, orb.m, orb.params) });
       } else if (sub === 'torque' && impulsoAtivo) {
         impulsoAtivo.t += dt;
         impulsoAtivo.theta += impulsoAtivo.omega * dt;
@@ -907,6 +985,7 @@ export function montar(container, utilidades) {
         impulsoAtivo.pos.y += impulsoAtivo.Vcm.y * dt;
         faseOmegaTorque += impulsoAtivo.omega * dt;
         if (impulsoAtivo.t < 2) impulsoAtivo.cmTrace.push({ x: impulsoAtivo.pos.x, y: impulsoAtivo.pos.y });
+        painelTorque.registrarPonto({ t: impulsoAtivo.t, theta: impulsoAtivo.theta, omega: impulsoAtivo.omega });
       }
     }
 

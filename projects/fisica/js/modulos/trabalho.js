@@ -11,6 +11,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: F(x) PIECEWISE-LINEAR — avaliação e cruzamentos de sinal
 // --------------------------------------------------------
@@ -218,6 +220,27 @@ export function montar(container, _utilidades) {
   function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
 
   // ----------------------------------------------------------
+  // CAPÍTULO 06.0: PAINEL PADRÃO (Rodar/Pausar/Parar + CSV) — peça
+  // compartilhada; a física continua 100% nas funções abaixo (lancar/
+  // reiniciar/alternarPausa/terminar), o painel só reflete o estado.
+  // ----------------------------------------------------------
+  const painelSim = montarPainelSimulacao(container.querySelector('.lab-panel'), {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'W', rotulo: 'W', unidade: 'J' },
+      { chave: 'Ec', rotulo: 'ΔEc', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'W', cor: '#5e5ce6' }, { chave: 'Ec', cor: '#5aa8f5' }],
+    nomeArquivo: 'trabalho-energia',
+    aoRodar() { if (rodando && pausado) { alternarPausa(); return; } if (!rodando) lancar(); },
+    aoPausar() { alternarPausa(); },
+    aoParar() { reiniciar(); },
+  });
+
+  // ----------------------------------------------------------
   // CAPÍTULO 06.1: ESTADO DOS PONTOS E DA SIMULAÇÃO
   // ----------------------------------------------------------
   let pontos = presetGrafico();
@@ -260,6 +283,7 @@ export function montar(container, _utilidades) {
     xLancamento = Math.max(xMin(), Math.min(xMax(), xMin()));
     bloco = { x: xLancamento, v: 0, a: 0, F: avaliarF(pontos, xLancamento) };
     buf.t.length = 0; buf.w.length = 0; buf.ec.length = 0;
+    painelSim.definirEstado('parado');
     atualizarLeituras();
     desenhar();
   }
@@ -272,12 +296,18 @@ export function montar(container, _utilidades) {
     bloco = { x: xLancamento, v: v0, a: avaliarF(pontos, xLancamento) / massa, F: avaliarF(pontos, xLancamento) };
     buf.t.length = 0; buf.w.length = 0; buf.ec.length = 0;
     dica.textContent = 'Em movimento — Espaço pausa, R reinicia';
+    painelSim.definirEstado('rodando');
+    painelSim.registrarPonto({ t: 0, x: bloco.x, v: bloco.v, W: 0, Ec: 0 }, true);
   }
 
   function terminar(msg) {
     estadoUI = 'terminado'; rodando = false; mensagemFinal = msg;
     terminando = performance.now();
     dica.textContent = msg + ' — R reinicia';
+    const W = trabalho(pontos, xLancamento, bloco.x);
+    const dEc = energiaCinetica(massaLancamento, bloco.v) - energiaCinetica(massaLancamento, v0Lancamento);
+    painelSim.registrarPonto({ t: tSim, x: bloco.x, v: bloco.v, W, Ec: dEc }, true);
+    painelSim.definirEstado('parado');
   }
 
   // ----------------------------------------------------------
@@ -414,6 +444,7 @@ export function montar(container, _utilidades) {
     if (!rodando) return;
     pausado = !pausado;
     estadoUI = pausado ? 'pausado' : 'rodando';
+    painelSim.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   tela.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -665,6 +696,7 @@ export function montar(container, _utilidades) {
       const dEc = energiaCinetica(massaLancamento, bloco.v) - energiaCinetica(massaLancamento, v0Lancamento);
       buf.t.push(tSim); buf.w.push(W); buf.ec.push(dEc);
       while (buf.t.length && buf.t[0] < tSim - 6) { buf.t.shift(); buf.w.shift(); buf.ec.shift(); }
+      painelSim.registrarPonto({ t: tSim, x: bloco.x, v: bloco.v, W, Ec: dEc });
     } else if (estadoUI === 'terminado' && terminando && performance.now() - terminando > 400) {
       terminando = 0; // contagem final encerrada (~400ms, padrão comum)
     }

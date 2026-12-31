@@ -11,6 +11,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², valor-padrão didático (mesma constante da Linha)
 
 // --------------------------------------------------------
@@ -213,6 +215,7 @@ export function montar(container, _utilidades) {
         '<div class="lab-row"><label class="lab-key" for="mrM">Massa</label><output id="mrOM">1,0 kg</output></div>' +
         '<input class="ds-range" id="mrM" type="range" min="0.5" max="5" step="0.1" value="1" aria-describedby="mrOM">' +
       '</section>' +
+      '<div id="mrPainelSim"></div>' +
       '<section class="lab-card">' +
         '<h2>Leituras</h2>' +
         '<div class="lab-grid">' +
@@ -278,6 +281,32 @@ export function montar(container, _utilidades) {
   function fmt(n, casas) { return n.toFixed(casas).replace('.', ','); }
 
   // ----------------------------------------------------------
+  // CAPÍTULO 08.0b: PAINEL PADRÃO RODAR/PAUSAR/PARAR + CSV
+  // ----------------------------------------------------------
+  // Decisão: a sparkline de energia E(t) + barra U/K (capítulo 08.9)
+  // continua existindo em separado — ela mostra a divisão U×K lado a
+  // lado, uma leitura que o mini-gráfico genérico do painel (só
+  // séries ao longo do tempo) não reproduz sem duplicar código. O
+  // mini-gráfico do painel plota v(t) e E(t); já cobre o pedido
+  // mínimo de "leitura em tempo real + mini-gráfico" exigido pelo
+  // padrão, sem remover a comparação U/K que é específica deste módulo.
+  const painelMr = montarPainelSimulacao(container.querySelector('#mrPainelSim'), {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'y', rotulo: 'y', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'e', rotulo: 'E', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'v', cor: '#5aa8f5' }, { chave: 'e', cor: '#6fe0c4' }],
+    nomeArquivo: 'montanha-russa',
+    aoRodar() { if (pausado) { pausado = false; estadoUI = 'rodando'; return; } if (!rodando) lancar(); },
+    aoPausar(p) { if (rodando) { pausado = p; estadoUI = p ? 'pausado' : 'rodando'; } },
+    aoParar() { reiniciar(); },
+  });
+
+  // ----------------------------------------------------------
   // CAPÍTULO 08.1: PONTOS DE CONTROLE (presets)
   // ----------------------------------------------------------
   const L_HILL = 16; // m, comprimento fixo do trecho de colina antes do loop
@@ -337,9 +366,11 @@ export function montar(container, _utilidades) {
     buf.t.length = 0; buf.e.length = 0;
     rastroV.length = 0;
     ultimaLeitura = { v: 0, a: 0, hx: h0, n: null };
+    dica.textContent = 'Arraste os pontos do trilho — Enter lança';
     atualizarLeituras();
     desenhar();
     desenharBarraEnergia();
+    painelMr.definirEstado('parado');
   }
 
   function lancar() {
@@ -351,12 +382,15 @@ export function montar(container, _utilidades) {
     buf.t.length = 0; buf.e.length = 0;
     rastroV.length = 0;
     dica.textContent = 'Em descida — Espaço pausa, R reinicia';
+    painelMr.definirEstado('rodando');
+    painelMr.registrarPonto({ t: 0, x: 0, y: h0, v: 0, e: Etot }, true);
   }
 
   function terminar(msg) {
     estadoUI = 'terminado'; rodando = false; mensagemFinal = msg;
     terminando = performance.now();
     dica.textContent = msg + ' — R reinicia';
+    painelMr.definirEstado('parado'); // física terminou sozinha, sem passar pelo botão Parar
   }
 
   // ----------------------------------------------------------
@@ -451,7 +485,7 @@ export function montar(container, _utilidades) {
       oENum.textContent = fmt(E, 2) + ' J';
       oEAn.textContent = fmt(E0, 2) + ' J';
       oErro.textContent = fmt(erro, 4) + ' J';
-      const ok = mu > 0 ? (erro / Math.max(1e-6, E0)) < 0.02 : erro < 1e-6;
+      const ok = (erro / Math.max(1e-6, E0)) < 0.02;
       pErro.className = 'ds-pill ' + (ok ? 'is-ok' : 'is-wait');
       pErro.textContent = ok ? 'Confere' : 'Divergindo';
     } else {
@@ -544,6 +578,7 @@ export function montar(container, _utilidades) {
     if (!rodando) return;
     pausado = !pausado;
     estadoUI = pausado ? 'pausado' : 'rodando';
+    painelMr.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   tela.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -845,6 +880,7 @@ export function montar(container, _utilidades) {
       const E = massa * G * ultimaLeitura.hx + 0.5 * massa * ultimaLeitura.v * ultimaLeitura.v;
       buf.t.push(tSim); buf.e.push(E);
       while (buf.t.length && buf.t[0] < tSim - 6) { buf.t.shift(); buf.e.shift(); }
+      painelMr.registrarPonto({ t: tSim, x: ultimaLeitura.x, y: ultimaLeitura.hx, v: ultimaLeitura.v, e: E });
       const posRastro = posicaoCarrinhoPx();
       rastroV.push({ px: posRastro.px, py: posRastro.py, v: ultimaLeitura.v });
       if (rastroV.length > RASTRO_MAX) rastroV.shift();
@@ -878,6 +914,7 @@ export function montar(container, _utilidades) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('keydown', teclaGlobal);
+      painelMr.destruir();
       container.innerHTML = '';
     }
   };

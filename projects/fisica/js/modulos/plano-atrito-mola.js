@@ -7,6 +7,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², mesmo valor-padrão didático usado em Linha/Momento
 
 // --------------------------------------------------------
@@ -199,7 +201,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="pamMuk" type="range" min="0.1" max="0.8" step="0.05" value="0.2">
         <div class="lab-row"><span class="lab-key">m</span><output id="pamOM">2,0 kg</output></div>
         <input class="ds-range" id="pamM" type="range" min="0.5" max="20" step="0.5" value="2">
-        <button class="lab-btn is-primary" id="pamSoltar" type="button" aria-keyshortcuts="Enter">Soltar</button>
       </section>
 
       <section class="lab-card" id="pamCardMola" hidden>
@@ -220,7 +221,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="pamMm" type="range" min="0.1" max="5" step="0.1" value="1">
         <div class="lab-row"><span class="lab-key">x₀</span><output id="pamOX0">0,30 m</output></div>
         <input class="ds-range" id="pamX0" type="range" min="-0.5" max="0.5" step="0.01" value="0.3">
-        <button class="lab-btn is-primary" id="pamSoltarMola" type="button" aria-keyshortcuts="Enter">Soltar</button>
       </section>
 
       <section class="lab-card" id="pamCardPrancha" hidden>
@@ -237,7 +237,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="pamF" type="range" min="0" max="50" step="0.5" value="10">
         <div class="lab-row"><span class="lab-key">L</span><output id="pamOL">1,5 m</output></div>
         <input class="ds-range" id="pamL" type="range" min="0.5" max="3" step="0.1" value="1.5">
-        <button class="lab-btn is-primary" id="pamAplicarF" type="button" aria-keyshortcuts="Enter">Aplicar força</button>
       </section>
 
       <section class="lab-card">
@@ -302,7 +301,6 @@ export function montar(container, utilidades) {
   const musR = container.querySelector('#pamMus'), oMus = container.querySelector('#pamOMus');
   const mukR = container.querySelector('#pamMuk'), oMuk = container.querySelector('#pamOMuk');
   const mR = container.querySelector('#pamM'), oM = container.querySelector('#pamOM');
-  const bSoltar = container.querySelector('#pamSoltar');
 
   const kR = container.querySelector('#pamK'), oK = container.querySelector('#pamOK');
   const k1R = container.querySelector('#pamK1'), oK1 = container.querySelector('#pamOK1');
@@ -314,7 +312,6 @@ export function montar(container, utilidades) {
   const linhaK2 = container.querySelector('#pamLinhaK2');
   const mmR = container.querySelector('#pamMm'), oMm = container.querySelector('#pamOMm');
   const x0R = container.querySelector('#pamX0'), oX0 = container.querySelector('#pamOX0');
-  const bSoltarMola = container.querySelector('#pamSoltarMola');
 
   const mbR = container.querySelector('#pamMb'), oMb = container.querySelector('#pamOMb');
   const mpR = container.querySelector('#pamMp'), oMp = container.querySelector('#pamOMp');
@@ -322,7 +319,6 @@ export function montar(container, utilidades) {
   const mucR = container.querySelector('#pamMuc'), oMuc = container.querySelector('#pamOMuc');
   const fR = container.querySelector('#pamF'), oF = container.querySelector('#pamOF');
   const lR = container.querySelector('#pamL'), oL = container.querySelector('#pamOL');
-  const bAplicarF = container.querySelector('#pamAplicarF');
 
   const oMotriz = container.querySelector('#pamMotriz');
   const oEstMax = container.querySelector('#pamEstMax');
@@ -343,6 +339,8 @@ export function montar(container, utilidades) {
   let bloco = null; // { x, v, a, parado, terminado }
   let particulasCalor = []; // { s (posição na rampa em m), lado (px lateral), vida (1→0) }
   let calorAcumulado = 0; // J acumulados desde a última partícula nascida
+  let tPlano = 0; // s, relógio da corrida atual — alimenta o painel de resultados
+  let eDissAcumulada = 0; // J, energia dissipada por atrito desde o soltar — coluna do CSV
 
   // ----- mola: posição arrastável (compressão inicial) e estado em andamento -----
   let x0Pos = parseFloat(x0R.value);
@@ -391,13 +389,33 @@ export function montar(container, utilidades) {
   mR.addEventListener('input', () => { oM.textContent = fmt(massaAtual(), 1) + ' kg'; if (!bloco) desenhar(); atualizarLeituras(); });
   travarMuk();
 
+  // Painel de controle/resultados (peça compartilhada) — colunas do CSV:
+  // t, x (posição ao longo da rampa), v, energia dissipada por atrito
+  // (acumulada desde o soltar, mesma conta já usada nas partículas de calor).
+  const painelPlano = montarPainelSimulacao(cardPlano, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'ediss', rotulo: 'E diss', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: '#5aa8f5' }, { chave: 'ediss', cor: '#ff8a3d' }],
+    nomeArquivo: 'plano-atrito',
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = 'Rodando'; return; } if (!bloco) soltarBloco(); },
+    aoPausar(p) { if (bloco && !bloco.terminado) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
+
   function soltarBloco() {
     bloco = { x: 0, v: 0, a: 0, parado: false, terminado: false };
+    tPlano = 0; eDissAcumulada = 0;
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Deslizando — Espaço pausa, R reinicia';
+    painelPlano.definirEstado('rodando');
+    painelPlano.registrarPonto({ t: 0, x: 0, v: 0, ediss: 0 }, true);
   }
-  bSoltar.addEventListener('click', soltarBloco);
 
   // --------------------------------------------------------
   // CAPÍTULO 07: CONTROLES (mola) — x0 por slider ou por arrasto do bloco
@@ -438,13 +456,32 @@ export function montar(container, utilidades) {
   mmR.addEventListener('input', () => { oMm.textContent = fmt(massaMolaAtual(), 1) + ' kg'; if (!mola) desenhar(); atualizarLeituras(); });
   x0R.addEventListener('input', () => { x0Pos = parseFloat(x0R.value); oX0.textContent = fmt(x0Pos, 2) + ' m'; if (!mola) desenhar(); });
 
+  // Painel de controle/resultados — colunas do CSV: t, x, v, energia total
+  // (Ec+Ep, mesma conta do invariante de conservação já mostrado ao lado).
+  const painelMola = montarPainelSimulacao(cardMola, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'energia', rotulo: 'E total', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: '#5aa8f5' }, { chave: 'energia', cor: '#ff453a' }],
+    nomeArquivo: 'mola',
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = 'Rodando'; return; } if (!mola) soltarMola(); },
+    aoPausar(p) { if (mola) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
+
   function soltarMola() {
     mola = { x: x0Pos, v: 0, a: -kEfetivo() * x0Pos / massaMolaAtual(), t: 0, terminado: false };
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Oscilando — Espaço pausa, R reinicia';
+    painelMola.definirEstado('rodando');
+    const k0 = kEfetivo(), m0 = massaMolaAtual();
+    painelMola.registrarPonto({ t: 0, x: mola.x, v: mola.v, energia: energiaCineticaMola(m0, mola.v) + energiaPotencialMola(k0, mola.x) }, true);
   }
-  bSoltarMola.addEventListener('click', soltarMola);
 
   // --------------------------------------------------------
   // CAPÍTULO 08: ARRASTAR O BLOCO DA MOLA (posição espacial, antes de soltar)
@@ -500,6 +537,23 @@ export function montar(container, utilidades) {
   // Fórmula fechada (5.14): abaixo de F_max os dois andam juntos; acima,
   // a prancha e o bloco aceleram com valores distintos e constantes —
   // a queda é um instante calculado, nunca integrado passo a passo.
+  // Painel de controle/resultados — fórmula fechada (5.14), sem atrito já
+  // dissipado calculado à parte; colunas do CSV: t, posição relativa
+  // bloco×prancha e velocidade relativa (mesmas contas do desenho).
+  const painelPrancha = montarPainelSimulacao(cardPrancha, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'posRel', rotulo: 'x relativo', unidade: 'm' },
+      { chave: 'vRel', rotulo: 'v relativa', unidade: 'm/s' },
+    ],
+    seriesGrafico: [{ chave: 'posRel', cor: '#5aa8f5' }, { chave: 'vRel', cor: '#ff9f0a' }],
+    nomeArquivo: 'prancha-bloco',
+    aoRodar() { if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = 'Rodando'; return; } if (!prancha) aplicarForca(); },
+    aoPausar(p) { if (prancha && prancha.desliza && !prancha.terminado) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; } },
+    aoParar() { reiniciar(); },
+  });
+
   function aplicarForca() {
     const m = mbAtual(), M = mpAtual(), mue = mueAtual(), muc = mucAtual(), F = fAtual(), L = lAtual();
     const fmax = fMaxPrancha(m, M, mue);
@@ -507,31 +561,39 @@ export function montar(container, utilidades) {
       prancha = { F, fmax, aBloco: 0, aPrancha: 0, tQueda: Infinity, t: 0, terminado: true, desliza: false };
       estado = 'Terminado'; estadoEl.textContent = 'Terminado';
       dica.textContent = 'Anda junto — não desliza (R reinicia)';
+      painelPrancha.definirEstado('parado');
+      painelPrancha.registrarPonto({ t: 0, posRel: 0, vRel: 0 }, true);
     } else {
       const aB = aBlocoPrancha(muc), aP = aPranchaPrancha(F, m, M, muc);
       prancha = { F, fmax, aBloco: aB, aPrancha: aP, tQueda: tempoQuedaPrancha(L, aP, aB), t: 0, terminado: false, desliza: true };
       estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
       dica.textContent = 'Prancha deslizando — Espaço pausa, R reinicia';
+      painelPrancha.definirEstado('rodando');
+      painelPrancha.registrarPonto({ t: 0, posRel: 0, vRel: 0 }, true);
     }
   }
-  bAplicarF.addEventListener('click', aplicarForca);
 
   // --------------------------------------------------------
   // CAPÍTULO 09: TECLADO (padrão comum)
   // --------------------------------------------------------
+  // Painel do sub-modo ativo (só um roda de cada vez — ver selecionarSub).
+  function painelAtivo() { return sub === 'plano' ? painelPlano : sub === 'mola' ? painelMola : painelPrancha; }
+
   function alternarPausa() {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
     pausado = !pausado;
     estado = pausado ? 'Pausado' : 'Rodando';
     estadoEl.textContent = estado;
+    painelAtivo().definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     bloco = null; mola = null; prancha = null; arrastandoMola = false; pausado = false; acumulador = 0;
-    particulasCalor = []; calorAcumulado = 0;
+    particulasCalor = []; calorAcumulado = 0; tPlano = 0; eDissAcumulada = 0;
     estado = 'Configurando'; estadoEl.textContent = estado;
     dica.textContent = sub === 'plano' ? 'Ajuste o ângulo e solte o bloco'
       : sub === 'mola' ? 'Arraste o bloco contra a mola ou use x₀'
       : 'Ajuste F e aplique a força';
+    painelPlano.definirEstado('parado'); painelMola.definirEstado('parado'); painelPrancha.definirEstado('parado');
     atualizarLeituras();
     desenhar();
   }
@@ -917,12 +979,18 @@ export function montar(container, utilidades) {
         while (acumulador >= DT_FISICA) {
           if (bloco && !bloco.terminado) {
             bloco = passoPlano(bloco, massaAtual(), thetaAtual(), musAtual(), mukAtual(), DT_FISICA);
-            if (bloco.x >= L_VISIVEL) { bloco.terminado = true; estado = 'Terminado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Chegou embaixo — R reinicia'; }
+            tPlano += DT_FISICA;
+            if (bloco.x >= L_VISIVEL) {
+              bloco.terminado = true; estado = 'Terminado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Chegou embaixo — R reinicia';
+              painelPlano.definirEstado('parado');
+              painelPlano.registrarPonto({ t: tPlano, x: bloco.x, v: bloco.v, ediss: eDissAcumulada }, true);
+            }
             // calor do atrito cinético: potência dissipada = μk·N·|v|; nasce
             // uma partícula a cada LIMIAR joules acumulados (taxa ∝ potência)
             if (!bloco.parado && Math.abs(bloco.v) > 1e-3) {
               const Np = normalPlano(massaAtual(), thetaAtual());
-              calorAcumulado += mukAtual() * Np * Math.abs(bloco.v) * DT_FISICA;
+              const dE = mukAtual() * Np * Math.abs(bloco.v) * DT_FISICA;
+              calorAcumulado += dE; eDissAcumulada += dE; // partículas × coluna do CSV, mesma conta
               const LIMIAR = 0.15;
               while (calorAcumulado >= LIMIAR) {
                 particulasCalor.push({ s: bloco.x, lado: (Math.random() - 0.5) * 10, vida: 1 });
@@ -933,6 +1001,7 @@ export function montar(container, utilidades) {
           particulasCalor = atualizarParticulasCalor(particulasCalor, DT_FISICA, 0.7);
           acumulador -= DT_FISICA;
         }
+        if (bloco) painelPlano.registrarPonto({ t: tPlano, x: bloco.x, v: bloco.v, ediss: eDissAcumulada });
       } else if (mola && !mola.terminado) {
         // passo da mola proporcional ao período atual (1500 passos/período,
         // erro de energia <0,5% em qualquer k,m — testado em
@@ -946,14 +1015,21 @@ export function montar(container, utilidades) {
           mola.x = n.x; mola.v = n.v; mola.a = n.a;
           acumulador -= dtMola;
         }
+        painelMola.registrarPonto({ t: mola.t, x: mola.x, v: mola.v, energia: energiaCineticaMola(m, mola.v) + energiaPotencialMola(k, mola.x) });
       } else if (prancha && prancha.desliza && !prancha.terminado) {
         // fórmula fechada (5.14): só acumula tempo real, nada a integrar
         prancha.t += dt;
+        const relPos = clamp(0.5 * (prancha.aPrancha - prancha.aBloco) * prancha.t * prancha.t, 0, lAtual());
+        const vRel = (prancha.aPrancha - prancha.aBloco) * prancha.t;
         if (prancha.t >= prancha.tQueda) {
           prancha.t = prancha.tQueda;
           prancha.terminado = true;
           estado = 'Terminado'; estadoEl.textContent = 'Terminado';
           dica.textContent = 'Caiu da prancha — R reinicia';
+          painelPrancha.definirEstado('parado');
+          painelPrancha.registrarPonto({ t: prancha.t, posRel: lAtual(), vRel: (prancha.aPrancha - prancha.aBloco) * prancha.t }, true);
+        } else {
+          painelPrancha.registrarPonto({ t: prancha.t, posRel: relPos, vRel });
         }
       }
     }

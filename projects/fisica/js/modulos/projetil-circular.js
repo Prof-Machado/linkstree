@@ -12,6 +12,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 const G = 9.8; // m/s², fonte: valor-padrão didático (igual Linha)
 
 // --------------------------------------------------------
@@ -312,7 +314,6 @@ export function montar(container /*, utilidades */) {
         '<label class="lab-row" style="cursor:pointer;" id="fcLinhaParabola">' +
           '<input type="checkbox" id="fcParabola"> <span class="lab-key">Parábola de segurança</span>' +
         '</label>' +
-        '<button class="lab-btn is-primary" id="fcLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>' +
       '</section>' +
       '<section class="lab-card" id="fcCardAlvo" hidden>' +
         '<h2 id="fcAlvoTitulo">Alvo</h2>' +
@@ -339,7 +340,6 @@ export function montar(container /*, utilidades */) {
         '<input class="ds-range" id="fcR2" type="range" min="0.5" max="5" step="0.1" value="2.5" hidden>' +
         '<div class="lab-row" id="fcLinhaRelogio" hidden><label class="lab-key" for="fcTempoRelogio">Hora</label><output id="fcOTempoRelogio">12:00:00</output></div>' +
         '<input class="ds-range" id="fcTempoRelogio" type="range" min="0" max="43200" step="1" value="0" hidden>' +
-        '<button class="lab-btn is-primary" id="fcGirar" type="button" aria-keyshortcuts="Enter">Girar</button>' +
       '</section>' +
       '<section class="lab-card">' +
         '<h2>Leituras</h2>' +
@@ -424,12 +424,10 @@ export function montar(container /*, utilidades */) {
   const rV0 = container.querySelector('#fcV0'), oV0 = container.querySelector('#fcOV0');
   const rTheta = container.querySelector('#fcTheta'), oTheta = container.querySelector('#fcOTheta');
   const rY0 = container.querySelector('#fcY0'), oY0 = container.querySelector('#fcOY0');
-  const bLancar = container.querySelector('#fcLancar');
 
   const rR = container.querySelector('#fcR'), oR = container.querySelector('#fcOR');
   const rOmega = container.querySelector('#fcOmega'), oOmega = container.querySelector('#fcOOmega');
   const rM = container.querySelector('#fcM'), oM = container.querySelector('#fcOM');
-  const bGirar = container.querySelector('#fcGirar');
 
   const oAlcance = container.querySelector('#fcOAlcance'), oAltura = container.querySelector('#fcOAltura');
   const oTv = container.querySelector('#fcOTv');
@@ -491,6 +489,10 @@ export function montar(container /*, utilidades */) {
     linhaTc.hidden = modo !== 'circular';
     dica.textContent = modo === 'projetil' ? 'Arraste a ponta do vetor para mirar' : 'Ajuste r, ω e m — Girar inicia';
     legenda.textContent = '● v  ● a';
+    // trocar de sub-modo em plena execução conta como "Parar" pro painel
+    // da execução interrompida — nunca deixa o trio de botões travado.
+    painelProjetil.definirEstado('parado');
+    painelMcu.definirEstado('parado'); painelMcuv.definirEstado('parado'); painelCorreia.definirEstado('parado');
     atualizarVisibilidadeSubtipo();
     atualizar();
   }
@@ -520,6 +522,7 @@ export function montar(container /*, utilidades */) {
       b.setAttribute('aria-selected', String(ativo));
     });
     if (circTipo === 'relogio') { rodando = true; } // anima sozinho, sem precisar de "Girar"
+    painelMcu.definirEstado('parado'); painelMcuv.definirEstado('parado'); painelCorreia.definirEstado('parado');
     atualizarVisibilidadeSubtipo();
     atualizar();
   }
@@ -544,7 +547,13 @@ export function montar(container /*, utilidades */) {
     linhaAlpha.hidden = circTipo !== 'mcuv'; rAlpha.hidden = linhaAlpha.hidden;
     linhaR2.hidden = circTipo !== 'correia'; rR2.hidden = linhaR2.hidden;
     linhaRelogio.hidden = circTipo !== 'relogio'; rTempoRelogio.hidden = linhaRelogio.hidden;
-    bGirar.hidden = circTipo === 'relogio';
+
+    // cada sub-sub-modo circular tem seu próprio painel Rodar/Pausar/Parar
+    // (colunas de CSV diferentes); Relógio não tem — é animação sempre
+    // ligada, sincronizada ao relógio real, sem início/fim (ver CAPÍTULO 07B).
+    painelMcu.elemento.hidden = circTipo !== 'mcu';
+    painelMcuv.elemento.hidden = circTipo !== 'mcuv';
+    painelCorreia.elemento.hidden = circTipo !== 'correia';
 
     invTitulo.textContent = modo === 'projetil' ? 'Invariante: energia'
       : circTipo === 'correia' ? 'Invariante: restrição de correia'
@@ -572,6 +581,77 @@ export function montar(container /*, utilidades */) {
   // --------------------------------------------------------
   // CAPÍTULO 07: AÇÃO PRINCIPAL — Lançar / Girar / Pausar / Reiniciar
   // --------------------------------------------------------
+  // Painel compartilhado (Rodar/Pausar/Parar + leitura + gráfico + CSV) —
+  // um por sub-sub-modo que de fato avança no tempo. Colunas vêm das
+  // grandezas que o próprio sub-modo já calcula e mostra nas Leituras;
+  // nenhuma fórmula nova. Relógio fica de fora (ver CAPÍTULO 07B).
+  const painelProjetil = montarPainelSimulacao(cardProjetil, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'y', rotulo: 'y', unidade: 'm' },
+      { chave: 'vx', rotulo: 'vx', unidade: 'm/s' },
+      { chave: 'vy', rotulo: 'vy', unidade: 'm/s' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: '#5aa8f5' }, { chave: 'y', cor: '#ff9f0a' }],
+    nomeArquivo: 'projetil',
+    aoRodar() { if (pausado) { pausado = false; dica.textContent = 'Em voo — Espaço pausa, R reinicia'; return; } if (!rodando) lancar(); },
+    aoPausar(p) { if (rodando) { pausado = p; dica.textContent = p ? 'Pausado' : 'Em voo — Espaço pausa, R reinicia'; } },
+    aoParar() { reiniciar(); },
+  });
+  const painelMcu = montarPainelSimulacao(cardCircular, {
+    titulo: 'Execução — MCU',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'theta', rotulo: 'θ', unidade: '°' },
+      { chave: 'omega', rotulo: 'ω', unidade: 'rad/s' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'ac', rotulo: 'a_c', unidade: 'm/s²' },
+      { chave: 'fc', rotulo: 'F_c', unidade: 'N' },
+    ],
+    seriesGrafico: [{ chave: 'v', cor: '#5aa8f5' }, { chave: 'ac', cor: '#ff9f0a' }],
+    nomeArquivo: 'mcu',
+    aoRodar() { if (pausado) { pausado = false; dica.textContent = 'Girando — Espaço pausa, R reinicia'; return; } if (!rodando) girar(); },
+    aoPausar(p) { if (rodando) { pausado = p; dica.textContent = p ? 'Pausado' : 'Girando — Espaço pausa, R reinicia'; } },
+    aoParar() { reiniciar(); },
+  });
+  const painelMcuv = montarPainelSimulacao(cardCircular, {
+    titulo: 'Execução — MCUV',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'theta', rotulo: 'θ', unidade: '°' },
+      { chave: 'omega', rotulo: 'ω', unidade: 'rad/s' },
+      { chave: 'alpha', rotulo: 'α', unidade: 'rad/s²' },
+      { chave: 'ac', rotulo: 'a_c', unidade: 'm/s²' },
+      { chave: 'at', rotulo: 'a_t', unidade: 'm/s²' },
+      { chave: 'amod', rotulo: '|a|', unidade: 'm/s²' },
+    ],
+    seriesGrafico: [{ chave: 'ac', cor: '#ff9f0a' }, { chave: 'at', cor: '#5aa8f5' }],
+    nomeArquivo: 'mcuv',
+    aoRodar() { if (pausado) { pausado = false; dica.textContent = 'Girando — Espaço pausa, R reinicia'; return; } if (!rodando) girar(); },
+    aoPausar(p) { if (rodando) { pausado = p; dica.textContent = p ? 'Pausado' : 'Girando — Espaço pausa, R reinicia'; } },
+    aoParar() { reiniciar(); },
+  });
+  const painelCorreia = montarPainelSimulacao(cardCircular, {
+    titulo: 'Execução — Correia',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'omega1', rotulo: 'ω₁', unidade: 'rad/s' },
+      { chave: 'omega2', rotulo: 'ω₂', unidade: 'rad/s' },
+      { chave: 'v1', rotulo: 'v₁', unidade: 'm/s' },
+      { chave: 'v2', rotulo: 'v₂', unidade: 'm/s' },
+    ],
+    seriesGrafico: [{ chave: 'v1', cor: '#5aa8f5' }, { chave: 'v2', cor: '#6fe0c4' }],
+    nomeArquivo: 'correia',
+    aoRodar() { if (pausado) { pausado = false; dica.textContent = 'Girando — Espaço pausa, R reinicia'; return; } if (!rodando) girar(); },
+    aoPausar(p) { if (rodando) { pausado = p; dica.textContent = p ? 'Pausado' : 'Girando — Espaço pausa, R reinicia'; } },
+    aoParar() { reiniciar(); },
+  });
+  function painelCircAtivo() {
+    return circTipo === 'mcu' ? painelMcu : circTipo === 'mcuv' ? painelMcuv : circTipo === 'correia' ? painelCorreia : null;
+  }
+
   function lancar() {
     const v = valoresProjetil();
     let thetaRad = v.thetaDeg * Math.PI / 180;
@@ -589,6 +669,8 @@ export function montar(container /*, utilidades */) {
     };
     tSim = 0; rodando = true; pausado = false; terminado = 0;
     dica.textContent = 'Em voo — Espaço pausa, R reinicia';
+    painelProjetil.definirEstado('rodando');
+    painelProjetil.registrarPonto({ t: 0, x: 0, y: ref.y0, vx: ref.v0 * Math.cos(ref.theta), vy: ref.v0 * Math.sin(ref.theta) }, true);
   }
   function girar() {
     const v = valoresCirculares();
@@ -599,6 +681,17 @@ export function montar(container /*, utilidades */) {
     };
     tSim = 0; rodando = true; pausado = false; terminado = 0;
     dica.textContent = 'Girando — Espaço pausa, R reinicia';
+    const painel = painelCircAtivo();
+    if (!painel) return;
+    painel.definirEstado('rodando');
+    if (circTipo === 'mcu') {
+      painel.registrarPonto({ t: 0, theta: 0, omega: refC.omega, v: refC.r * Math.abs(refC.omega), ac: circAcCentripeta(refC.omega, refC.r), fc: circForcaCentripeta(refC.m, refC.omega, refC.r) }, true);
+    } else if (circTipo === 'mcuv') {
+      const acc0 = mcuvAceleracoes(refC.omega, refC.alpha, refC.r);
+      painel.registrarPonto({ t: 0, theta: 0, omega: refC.omega, alpha: refC.alpha, ac: acc0.ac, at: acc0.at, amod: acc0.modulo }, true);
+    } else if (circTipo === 'correia') {
+      painel.registrarPonto({ t: 0, omega1: refC.omega, omega2: refC.omega2, v1: refC.omega * refC.r, v2: refC.omega2 * refC.r2 }, true);
+    }
   }
   function acaoPrincipal() {
     if (modo === 'projetil') { if (!rodando) lancar(); }
@@ -608,15 +701,19 @@ export function montar(container /*, utilidades */) {
     if (!rodando) return;
     pausado = !pausado;
     dica.textContent = pausado ? 'Pausado' : (modo === 'projetil' ? 'Em voo — Espaço pausa, R reinicia' : 'Girando — Espaço pausa, R reinicia');
+    const painel = modo === 'projetil' ? painelProjetil : painelCircAtivo();
+    if (painel) painel.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     rodando = circTipo === 'relogio' && modo === 'circular'; pausado = false; terminado = 0; tSim = 0;
     arrastandoVetor = false; arrastandoAlvo = false;
     dica.textContent = modo === 'projetil' ? 'Arraste a ponta do vetor para mirar' : 'Ajuste r, ω e m — Girar inicia';
+    painelProjetil.definirEstado('parado');
+    painelMcu.definirEstado('parado');
+    painelMcuv.definirEstado('parado');
+    painelCorreia.definirEstado('parado');
     atualizar();
   }
-  bLancar.addEventListener('click', acaoPrincipal);
-  bGirar.addEventListener('click', acaoPrincipal);
 
   // --------------------------------------------------------
   // CAPÍTULO 08: SLIDERS (feedback ao vivo, bidirecional c/ arrasto)
@@ -1202,6 +1299,26 @@ export function montar(container /*, utilidades */) {
         if (modo === 'projetil' && tSim >= ref.tQueda) {
           tSim = ref.tQueda; rodando = false; terminado = agora;
           dica.textContent = 'Pousou — R = ' + fmt(ref.R, 1) + ' m';
+          const pFinal = projPos(0, ref.y0, ref.v0, ref.theta, tSim);
+          painelProjetil.registrarPonto({ t: tSim, x: pFinal.x, y: pFinal.y, vx: pFinal.vx, vy: pFinal.vy }, true);
+          painelProjetil.definirEstado('parado');
+        } else if (modo === 'projetil') {
+          const p = projPos(0, ref.y0, ref.v0, ref.theta, tSim);
+          painelProjetil.registrarPonto({ t: tSim, x: p.x, y: p.y, vx: p.vx, vy: p.vy });
+        } else if (modo === 'circular') {
+          // registra ponto do sub-sub-modo circular ativo (mesmas fórmulas
+          // fechadas já usadas em atualizar()/desenharCircular, sem Euler).
+          const omegaAtual = circOmega(refC.omega, refC.alpha, tSim);
+          const thetaAtual = circTheta(refC.theta0, refC.omega, refC.alpha, tSim);
+          if (circTipo === 'mcu') {
+            const ac = circAcCentripeta(omegaAtual, refC.r);
+            painelMcu.registrarPonto({ t: tSim, theta: thetaAtual * 180 / Math.PI, omega: omegaAtual, v: refC.r * Math.abs(omegaAtual), ac: ac, fc: circForcaCentripeta(refC.m, omegaAtual, refC.r) });
+          } else if (circTipo === 'mcuv') {
+            const acc = mcuvAceleracoes(omegaAtual, refC.alpha, refC.r);
+            painelMcuv.registrarPonto({ t: tSim, theta: thetaAtual * 180 / Math.PI, omega: omegaAtual, alpha: refC.alpha, ac: acc.ac, at: acc.at, amod: acc.modulo });
+          } else if (circTipo === 'correia') {
+            painelCorreia.registrarPonto({ t: tSim, omega1: refC.omega, omega2: refC.omega2, v1: refC.omega * refC.r, v2: refC.omega2 * refC.r2 });
+          }
         }
       }
     }

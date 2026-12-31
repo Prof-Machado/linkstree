@@ -7,6 +7,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: FÍSICA — CENTRO DE MASSA (x_cm = Σmᵢxᵢ/Σmᵢ)
 // --------------------------------------------------------
@@ -222,6 +224,7 @@ export function montar(container, utilidades) {
             <label class="lab-key" for="mfCMIsolado">Sistema isolado (v₀)</label>
             <label class="ds-switch"><input type="checkbox" id="mfCMIsolado"><span></span></label>
           </div>
+          <div id="mfCMPainel"></div>
         </div>
 
         <div id="mfCMFormas" hidden>
@@ -250,7 +253,6 @@ export function montar(container, utilidades) {
         <div class="lab-row"><span class="lab-key">v₀ comum (x,y)</span><output id="mfOV0Comum">0,0 / 0,0 m/s</output></div>
         <input class="ds-range" id="mfV0x" type="range" min="-10" max="10" step="0.5" value="0" aria-label="v0 comum x">
         <input class="ds-range" id="mfV0y" type="range" min="-10" max="10" step="0.5" value="0" aria-label="v0 comum y">
-        <button class="lab-btn is-primary" id="mfExplodir" type="button" aria-keyshortcuts="Enter">Explodir</button>
       </section>
 
       <section class="lab-card" id="mfCardFoguete" hidden>
@@ -265,8 +267,6 @@ export function montar(container, utilidades) {
           <label class="lab-key" for="mfGrav">Gravidade</label>
           <label class="ds-switch"><input type="checkbox" id="mfGrav"><span></span></label>
         </div>
-        <button class="lab-btn is-primary" id="mfIgnicao" type="button" aria-keyshortcuts="Enter">Ignição</button>
-        <canvas class="fis-spark" id="mfSpark" role="img" aria-label="Gráfico de massa e velocidade pelo tempo durante a queima"></canvas>
       </section>
 
       <section class="lab-card">
@@ -354,26 +354,105 @@ export function montar(container, utilidades) {
   const cmDiscoBox = container.querySelector('#mfCMDisco');
   const discoRExtR = container.querySelector('#mfDiscoRExt'), oDiscoRExt = container.querySelector('#mfODiscoRExt');
   const discoRFuroR = container.querySelector('#mfDiscoRFuro'), oDiscoRFuro = container.querySelector('#mfODiscoRFuro');
+  const cmPainelBox = container.querySelector('#mfCMPainel');
 
   // ----- Explosão: controles -----
   const expChipsN = container.querySelectorAll('[data-expn]');
   const expFragBox = container.querySelector('#mfExpFragmentos');
   const v0xR = container.querySelector('#mfV0x'), v0yR = container.querySelector('#mfV0y');
   const oV0Comum = container.querySelector('#mfOV0Comum');
-  const bExplodir = container.querySelector('#mfExplodir');
 
   // ----- Foguete: controles (sem mudança estrutural) -----
   const m0r = container.querySelector('#mfM0'), oM0 = container.querySelector('#mfOM0');
   const razaor = container.querySelector('#mfRazao'), oRazao = container.querySelector('#mfORazao');
   const ver = container.querySelector('#mfVe'), oVe = container.querySelector('#mfOVe');
   const gravSw = container.querySelector('#mfGrav');
-  const bIgnicao = container.querySelector('#mfIgnicao');
-  const fogSpark = container.querySelector('#mfSpark');
-  let fogBuf = { t: [], m: [], v: [] }; // sparkline m(t)/v(t) — só durante a queima
 
   let sub = 'cm'; // 'cm' | 'explosao' | 'foguete'
   let estado = 'Configurando'; // Configurando | Rodando | Pausado | Terminado
   let pausado = false;
+
+  // --------------------------------------------------------
+  // CAPÍTULO 05b: PAINÉIS DE SIMULAÇÃO (Rodar/Pausar/Parar + leitura +
+  // mini-gráfico + CSV, js/compartilhado/painel-simulacao.js) — um por
+  // sub-modo que de fato evolui no tempo. O sub-modo CM só "roda" em
+  // Partículas+Isolado (demonstra v_cm constante); nos outros estados
+  // do próprio sub-modo CM, Rodar apenas reverte para "parado" (shortcut:
+  // o botão não fica desabilitado via CSS nesses casos, aceitável pois
+  // clicar não tem nenhum efeito colateral).
+  // --------------------------------------------------------
+  function aoPausarGenerico(p) {
+    if (estado === 'Rodando' || estado === 'Pausado') {
+      pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado;
+    }
+  }
+
+  const painelCM = montarPainelSimulacao(cmPainelBox, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'vcm', rotulo: 'v_cm', unidade: 'm/s' },
+      { chave: 'p', rotulo: 'p total', unidade: 'kg·m/s' },
+    ],
+    seriesGrafico: [{ chave: 'vcm', cor: COR_V }, { chave: 'p', cor: COR_P }],
+    nomeArquivo: 'momento-cm',
+    aoRodar() { cmAoRodar(); },
+    aoPausar: aoPausarGenerico,
+    aoParar() { reiniciarCM(); desenhar(); },
+  });
+
+  const painelExp = montarPainelSimulacao(cardExplosao, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'px', rotulo: 'pₓ total', unidade: 'kg·m/s' },
+      { chave: 'py', rotulo: 'p_y total', unidade: 'kg·m/s' },
+    ],
+    seriesGrafico: [{ chave: 'px', cor: COR_P }, { chave: 'py', cor: COR_A }],
+    nomeArquivo: 'momento-explosao',
+    aoRodar() { expAoRodar(); },
+    aoPausar: aoPausarGenerico,
+    aoParar() { reiniciarExplosao(); },
+  });
+
+  const painelFog = montarPainelSimulacao(cardFoguete, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'v', rotulo: 'velocidade', unidade: 'm/s' },
+      { chave: 'm', rotulo: 'massa', unidade: 'kg' },
+      { chave: 'p', rotulo: 'momento', unidade: 'kg·m/s' },
+    ],
+    seriesGrafico: [{ chave: 'v', cor: COR_V }, { chave: 'm', cor: '#5e5ce6' }],
+    nomeArquivo: 'momento-foguete',
+    aoRodar() { fogAoRodar(); },
+    aoPausar: aoPausarGenerico,
+    aoParar() { reiniciar(); },
+  });
+
+  // Delegações chamadas tanto pelo botão Rodar do painel quanto pela
+  // tecla Enter (acaoPrincipal) — mesma decisão em um só lugar.
+  function cmAoRodar() {
+    if (estado === 'Pausado') { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; painelCM.definirEstado('rodando'); return; }
+    if (!(cmModo === 'particulas' && cmIsolado)) { painelCM.definirEstado('parado'); return; }
+    estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
+    dica.textContent = 'CM em movimento — Espaço pausa, R reinicia';
+    painelCM.definirEstado('rodando');
+  }
+  function expAoRodar() {
+    if (estado === 'Pausado') { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; painelExp.definirEstado('rodando'); return; }
+    if (estado === 'Configurando') explodir();
+  }
+  function fogAoRodar() {
+    if (estado === 'Pausado') { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; painelFog.definirEstado('rodando'); return; }
+    if (!fog) ignicao();
+  }
+  function painelAtivo() {
+    if (sub === 'cm') return (cmModo === 'particulas' && cmIsolado) ? painelCM : null;
+    if (sub === 'explosao') return painelExp;
+    if (sub === 'foguete') return painelFog;
+    return null;
+  }
 
   // Mapeamento 2D comum (CM e Explosão): mundo em metros → pixels da tela,
   // centrado no meio do palco, escala única (preserva proporção).
@@ -510,6 +589,7 @@ export function montar(container, utilidades) {
     dica.textContent = cmModo === 'particulas'
       ? 'Arraste os corpos; ligue "Sistema isolado" para ver v_cm constante'
       : DICA_FORMA[cmForma];
+    painelCM.definirEstado('parado');
   }
 
   // --------------------------------------------------------
@@ -584,13 +664,21 @@ export function montar(container, utilidades) {
     return { pAntes, todos: parciais.concat([ultimo]) };
   }
 
+  // Ponto de registro do painel de simulação: P⃗ total (soma dos fragmentos)
+  // ao longo do voo — reaproveita calcularMomentos, não recalcula física.
+  function leituraMomentoExplosao() {
+    const { todos } = calcularMomentos();
+    const p = todos.reduce((s, p_i) => ({ x: s.x + p_i.x, y: s.y + p_i.y }), { x: 0, y: 0 });
+    return { t: expT, px: p.x, py: p.y };
+  }
+
   function reiniciarExplosao() {
     expPosIniciais = posicoesFragmentos(expN);
     expMomentos = expPosIniciais.slice(0, expN - 1).map(() => ({ x: 0, y: 0 }));
     expRodando = false; expTerminado = false; expT = 0; expArrastoIdx = -1;
     estado = 'Configurando'; estadoEl.textContent = estado;
-    dica.textContent = 'Arraste a ponta do vetor de cada fragmento (o último é calculado)';
-    bExplodir.disabled = false;
+    dica.textContent = 'Arraste a ponta do vetor de cada fragmento — Rodar para explodir';
+    painelExp.definirEstado('parado');
     atualizarLeituras(); desenhar();
   }
 
@@ -598,9 +686,9 @@ export function montar(container, utilidades) {
     expRodando = true; expTerminado = false; expT = 0;
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = 'Em explosão — Espaço pausa, R reinicia';
-    bExplodir.disabled = true;
+    painelExp.definirEstado('rodando');
+    painelExp.registrarPonto(leituraMomentoExplosao(), true);
   }
-  bExplodir.addEventListener('click', explodir);
 
   // --------------------------------------------------------
   // CAPÍTULO 08: TROCA DE SUB-MODO
@@ -645,7 +733,6 @@ export function montar(container, utilidades) {
   function ignicao() {
     const { m0, mf, ve, gravidade } = leFogueteControles();
     const vazao = (m0 - mf) / DURACAO_QUEIMA;
-    fogBuf = { t: [], m: [], v: [] };
     fog = {
       s: { m: m0, v: 0, vEmpuxo: 0, t: 0 },
       m0, mf, ve, vazao, gravidade,
@@ -655,9 +742,10 @@ export function montar(container, utilidades) {
     estado = 'Rodando'; pausado = false;
     estadoEl.textContent = 'Rodando';
     dica.textContent = 'Em queima — Espaço pausa, R reinicia';
-    m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = bIgnicao.disabled = true;
+    m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = true;
+    painelFog.definirEstado('rodando');
+    painelFog.registrarPonto({ t: fog.s.t, v: fog.s.v, m: fog.s.m, p: fog.s.m * fog.s.v }, true);
   }
-  bIgnicao.addEventListener('click', ignicao);
 
   // --------------------------------------------------------
   // CAPÍTULO 10: ARRASTAR — CM (corpos, vetor de velocidade, furo)
@@ -735,25 +823,25 @@ export function montar(container, utilidades) {
     pausado = !pausado;
     estado = pausado ? 'Pausado' : 'Rodando';
     estadoEl.textContent = estado;
+    const p = painelAtivo();
+    if (p) p.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     pausado = false;
     if (sub === 'cm') reiniciarCM();
     else if (sub === 'explosao') reiniciarExplosao();
     else {
-      fog = null; fogBuf = { t: [], m: [], v: [] }; estado = 'Configurando'; estadoEl.textContent = estado;
+      fog = null; estado = 'Configurando'; estadoEl.textContent = estado;
       dica.textContent = 'Ajuste os parâmetros e dispare a ignição';
-      m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = bIgnicao.disabled = false;
+      m0r.disabled = razaor.disabled = ver.disabled = gravSw.disabled = false;
+      painelFog.definirEstado('parado');
     }
     atualizarLeituras();
   }
   function acaoPrincipal() {
-    if (sub === 'explosao' && estado === 'Configurando') explodir();
-    else if (sub === 'foguete' && !fog) ignicao();
-    else if (sub === 'cm' && cmModo === 'particulas' && cmIsolado && estado === 'Configurando') {
-      estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
-      dica.textContent = 'CM em movimento — Espaço pausa, R reinicia';
-    }
+    if (sub === 'explosao') expAoRodar();
+    else if (sub === 'foguete') fogAoRodar();
+    else if (sub === 'cm') cmAoRodar();
   }
   function onKeydown(e) {
     const alvo = document.activeElement;
@@ -1123,67 +1211,52 @@ export function montar(container, utilidades) {
         try { cm = centroDeMassa(cmCorpos.map((c) => ({ m: c.m, x: c.x, y: c.y }))); } catch (ex) { cm = { x: 0, y: 0 }; }
         cmRastro.push(cm);
         if (cmRastro.length > 240) cmRastro.shift();
+        const vcm = vCentroDeMassa(cmCorpos.map((c) => ({ m: c.m, vx: c.vx, vy: c.vy })));
+        const mTotal = cmCorpos.reduce((s, c) => s + c.m, 0);
+        const vMag = Math.hypot(vcm.x, vcm.y);
+        painelCM.registrarPonto({ t: cmT, vcm: vMag, p: mTotal * vMag });
         const foraDoPalco = cmCorpos.some((c) => Math.abs(c.x) > MUNDO_2D || Math.abs(c.y) > MUNDO_2D);
-        if (foraDoPalco) { estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia'; }
+        if (foraDoPalco) {
+          estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia';
+          painelCM.registrarPonto({ t: cmT, vcm: vMag, p: mTotal * vMag }, true);
+          painelCM.definirEstado('parado');
+        }
       } else if (sub === 'explosao' && expRodando && !expTerminado) {
         expT += dt;
         const { todos } = calcularMomentos();
+        painelExp.registrarPonto(leituraMomentoExplosao());
         const foraDoPalco = todos.some((p_i, i) => {
           const v = { x: p_i.x / expMassas[i], y: p_i.y / expMassas[i] };
           const x = expPosIniciais[i].x + v.x * expT, y = expPosIniciais[i].y + v.y * expT;
           return Math.abs(x) > MUNDO_2D || Math.abs(y) > MUNDO_2D;
         });
-        if (foraDoPalco) { expTerminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia'; }
+        if (foraDoPalco) {
+          expTerminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Terminado — R reinicia';
+          painelExp.registrarPonto(leituraMomentoExplosao(), true);
+          painelExp.definirEstado('parado');
+        }
       } else if (sub === 'foguete' && fog && !fog.terminado) {
         fog.s = passoFoguete(fog.s, fog.ve, fog.vazao, fog.mf, fog.gravidade, dt);
         fog.altura = Math.max(0, fog.altura + fog.s.v * dt);
-        fogBuf.t.push(fog.s.t); fogBuf.m.push(fog.s.m); fogBuf.v.push(fog.s.v);
+        painelFog.registrarPonto({ t: fog.s.t, v: fog.s.v, m: fog.s.m, p: fog.s.m * fog.s.v });
         if (fog.s.m <= fog.mf) {
           fog.tTermino = (fog.tTermino || 0) + dt;
           if (fog.tTermino > 0.4) {
             fog.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado';
             dica.textContent = 'Queima completa — R reinicia';
+            painelFog.registrarPonto({ t: fog.s.t, v: fog.s.v, m: fog.s.m, p: fog.s.m * fog.s.v }, true);
+            painelFog.definirEstado('parado');
           }
         }
-        if (fog.altura < -1) { fog.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; }
+        if (fog.altura < -1) {
+          fog.terminado = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado';
+          painelFog.definirEstado('parado');
+        }
       }
     }
 
     atualizarLeituras();
     desenhar();
-    if (sub === 'foguete') desenharSparkFoguete();
-  }
-
-  // Sparkline m(t)/v(t) — ponto pedagógico central do capítulo (massa cai,
-  // velocidade sobe pelo Tsiolkovsky). Reaproveita o padrão .fis-spark
-  // (mesmo de energia-potencial.js/montanha-russa.js/trabalho.js).
-  function desenharSparkFoguete() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = fogSpark.clientWidth, h = fogSpark.clientHeight;
-    if (!w || !h) return;
-    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
-    if (fogSpark.width !== pw || fogSpark.height !== ph) { fogSpark.width = pw; fogSpark.height = ph; }
-    const g = fogSpark.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, w, h);
-    if (!fog || fogBuf.t.length < 2) return;
-    const tMax = Math.max(1e-6, fogBuf.t[fogBuf.t.length - 1]);
-    const mMax = fog.m0, mMin = fog.mf;
-    const vMax = Math.max(1e-6, Math.max.apply(null, fogBuf.v));
-    const px = (t) => (t / tMax) * w;
-    const pyM = (m) => h - ((m - mMin) / Math.max(1e-6, mMax - mMin)) * h;
-    const pyV = (v) => h - (v / vMax) * h;
-    g.strokeStyle = 'rgba(94,92,230,0.9)'; g.lineWidth = 1.6;
-    g.beginPath();
-    fogBuf.t.forEach((t, i) => { const x = px(t), y = pyM(fogBuf.m[i]); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); });
-    g.stroke();
-    g.strokeStyle = 'rgba(90,168,245,0.95)'; g.lineWidth = 1.6;
-    g.beginPath();
-    fogBuf.t.forEach((t, i) => { const x = px(t), y = pyV(fogBuf.v[i]); i === 0 ? g.moveTo(x, y) : g.lineTo(x, y); });
-    g.stroke();
-    g.font = '600 9px -apple-system, system-ui, sans-serif';
-    g.fillStyle = 'rgba(94,92,230,0.95)'; g.fillText('● m(t)', 4, 10);
-    g.fillStyle = 'rgba(90,168,245,0.95)'; g.fillText('● v(t)', 48, 10);
   }
 
   const ro = new ResizeObserver(() => { ajustarLayoutMf(); desenhar(); });

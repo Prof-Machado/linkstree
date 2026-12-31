@@ -9,6 +9,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: CONSTANTES E DADOS (com fonte — espec cap.10)
 // --------------------------------------------------------
@@ -279,7 +281,6 @@ export function montar(container, utilidades) {
         <input class="ds-range" id="grvV0" type="range" min="0" max="2" step="0.01" value="1">
         <div class="lab-row"><span class="lab-key">φ (ângulo c/ tangente)</span><output id="grvOPhi">0°</output></div>
         <input class="ds-range" id="grvPhi" type="range" min="-89" max="89" step="1" value="0">
-        <button class="lab-btn is-primary" id="grvLancar" type="button" aria-keyshortcuts="Enter">Lançar</button>
       </section>
 
       <section class="lab-card" id="grvCardPeso" hidden>
@@ -304,7 +305,6 @@ export function montar(container, utilidades) {
         <div class="lab-row"><span class="lab-key">r (em R)</span><output id="grvOR">1,00 R</output></div>
         <input class="ds-range" id="grvR" type="range" min="0" max="3" step="0.01" value="1">
         <canvas id="grvSpark" aria-hidden="true" style="width:100%;height:60px;display:block;"></canvas>
-        <button class="lab-btn is-primary" id="grvCair" type="button" aria-keyshortcuts="Enter">Cair no túnel</button>
       </section>
 
       <section class="lab-card">
@@ -373,7 +373,6 @@ export function montar(container, utilidades) {
   const r0R = container.querySelector('#grvR0'), oR0 = container.querySelector('#grvOR0');
   const v0R = container.querySelector('#grvV0'), oV0 = container.querySelector('#grvOV0');
   const phiR = container.querySelector('#grvPhi'), oPhi = container.querySelector('#grvOPhi');
-  const bLancar = container.querySelector('#grvLancar');
 
   let corpoId = 'terra';
   let voo = null; // { x, y, vx, vy, trilha:[], params, classe, periodoMedido }
@@ -395,6 +394,27 @@ export function montar(container, utilidades) {
   v0R.addEventListener('input', () => { atualizarLeiturasOrbita(); if (!voo) desenhar(); });
   phiR.addEventListener('input', () => { oPhi.textContent = phiR.value + '°'; atualizarLeiturasOrbita(); if (!voo) desenhar(); });
 
+  // Painel padrão Rodar/Pausar/Parar + leitura/gráfico/CSV (espec: todo
+  // sub-modo com simulação acontecendo). Substitui o antigo botão solto
+  // "Lançar" — Rodar já lança, e Retomar reaproveita o mesmo botão pausado.
+  const painelOrbita = montarPainelSimulacao(cardOrbita, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'r', rotulo: 'r', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+      { chave: 'e', rotulo: 'E', unidade: 'J/kg' },
+    ],
+    seriesGrafico: [{ chave: 'r', cor: COR_F }, { chave: 'v', cor: COR_V }],
+    nomeArquivo: 'gravitacao-orbita',
+    aoRodar() {
+      if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; }
+      if (!voo) lancarOrbita();
+    },
+    aoPausar(p) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; },
+    aoParar() { reiniciar(); },
+  });
+
   function lancarOrbita() {
     const r0 = r0Metros(), v0 = v0Metros(), phi = phiRad(), GM = GMAtual();
     const params = parametrosOrbita(r0, v0, phi, GM);
@@ -402,14 +422,15 @@ export function montar(container, utilidades) {
     voo = {
       x: r0, y: 0,
       vx: v0 * Math.sin(phi), vy: v0 * Math.cos(phi),
-      trilha: [], params, classe,
+      trilha: [], params, classe, t: 0,
       periodoMedido: isFinite(params.T) ? medirPeriodoOrbita(r0, v0, phi, GM, Math.max(params.T / 4000, 1e-3), 400000) : NaN,
       colidiu: false, escapou: false,
     };
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = classe + ' — Espaço pausa, R reinicia';
+    painelOrbita.definirEstado('rodando');
+    painelOrbita.registrarPonto({ t: 0, r: r0, v: v0, e: params.E }, true);
   }
-  bLancar.addEventListener('click', lancarOrbita);
 
   function atualizarLeiturasOrbita() {
     rotuloErro.textContent = 'erro';
@@ -544,7 +565,6 @@ export function montar(container, utilidades) {
   // --------------------------------------------------------
   const rR = container.querySelector('#grvR'), oR = container.querySelector('#grvOR');
   const spark = container.querySelector('#grvSpark');
-  const bCair = container.querySelector('#grvCair');
   let tunelVoo = null; // { t, omega }
 
   function GMTerraFixa() { return G * CORPOS.terra.M; }
@@ -566,8 +586,29 @@ export function montar(container, utilidades) {
     tunelVoo = { t: 0, omega, fatorTempo: periodo / DURACAO_ANIM_TUNEL, trilha: [] };
     estado = 'Rodando'; pausado = false; estadoEl.textContent = 'Rodando';
     dica.textContent = 'Caindo pelo túnel — Espaço pausa, R reinicia';
+    painelTunel.definirEstado('rodando');
+    painelTunel.registrarPonto({ t: 0, x: RTerraFixa(), v: 0 }, true);
   }
-  bCair.addEventListener('click', cairNoTunel);
+
+  // Painel padrão Rodar/Pausar/Parar — substitui o antigo botão solto
+  // "Cair no túnel"; o movimento é periódico (nunca "termina" sozinho),
+  // então Parar é sempre manual aqui.
+  const painelTunel = montarPainelSimulacao(cardTunel, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'v', rotulo: 'v', unidade: 'm/s' },
+    ],
+    seriesGrafico: [{ chave: 'x', cor: COR_F }, { chave: 'v', cor: COR_V }],
+    nomeArquivo: 'gravitacao-tunel',
+    aoRodar() {
+      if (pausado) { pausado = false; estado = 'Rodando'; estadoEl.textContent = estado; return; }
+      if (!tunelVoo) cairNoTunel();
+    },
+    aoPausar(p) { pausado = p; estado = p ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado; },
+    aoParar() { reiniciar(); },
+  });
 
   function atualizarLeiturasTunel() {
     rotuloErro.textContent = 'erro';
@@ -623,6 +664,8 @@ export function montar(container, utilidades) {
   function alternarPausa() {
     if (estado !== 'Rodando' && estado !== 'Pausado') return;
     pausado = !pausado; estado = pausado ? 'Pausado' : 'Rodando'; estadoEl.textContent = estado;
+    if (sub === 'orbita') painelOrbita.definirEstado(pausado ? 'pausado' : 'rodando');
+    else if (sub === 'tunel') painelTunel.definirEstado(pausado ? 'pausado' : 'rodando');
   }
   function reiniciar() {
     voo = null; tunelVoo = null; arrastandoVetor = false; pausado = false;
@@ -630,6 +673,8 @@ export function montar(container, utilidades) {
     dica.textContent = sub === 'orbita' ? 'Arraste a ponta do vetor para mirar'
       : sub === 'peso' ? 'Escolha o planeta e a altitude'
       : 'Ajuste r e caia no túnel';
+    painelOrbita.definirEstado('parado');
+    painelTunel.definirEstado('parado');
     atualizarLeituras();
     desenhar();
   }
@@ -862,19 +907,29 @@ export function montar(container, utilidades) {
         const passosPorFrame = Math.max(1, Math.round(dt / dtSim));
         for (let i = 0; i < passosPorFrame; i++) {
           const n = passoOrbita(voo, GM, dtSim);
-          voo.x = n.x; voo.y = n.y; voo.vx = n.vx; voo.vy = n.vy;
+          voo.x = n.x; voo.y = n.y; voo.vx = n.vx; voo.vy = n.vy; voo.t += dtSim;
           voo.trilha.push({ x: voo.x, y: voo.y });
           if (voo.trilha.length > 1500) voo.trilha.shift();
           const r = Math.hypot(voo.x, voo.y);
           if (r <= corpoAtual().R) { voo.colidiu = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Colidiu — R reinicia'; break; }
           if (r > r0Metros() * 50) { voo.escapou = true; estado = 'Pausado'; estadoEl.textContent = 'Terminado'; dica.textContent = 'Escapou — R reinicia'; break; }
         }
+        const rAtual = Math.hypot(voo.x, voo.y), vAtual = Math.hypot(voo.vx, voo.vy);
+        const forcar = voo.colidiu || voo.escapou;
+        painelOrbita.registrarPonto({ t: voo.t, r: rAtual, v: vAtual, e: energiaEspecificaOrbita(voo, GM) }, forcar);
+        if (forcar) painelOrbita.definirEstado('parado');
       } else if (sub === 'tunel' && tunelVoo) {
         tunelVoo.t += dt * tunelVoo.fatorTempo;
         // melhoria 5: guarda o rastro (posição normalizada) para o "fio de
         // poeira" desenhado no corte transversal.
         tunelVoo.trilha.push(posicaoTunel(RTerraFixa(), tunelVoo.omega, tunelVoo.t) / RTerraFixa());
         if (tunelVoo.trilha.length > 300) tunelVoo.trilha.shift();
+        const R = RTerraFixa();
+        painelTunel.registrarPonto({
+          t: tunelVoo.t,
+          x: posicaoTunel(R, tunelVoo.omega, tunelVoo.t),
+          v: velocidadeTunel(R, tunelVoo.omega, tunelVoo.t),
+        });
       }
     }
 

@@ -11,6 +11,8 @@
 // ============================================================
 'use strict';
 
+import { montarPainelSimulacao } from '../compartilhado/painel-simulacao.js';
+
 // --------------------------------------------------------
 // CAPÍTULO 01: PRESETS FECHADOS — U(x) e dU/dx analíticos
 // --------------------------------------------------------
@@ -280,6 +282,25 @@ export function montar(container, _utilidades) {
     painelLayout.style.cssText = estreito ? 'width:100%;' : 'width:320px;flex:0 0 320px;';
   }
 
+  // CAPÍTULO 08.0b: painel compartilhado Rodar/Pausar/Parar + leitura +
+  // mini-gráfico + CSV (padrão obrigatório do laboratório). Colunas do
+  // registro: tempo, posição x, energia potencial U, energia cinética K —
+  // reaproveitam exatamente Ufn/massa/vSim já existentes, sem nova fórmula.
+  const painelSim = montarPainelSimulacao(painelLayout, {
+    titulo: 'Execução',
+    colunas: [
+      { chave: 't', rotulo: 't', unidade: 's' },
+      { chave: 'x', rotulo: 'x', unidade: 'm' },
+      { chave: 'u', rotulo: 'U', unidade: 'J' },
+      { chave: 'ke', rotulo: 'K', unidade: 'J' },
+    ],
+    seriesGrafico: [{ chave: 'u', cor: corU }, { chave: 'ke', cor: corKE }],
+    nomeArquivo: 'energia-potencial',
+    aoRodar() { if (estadoUI === 'pausado') { pausado = false; estadoUI = 'rodando'; return; } if (!rodando) soltar(); },
+    aoPausar(p) { if (rodando) { pausado = p; estadoUI = p ? 'pausado' : 'rodando'; } },
+    aoParar() { reiniciar(); },
+  });
+
   const palco = container.querySelector('#epPalco');
   const tela = container.querySelector('#epTela');
   const ctx = tela.getContext('2d');
@@ -413,6 +434,7 @@ export function montar(container, _utilidades) {
     buf.t.length = 0; buf.u.length = 0; buf.ke.length = 0;
     recalcularGeometria();
     atualizarLeituras();
+    painelSim.definirEstado('parado');
   }
 
   function soltar() {
@@ -424,12 +446,16 @@ export function montar(container, _utilidades) {
     tSim = 0;
     buf.t.length = 0; buf.u.length = 0; buf.ke.length = 0;
     dica.textContent = 'Em movimento — Espaço pausa, R reinicia';
+    painelSim.definirEstado('rodando');
+    painelSim.registrarPonto({ t: tSim, x: xSim, u: Ufn(xSim), ke: 0.5 * massa * vSim * vSim }, true);
   }
 
   function terminar(msg) {
     estadoUI = 'terminado'; rodando = false; mensagemFinal = msg;
     terminando = performance.now();
     dica.textContent = msg + ' — R reinicia';
+    painelSim.registrarPonto({ t: tSim, x: xSim, u: Ufn(xSim), ke: 0.5 * massa * vSim * vSim }, true);
+    painelSim.definirEstado('parado');
   }
 
   // ----------------------------------------------------------
@@ -591,6 +617,7 @@ export function montar(container, _utilidades) {
     if (!rodando) return;
     pausado = !pausado;
     estadoUI = pausado ? 'pausado' : 'rodando';
+    painelSim.definirEstado(estadoUI);
   }
   tela.addEventListener('keydown', (e) => {
     if (rodando && e.key !== ' ' && e.key.toLowerCase() !== 'r') return;
@@ -879,6 +906,7 @@ export function montar(container, _utilidades) {
       const KEreal = 0.5 * massa * vSim * vSim;
       buf.t.push(tSim); buf.u.push(Uatual); buf.ke.push(KEreal);
       while (buf.t.length && buf.t[0] < tSim - 6) { buf.t.shift(); buf.u.shift(); buf.ke.shift(); }
+      painelSim.registrarPonto({ t: tSim, x: xSim, u: Uatual, ke: KEreal });
       narrarEstado();
     } else if (estadoUI === 'terminado' && terminando && performance.now() - terminando > 400) {
       terminando = 0;
