@@ -459,8 +459,7 @@ export function montar(container /*, utilidades */) {
       '<section class="lab-card">' +
         '<h2>Teclado</h2>' +
         '<span class="fis-teclas">' +
-          '<span class="lab-kbd">Espaço</span> pausa' +
-          '<span class="lab-kbd">R</span> reinicia' +
+          '<span id="lnKbdPausaReinicia"><span class="lab-kbd">Espaço</span> pausa<span class="lab-kbd">R</span> reinicia</span>' +
           '<span class="lab-kbd">Enter</span> ação' +
           '<span class="lab-kbd">Esc</span> cancela' +
           '<span class="lab-kbd">1</span>/<span class="lab-kbd">2</span>/<span class="lab-kbd">3</span> sub-modo' +
@@ -491,6 +490,7 @@ export function montar(container /*, utilidades */) {
   const ctx = tela.getContext('2d');
   const dica = container.querySelector('#lnDica');
   const legenda = container.querySelector('#lnLegenda');
+  const kbdPausaReinicia = container.querySelector('#lnKbdPausaReinicia');
   const abas = container.querySelectorAll('#lnAbas .ds-segment');
   const cardA = container.querySelector('#lnCardA');
   const cardB = container.querySelector('#lnCardB');
@@ -575,6 +575,7 @@ export function montar(container /*, utilidades */) {
     cardA.hidden = modo !== 'a';
     cardB.hidden = modo !== 'b';
     cardC.hidden = modo !== 'c';
+    kbdPausaReinicia.hidden = modo === 'c'; // sub-modo C é estático, nada pra pausar/reiniciar
     abas.forEach((b) => { const on = b.dataset.modo === modo; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', String(on)); });
     if (modo === 'a') dica.textContent = 'Arraste a bola ou use o slider v₀';
     else if (modo === 'b') dica.textContent = 'Arraste os pontos x₀ nas pistas';
